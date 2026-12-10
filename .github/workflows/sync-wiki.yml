@@ -1,0 +1,82 @@
+name: Sync docs to wiki
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki-push
+  cancel-in-progress: false
+
+jobs:
+  sync-wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Checkout wiki
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}.wiki
+          path: wiki
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build wiki pages from docs
+        run: |
+          set -e
+          declare -A PAGE_NAME=(
+            ["README"]="Home"
+            ["PROJECT_INTENT"]="기획-의도"
+            ["CONVENTIONS"]="협업-규칙"
+            ["WIKI_GUIDE"]="위키-사용법"
+          )
+          BANNER='> ⚠️ 이 페이지는 `docs/`에서 자동 생성됩니다. Wiki에서 수정하면 다음 동기화 때 사라집니다. 수정은 PR로 해주세요.'
+
+          for src in docs/*.md; do
+            [ -e "$src" ] || continue
+            stem="$(basename "$src" .md)"
+            page="${PAGE_NAME[$stem]:-$stem}"
+            content="$(cat "$src")"
+
+            # 상대경로 링크(./PROJECT_INTENT.md 등)를 Wiki 페이지 이름으로 변환
+            for key in "${!PAGE_NAME[@]}"; do
+              target="${PAGE_NAME[$key]}"
+              content="${content//.\/$key.md/$target}"
+            done
+
+            printf '%s\n\n%s\n' "$BANNER" "$content" > "wiki/${page}.md"
+
+            # 이름 변환 전에 쓰던 옛 파일명이 남아있으면 정리 (Devlog 등 다른 페이지는 건드리지 않음)
+            if [ "$stem" != "$page" ]; then
+              rm -f "wiki/${stem}.md" "wiki/${stem}.md.md"
+            fi
+          done
+
+      - name: Commit and push
+        working-directory: wiki
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to sync."
+            exit 0
+          fi
+          git commit -m "docs: sync from ${{ github.repository }}@${{ github.sha }}"
+
+          BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+          git fetch origin "$BRANCH"
+          git rebase "origin/$BRANCH"
+          if ! git push; then
+            echo "push 충돌, 다시 받아서 한 번 더 시도합니다."
+            git fetch origin "$BRANCH"
+            git rebase "origin/$BRANCH"
+            git push
+          fi
