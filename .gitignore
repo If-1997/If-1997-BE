@@ -1,6 +1,13 @@
 HELP.md
 .gradle
 build/
+.env
+.env.*
+!.env.example
+application-secret.yml
+application-local.yml
+*.pem
+*.key
 !gradle/wrapper/gradle-wrapper.jar
 !**/src/main/**/build/
 !**/src/test/**/build/
