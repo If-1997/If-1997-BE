@@ -36,6 +36,7 @@ jobs:
             ["PROJECT_INTENT"]="기획-의도"
             ["CONVENTIONS"]="협업-규칙"
             ["WIKI_GUIDE"]="위키-사용법"
+            ["PRD"]="PRD"
           )
           BANNER='> ⚠️ 이 페이지는 `docs/`에서 자동 생성됩니다. Wiki에서 수정하면 다음 동기화 때 사라집니다. 수정은 PR로 해주세요.'
 
