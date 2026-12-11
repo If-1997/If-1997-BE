@@ -3,10 +3,16 @@ package com.if1997.room;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
+import com.if1997.common.error.ApiException;
+import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.RoomContext;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
@@ -19,6 +25,9 @@ import com.if1997.contract.model.Seat;
 public class Room implements RoomContext {
 
 	static final int HOST_SEAT_OF_CREATOR = 0;
+	/** 방장을 포함한 한 방의 최대 인원 (F3-2). 게임 규칙이라 설정값으로 빼지 않는다. */
+	public static final int MAX_SEATS = 4;
+	static final String NICKNAME_NUMBER_PREFIX = "#";
 
 	private final String roomId;
 	private final String inviteCode;
@@ -56,6 +65,81 @@ public class Room implements RoomContext {
 			return action.get();
 		} finally {
 			lock.unlock();
+		}
+	}
+
+	/** 이 사람이 앉은 자리. 회원과 손님은 id가 같아도 다른 사람으로 본다. */
+	public Optional<Seat> seatOf(Principal principal) {
+		String identityKey = principal.identityKey();
+		return seats.stream()
+				.filter(seat -> seat.principal().identityKey().equals(identityKey))
+				.findFirst();
+	}
+
+	/**
+	 * 대기실에 들어온 사람을 비어 있는 가장 작은 자리 번호에 앉힌다 (F3-2).
+	 * 시작한 방이면 GAME_ALREADY_STARTED, 이미 4명이면 ROOM_FULL.
+	 */
+	Seat addSeat(Principal principal, Instant now) {
+		requireLocked();
+		if (status != RoomStatus.LOBBY) {
+			throw new ApiException(ErrorCode.GAME_ALREADY_STARTED);
+		}
+		if (seats.size() >= MAX_SEATS) {
+			throw new ApiException(ErrorCode.ROOM_FULL);
+		}
+		Seat seat = new Seat(lowestEmptySeat(), principal, uniqueNickname(principal.nickname()), now);
+		seats.add(seat);
+		seats.sort(Comparator.comparingInt(Seat::seat));
+		lastActivityAt = now;
+		return seat;
+	}
+
+	/** 자리를 비운다. 방장이 나간 경우의 이어받기는 하지 않는다. */
+	void removeSeat(Seat seat, Instant now) {
+		requireLocked();
+		if (!seats.remove(seat)) {
+			throw new IllegalArgumentException("이 방에 없는 자리입니다: " + seat.seat());
+		}
+		lastActivityAt = now;
+	}
+
+	/** 게임이 시작된 방으로 표시한다. 게임 시작(F4-1)이 생기면 그쪽에서 부른다. */
+	void markPlaying() {
+		requireLocked();
+		status = RoomStatus.PLAYING;
+	}
+
+	private int lowestEmptySeat() {
+		Set<Integer> taken = seats.stream().map(Seat::seat).collect(Collectors.toSet());
+		for (int seat = 0; seat < MAX_SEATS; seat++) {
+			if (!taken.contains(seat)) {
+				return seat;
+			}
+		}
+		throw new IllegalStateException("빈자리가 없습니다.");
+	}
+
+	/**
+	 * 방 안에서 겹치지 않는 닉네임. 겹치면 "손님#2", "손님#3"처럼 지금 방에 없는 가장 작은 번호를 붙인다.
+	 * 번호 없는 원래 이름을 1번으로 보므로, 원래 이름이 비어 있으면 그대로 쓴다.
+	 */
+	private String uniqueNickname(String nickname) {
+		Set<String> taken = seats.stream().map(Seat::nickname).collect(Collectors.toSet());
+		if (!taken.contains(nickname)) {
+			return nickname;
+		}
+		for (int number = 2; ; number++) {
+			String candidate = nickname + NICKNAME_NUMBER_PREFIX + number;
+			if (!taken.contains(candidate)) {
+				return candidate;
+			}
+		}
+	}
+
+	private void requireLocked() {
+		if (!lock.isHeldByCurrentThread()) {
+			throw new IllegalStateException("방 상태는 withLock 안에서만 바꿀 수 있습니다.");
 		}
 	}
 
