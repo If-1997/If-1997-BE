@@ -4,16 +4,19 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
+import com.if1997.contract.RoomContext;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.Seat;
 
 /**
  * 진행 중인 방. 서버 메모리에만 둔다 (PRD "게임 중 메모리 상태").
- * 바뀌는 필드(hostSeat, seats, status, lastActivityAt)는 방 락(F3-5) 안에서만 바꾼다.
+ * 바뀌는 필드(hostSeat, seats, status, lastActivityAt)는 방 락(F3-5) 안에서만 읽고 바꾼다.
  */
-public class Room {
+public class Room implements RoomContext {
 
 	static final int HOST_SEAT_OF_CREATOR = 0;
 
@@ -21,6 +24,7 @@ public class Room {
 	private final String inviteCode;
 	private final GameMode mode;
 	private final List<Seat> seats = new ArrayList<>();
+	private final ReentrantLock lock = new ReentrantLock();
 	private int hostSeat;
 	private RoomStatus status;
 	private Instant lastActivityAt;
@@ -41,6 +45,21 @@ public class Room {
 		return room;
 	}
 
+	/**
+	 * 같은 방의 상태 변경을 한 번에 하나씩만 실행한다 (F3-5).
+	 * 락은 재진입할 수 있으므로, 락 안에서 다시 withLock을 불러도 멈추지 않는다.
+	 */
+	@Override
+	public <T> T withLock(Supplier<T> action) {
+		lock.lock();
+		try {
+			return action.get();
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	@Override
 	public String roomId() {
 		return roomId;
 	}
@@ -50,10 +69,13 @@ public class Room {
 		return inviteCode;
 	}
 
+	@Override
 	public GameMode mode() {
 		return mode;
 	}
 
+	/** 락 밖에서 읽으면 다른 요청이 바꾸는 중인 목록을 볼 수 있으므로 withLock 안에서 읽는다. */
+	@Override
 	public List<Seat> seats() {
 		return Collections.unmodifiableList(seats);
 	}
