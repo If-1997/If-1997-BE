@@ -29,6 +29,10 @@ class RoomTest {
 		return room.withLock(() -> room.addSeat(principal, LATER));
 	}
 
+	private Seat addAt(Principal principal, Instant joinedAt) {
+		return room.withLock(() -> room.addSeat(principal, joinedAt));
+	}
+
 	private void remove(Seat seat) {
 		room.withLock(() -> {
 			room.removeSeat(seat, LATER);
@@ -142,6 +146,36 @@ class RoomTest {
 
 		assertThat(room.withLock(() -> room.seatOf(guest("b", "바뀐이름"))))
 				.hasValueSatisfying(seat -> assertThat(seat.nickname()).isEqualTo("처음이름"));
+	}
+
+	@Test
+	void 방장은_남은_사람_중_가장_먼저_들어온_사람에게_넘어간다() {
+		Seat early = addAt(guest("b", "손님b"), CREATED_AT.plusSeconds(1));
+		Seat late = addAt(guest("c", "손님c"), CREATED_AT.plusSeconds(2));
+		remove(early);
+		Seat reused = addAt(guest("d", "손님d"), CREATED_AT.plusSeconds(3));
+		remove(room.seats().get(0));
+
+		assertThat(room.withLock(room::passHostToEarliest)).hasValue(late.seat());
+		assertThat(room.hostSeat()).isEqualTo(2);
+		assertThat(reused.seat()).isEqualTo(1);
+	}
+
+	@Test
+	void 들어온_시각이_같으면_자리_번호가_작은_사람이_방장이_된다() {
+		addAt(guest("c", "손님c"), LATER);
+		addAt(guest("b", "손님b"), LATER);
+		remove(room.seats().get(0));
+
+		assertThat(room.withLock(room::passHostToEarliest)).hasValue(1);
+	}
+
+	@Test
+	void 남은_사람이_없으면_방장을_넘기지_않는다() {
+		remove(room.seats().get(0));
+
+		assertThat(room.withLock(room::passHostToEarliest)).isEmpty();
+		assertThat(room.hostSeat()).isZero();
 	}
 
 	@Test

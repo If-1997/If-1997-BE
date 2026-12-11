@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
@@ -102,6 +103,21 @@ public class Room implements RoomContext {
 			throw new IllegalArgumentException("이 방에 없는 자리입니다: " + seat.seat());
 		}
 		lastActivityAt = now;
+	}
+
+	/**
+	 * 남은 사람 중 가장 먼저 들어온 사람에게 방장을 넘긴다 (F3-3). 들어온 시각이 같으면 자리 번호가 작은 사람.
+	 * 남은 사람이 없으면 넘기지 않고 비어 있는 값을 돌려준다.
+	 */
+	OptionalInt passHostToEarliest() {
+		requireLocked();
+		Optional<Seat> next = seats.stream()
+				.min(Comparator.comparing(Seat::joinedAt).thenComparingInt(Seat::seat));
+		if (next.isEmpty()) {
+			return OptionalInt.empty();
+		}
+		hostSeat = next.get().seat();
+		return OptionalInt.of(hostSeat);
 	}
 
 	/** 게임이 시작된 방으로 표시한다. 게임 시작(F4-1)이 생기면 그쪽에서 부른다. */

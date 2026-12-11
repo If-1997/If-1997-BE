@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.contract.model.Seat;
+import com.if1997.room.dto.HostChangedPayload;
 import com.if1997.room.dto.PlayerEventPayload;
 
 class RoomServiceTest {
@@ -522,6 +524,98 @@ class RoomServiceTest {
 			assertThat(room.seats()).hasSize((int) (3 + joined));
 			assertThat(room.seats()).extracting(Seat::seat).doesNotHaveDuplicates();
 		}
+	}
+
+	// ---- 방장 이어받기 (F3-3) ----
+
+	/** instant()를 부를 때마다 1초씩 흐르는 시계. 들어온 순서를 joinedAt으로 구분하려고 쓴다. */
+	private static final class TickingClock extends Clock {
+
+		private Instant now = NOW;
+
+		@Override
+		public synchronized Instant instant() {
+			Instant current = now;
+			now = now.plusSeconds(1);
+			return current;
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return ZoneOffset.UTC;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			throw new UnsupportedOperationException();
+		}
+	}
+
+	@Test
+	void 방장이_나가면_가장_먼저_들어온_사람이_이어받고_PLAYER_LEFT_다음에_HOST_CHANGED를_보낸다() {
+		RoomService service = new RoomService(registry, codesInOrder("ABC234"), broadcaster, new TickingClock());
+		Principal host = guest("host");
+		Room room = service.createRoom(host, GameMode.MULTI);
+		Principal first = guest("b");
+		Principal second = guest("c");
+		service.joinByInviteCode(first, "ABC234");
+		service.joinByInviteCode(second, "ABC234");
+		service.leave(first, room.roomId());
+		Principal reused = guest("d");
+		service.joinByInviteCode(reused, "ABC234");
+		broadcaster.clear();
+
+		service.leave(host, room.roomId());
+
+		// 1번 자리는 늦게 들어온 d가 다시 썼으므로, 2번 자리의 c가 가장 먼저 들어온 사람이다.
+		assertThat(room.hostSeat()).isEqualTo(2);
+		assertThat(broadcaster.sent()).containsExactly(
+				new Sent(room.roomId(), null, RoomEvents.PLAYER_LEFT, new PlayerEventPayload(0, host.nickname())),
+				new Sent(room.roomId(), null, RoomEvents.HOST_CHANGED, new HostChangedPayload(2)));
+	}
+
+	@Test
+	void 방장이_아닌_사람이_나가면_방장은_그대로이고_HOST_CHANGED를_보내지_않는다() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Principal leaver = guest("b");
+		service.joinByInviteCode(leaver, "ABC234");
+
+		service.leave(leaver, room.roomId());
+
+		assertThat(room.hostSeat()).isZero();
+		assertThat(sentOfType(RoomEvents.HOST_CHANGED)).isEmpty();
+	}
+
+	@Test
+	void 방장이_혼자_있다가_나가면_HOST_CHANGED를_보내지_않는다() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Principal host = guest("host");
+		Room room = service.createRoom(host, GameMode.MULTI);
+
+		service.leave(host, room.roomId());
+
+		assertThat(room.seats()).isEmpty();
+		assertThat(sentOfType(RoomEvents.PLAYER_LEFT)).hasSize(1);
+		assertThat(sentOfType(RoomEvents.HOST_CHANGED)).isEmpty();
+	}
+
+	@Test
+	void 게임_중에_방장이_나가면_방장은_그대로다() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Principal host = guest("host");
+		Room room = service.createRoom(host, GameMode.MULTI);
+		service.joinByInviteCode(guest("b"), "ABC234");
+		room.withLock(() -> {
+			room.markPlaying();
+			return null;
+		});
+		broadcaster.clear();
+
+		service.leave(host, room.roomId());
+
+		assertThat(room.hostSeat()).isZero();
+		assertThat(broadcaster.sent()).isEmpty();
 	}
 
 	private static Object catchResult(Callable<Object> task) {

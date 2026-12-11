@@ -5,6 +5,7 @@ public final class RoomEvents {
 
 	public static final String PLAYER_JOINED = "PLAYER_JOINED";
 	public static final String PLAYER_LEFT = "PLAYER_LEFT";
+	public static final String HOST_CHANGED = "HOST_CHANGED";
 
 	private RoomEvents() {
 	}
