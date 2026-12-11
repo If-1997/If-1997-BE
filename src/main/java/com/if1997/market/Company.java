@@ -20,5 +20,11 @@ public record Company(
 		Objects.requireNonNull(debtLevel, "debtLevel은 필수입니다.");
 		Objects.requireNonNull(exportLevel, "exportLevel은 필수입니다.");
 		Objects.requireNonNull(volatility, "volatility는 필수입니다.");
+		if (code.isBlank()) {
+			throw new IllegalArgumentException("code는 빈 문자열일 수 없습니다.");
+		}
+		if (name.isBlank()) {
+			throw new IllegalArgumentException("name은 빈 문자열일 수 없습니다.");
+		}
 	}
 }
