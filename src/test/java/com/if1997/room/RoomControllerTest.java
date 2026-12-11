@@ -28,16 +28,38 @@ class RoomControllerTest {
 
 	private RoomRegistry registry;
 	private MockMvc mockMvc;
+	/** 지금 요청을 보낸 사람. 테스트마다 바꿔서 여러 사람이 요청하는 것처럼 쓴다. */
+	private Principal current = GUEST;
 
 	@BeforeEach
 	void setUp() {
 		registry = new RoomRegistry();
 		RoomService roomService = new RoomService(
 				registry, new RandomInviteCodeGenerator(), new RecordingRoomBroadcaster(), Clock.systemUTC());
-		RoomController controller = new RoomController(roomService, () -> GUEST);
+		RoomController controller = new RoomController(roomService, () -> current);
 		mockMvc = MockMvcBuilders.standaloneSetup(controller)
 				.setControllerAdvice(new GlobalExceptionHandler())
 				.build();
+	}
+
+	private static Principal guest(String id) {
+		return new Principal(PrincipalType.GUEST, id, "손님" + id);
+	}
+
+	/** current로 같이 하기 방을 만들고 초대 코드를 돌려준다. */
+	private String createMultiRoom() throws Exception {
+		String body = postRooms("{\"mode\":\"MULTI\"}")
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		return JsonPath.read(body, "$.inviteCode");
+	}
+
+	private ResultActions join(String inviteCode) throws Exception {
+		return mockMvc.perform(post("/api/rooms/by-code/{inviteCode}/join", inviteCode));
+	}
+
+	private ResultActions leave(String roomId) throws Exception {
+		return mockMvc.perform(post("/api/rooms/{roomId}/leave", roomId));
 	}
 
 	private ResultActions postRooms(String body) throws Exception {
@@ -121,5 +143,93 @@ class RoomControllerTest {
 		postRooms("{\"mode\":")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+	}
+
+	// ---- 입장과 퇴장 (F3-2) ----
+
+	@Test
+	void 초대_코드로_들어오면_roomId와_자리_번호를_돌려준다() throws Exception {
+		String inviteCode = createMultiRoom();
+		String roomId = registry.findByInviteCode(inviteCode).orElseThrow().roomId();
+		current = guest("b");
+
+		join(inviteCode)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.roomId").value(roomId))
+				.andExpect(jsonPath("$.seat").value(1));
+	}
+
+	@Test
+	void 같은_사람이_다시_들어오면_같은_자리를_200으로_돌려준다() throws Exception {
+		String inviteCode = createMultiRoom();
+		current = guest("b");
+		join(inviteCode).andExpect(status().isOk());
+
+		join(inviteCode)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.seat").value(1));
+	}
+
+	@Test
+	void 없는_초대_코드로_들어오면_404_ROOM_NOT_FOUND() throws Exception {
+		join("ZZZ999")
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
+	}
+
+	@Test
+	void 방이_가득_찼으면_409_ROOM_FULL() throws Exception {
+		String inviteCode = createMultiRoom();
+		for (String id : new String[] {"b", "c", "d"}) {
+			current = guest(id);
+			join(inviteCode).andExpect(status().isOk());
+		}
+		current = guest("e");
+
+		join(inviteCode)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("ROOM_FULL"));
+	}
+
+	@Test
+	void 다른_방에_있으면_409_ALREADY_IN_ROOM() throws Exception {
+		String inviteCode = createMultiRoom();
+		current = guest("b");
+		createMultiRoom();
+
+		join(inviteCode)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("ALREADY_IN_ROOM"));
+	}
+
+	@Test
+	void 나가면_204이고_본문이_없다() throws Exception {
+		String inviteCode = createMultiRoom();
+		Room room = registry.findByInviteCode(inviteCode).orElseThrow();
+		current = guest("b");
+		join(inviteCode).andExpect(status().isOk());
+
+		leave(room.roomId())
+				.andExpect(status().isNoContent())
+				.andExpect(result -> assertThat(result.getResponse().getContentAsString()).isEmpty());
+		assertThat(room.seats()).hasSize(1);
+	}
+
+	@Test
+	void 참가자가_아닌데_나가면_409_NOT_IN_ROOM() throws Exception {
+		String inviteCode = createMultiRoom();
+		String roomId = registry.findByInviteCode(inviteCode).orElseThrow().roomId();
+		current = guest("stranger");
+
+		leave(roomId)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("NOT_IN_ROOM"));
+	}
+
+	@Test
+	void 없는_방에서_나가면_404_ROOM_NOT_FOUND() throws Exception {
+		leave("no-such-room")
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
 	}
 }
