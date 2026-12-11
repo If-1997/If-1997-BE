@@ -8,6 +8,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 
 import com.if1997.contract.CurrentPrincipalProvider;
+import com.if1997.contract.GameScriptGenerator;
 import com.if1997.contract.LedgerView;
 import com.if1997.contract.MarketView;
 import com.if1997.contract.RoomBroadcaster;
@@ -29,6 +30,7 @@ class FakeProfileTest {
 			assertThat(context).doesNotHaveBean(RoomBroadcaster.class);
 			assertThat(context).doesNotHaveBean(MarketView.class);
 			assertThat(context).doesNotHaveBean(LedgerView.class);
+			assertThat(context).doesNotHaveBean(GameScriptGenerator.class);
 		});
 	}
 
@@ -39,6 +41,7 @@ class FakeProfileTest {
 			assertThat(context).hasSingleBean(RoomBroadcaster.class);
 			assertThat(context).hasSingleBean(MarketView.class);
 			assertThat(context).hasSingleBean(LedgerView.class);
+			assertThat(context).hasSingleBean(GameScriptGenerator.class);
 		});
 	}
 }
