@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.common.error.GlobalExceptionHandler;
@@ -31,7 +32,8 @@ class RoomControllerTest {
 	@BeforeEach
 	void setUp() {
 		registry = new RoomRegistry();
-		RoomService roomService = new RoomService(registry, new RandomInviteCodeGenerator(), Clock.systemUTC());
+		RoomService roomService = new RoomService(
+				registry, new RandomInviteCodeGenerator(), new RecordingRoomBroadcaster(), Clock.systemUTC());
 		RoomController controller = new RoomController(roomService, () -> GUEST);
 		mockMvc = MockMvcBuilders.standaloneSetup(controller)
 				.setControllerAdvice(new GlobalExceptionHandler())

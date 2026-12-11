@@ -1,0 +1,11 @@
+package com.if1997.room;
+
+/** 모듈 3이 RoomBroadcaster로 보내는 이벤트 이름 (PRD "연결과 진행" API 표). */
+public final class RoomEvents {
+
+	public static final String PLAYER_JOINED = "PLAYER_JOINED";
+	public static final String PLAYER_LEFT = "PLAYER_LEFT";
+
+	private RoomEvents() {
+	}
+}

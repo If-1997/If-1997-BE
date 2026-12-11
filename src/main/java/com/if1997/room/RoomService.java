@@ -1,14 +1,18 @@
 package com.if1997.room;
 
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.Seat;
+import com.if1997.room.dto.PlayerEventPayload;
 
 @Service
 public class RoomService {
@@ -18,11 +22,14 @@ public class RoomService {
 
 	private final RoomRegistry roomRegistry;
 	private final InviteCodeGenerator inviteCodeGenerator;
+	private final RoomBroadcaster roomBroadcaster;
 	private final Clock clock;
 
-	public RoomService(RoomRegistry roomRegistry, InviteCodeGenerator inviteCodeGenerator, Clock clock) {
+	public RoomService(RoomRegistry roomRegistry, InviteCodeGenerator inviteCodeGenerator,
+			RoomBroadcaster roomBroadcaster, Clock clock) {
 		this.roomRegistry = roomRegistry;
 		this.inviteCodeGenerator = inviteCodeGenerator;
+		this.roomBroadcaster = roomBroadcaster;
 		this.clock = clock;
 	}
 
@@ -43,6 +50,42 @@ public class RoomService {
 			return room;
 		} catch (RuntimeException e) {
 			roomRegistry.releaseMember(memberKey, roomId);
+			throw e;
+		}
+	}
+
+	/**
+	 * 초대 코드로 방에 들어가 자리를 받는다 (F3-2). 코드는 대소문자를 바꾸지 않고 그대로 비교한다.
+	 * 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER_JOINED는 다시 보내지 않는다.
+	 *
+	 * 4명 제한과 "한 사람은 방 하나" 확인을 모두 방 락 안에서 한다. 그래서 같은 사람이 같은 방에
+	 * 동시에 들어와도 먼저 락을 잡은 요청이 자리를 만든 뒤에 나머지가 그 자리를 찾는다.
+	 * PLAYER_JOINED도 락 안에서 보내, 이벤트 순서가 자리가 바뀐 순서와 같게 한다.
+	 */
+	public JoinResult joinByInviteCode(Principal principal, String inviteCode) {
+		Room room = roomRegistry.findByInviteCode(inviteCode)
+				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
+		return room.withLock(() -> {
+			Optional<Seat> existing = room.seatOf(principal);
+			if (existing.isPresent()) {
+				return new JoinResult(room.roomId(), existing.get().seat());
+			}
+			Seat seat = takeSeat(room, principal);
+			roomBroadcaster.toRoom(room.roomId(), RoomEvents.PLAYER_JOINED, PlayerEventPayload.from(seat));
+			return new JoinResult(room.roomId(), seat.seat());
+		});
+	}
+
+	/** 이 사람을 방에 배정하고 자리에 앉힌다. 앉지 못하면 배정을 풀어 다른 방에 들어갈 수 있게 한다. */
+	private Seat takeSeat(Room room, Principal principal) {
+		String memberKey = principal.identityKey();
+		if (!roomRegistry.assignMember(memberKey, room.roomId())) {
+			throw new ApiException(ErrorCode.ALREADY_IN_ROOM);
+		}
+		try {
+			return room.addSeat(principal, clock.instant());
+		} catch (RuntimeException e) {
+			roomRegistry.releaseMember(memberKey, room.roomId());
 			throw e;
 		}
 	}
