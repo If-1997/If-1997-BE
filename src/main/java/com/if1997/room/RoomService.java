@@ -76,6 +76,28 @@ public class RoomService {
 		});
 	}
 
+	/**
+	 * 방에서 나간다 (F3-2). 참가자가 아니면 NOT_IN_ROOM.
+	 * 대기실에서만 자리를 비운다. 게임 중에는 자리를 지우면 자리 번호로 묶인 장부와 순위가 깨지므로
+	 * 지금은 자리를 그대로 둔다. 게임 중 나가기를 어떻게 보여줄지는 F4·F12 담당과 정한다.
+	 */
+	public void leave(Principal principal, String roomId) {
+		Room room = roomRegistry.findById(roomId)
+				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
+		room.withLock(() -> {
+			Seat seat = room.seatOf(principal)
+					.orElseThrow(() -> new ApiException(ErrorCode.NOT_IN_ROOM));
+			if (room.status() != RoomStatus.LOBBY) {
+				return null;
+			}
+			room.removeSeat(seat, clock.instant());
+			roomRegistry.releaseMember(principal.identityKey(), room.roomId());
+			roomBroadcaster.toRoom(room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat));
+			// TODO F3-4: 아무도 남지 않으면 방을 지우고 초대 코드를 반납한다.
+			return null;
+		});
+	}
+
 	/** 이 사람을 방에 배정하고 자리에 앉힌다. 앉지 못하면 배정을 풀어 다른 방에 들어갈 수 있게 한다. */
 	private Seat takeSeat(Room room, Principal principal) {
 		String memberKey = principal.identityKey();
