@@ -17,8 +17,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import com.if1997.auth.Principal;
-import com.if1997.auth.PrincipalType;
+import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.PrincipalType;
 import com.if1997.common.error.GlobalExceptionHandler;
 
 class RoomControllerTest {

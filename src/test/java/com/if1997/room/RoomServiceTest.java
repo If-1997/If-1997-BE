@@ -22,10 +22,11 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
-import com.if1997.auth.Principal;
-import com.if1997.auth.PrincipalType;
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.model.GameMode;
+import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.PrincipalType;
 
 class RoomServiceTest {
 

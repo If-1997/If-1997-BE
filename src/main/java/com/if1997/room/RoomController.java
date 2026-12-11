@@ -5,7 +5,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.if1997.auth.CurrentPrincipalProvider;
+import com.if1997.contract.CurrentPrincipalProvider;
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
 import com.if1997.room.dto.CreateRoomRequest;

@@ -5,9 +5,10 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
-import com.if1997.auth.Principal;
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.model.GameMode;
+import com.if1997.contract.model.Principal;
 
 @Service
 public class RoomService {

@@ -1,8 +1,6 @@
-package com.if1997.room;
+package com.if1997.contract.model;
 
 import java.time.Instant;
-
-import com.if1997.auth.Principal;
 
 /**
  * 방 안의 자리. 사람이 아니라 자리 번호로 식별해야 재접속이 쉽다 (PRD "게임 중 메모리 상태").

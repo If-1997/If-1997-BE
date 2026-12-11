@@ -1,4 +1,4 @@
-package com.if1997.auth;
+package com.if1997.contract.model;
 
 public enum PrincipalType {
 	USER,

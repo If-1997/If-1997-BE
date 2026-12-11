@@ -1,4 +1,4 @@
-package com.if1997.auth;
+package com.if1997.contract.model;
 
 /**
  * 요청한 사람. 회원과 손님을 같은 모양으로 다룬다 (PRD "인증, 손님, 권한").

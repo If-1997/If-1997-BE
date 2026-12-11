@@ -2,6 +2,10 @@ package com.if1997.auth;
 
 import org.springframework.stereotype.Component;
 
+import com.if1997.contract.CurrentPrincipalProvider;
+import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.PrincipalType;
+
 /**
  * 모듈 1 인증의 가짜 구현. 항상 같은 손님을 돌려준다.
  * 손님 토큰(F1-1)이 들어오면 JWT에서 Principal을 읽는 구현으로 바꾼다.

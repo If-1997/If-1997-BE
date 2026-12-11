@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import com.if1997.auth.Principal;
+import com.if1997.contract.model.GameMode;
+import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.Seat;
 
 /**
  * 진행 중인 방. 서버 메모리에만 둔다 (PRD "게임 중 메모리 상태").
