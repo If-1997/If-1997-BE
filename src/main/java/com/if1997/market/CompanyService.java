@@ -1,0 +1,51 @@
+package com.if1997.market;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.List;
+
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.stereotype.Service;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+
+/** 서버 시작 시 companies.json을 한 번 읽어 메모리에 둔다. 항상 6개가 있어야 하며, 아니면 서버가 뜨지 않는다. */
+@Service
+public class CompanyService {
+
+	static final String DEFAULT_RESOURCE_PATH = "companies.json";
+	static final int EXPECTED_COMPANY_COUNT = 6;
+
+	private final List<Company> companies;
+
+	public CompanyService(ObjectMapper objectMapper) {
+		this.companies = load(objectMapper, DEFAULT_RESOURCE_PATH);
+	}
+
+	public List<Company> findAll() {
+		return companies;
+	}
+
+	/** 테스트에서 다른 리소스 경로(없는 파일, 깨진 파일 등)로 fail-fast 동작을 직접 확인하기 위한 통로. */
+	static List<Company> load(ObjectMapper objectMapper, String resourcePath) {
+		ClassPathResource resource = new ClassPathResource(resourcePath);
+		if (!resource.exists()) {
+			throw new IllegalStateException("회사 고정 데이터 파일을 찾을 수 없습니다: " + resourcePath);
+		}
+
+		List<Company> loaded;
+		try (InputStream in = resource.getInputStream()) {
+			loaded = objectMapper.readValue(in, new TypeReference<List<Company>>() {});
+		} catch (IOException | JacksonException e) {
+			throw new IllegalStateException("회사 고정 데이터 파일을 읽지 못했습니다: " + resourcePath, e);
+		}
+
+		if (loaded.size() != EXPECTED_COMPANY_COUNT) {
+			throw new IllegalStateException(
+					"회사는 정확히 " + EXPECTED_COMPANY_COUNT + "개여야 하는데 " + loaded.size() + "개입니다: " + resourcePath);
+		}
+		return List.copyOf(loaded);
+	}
+}
