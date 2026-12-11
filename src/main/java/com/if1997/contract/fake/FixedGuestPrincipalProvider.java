@@ -1,5 +1,6 @@
-package com.if1997.auth;
+package com.if1997.contract.fake;
 
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import com.if1997.contract.CurrentPrincipalProvider;
@@ -11,6 +12,7 @@ import com.if1997.contract.model.PrincipalType;
  * 손님 토큰(F1-1)이 들어오면 JWT에서 Principal을 읽는 구현으로 바꾼다.
  */
 @Component
+@Profile("fake")
 public class FixedGuestPrincipalProvider implements CurrentPrincipalProvider {
 
 	static final Principal FIXED_GUEST =
