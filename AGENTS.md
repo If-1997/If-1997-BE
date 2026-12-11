@@ -59,9 +59,8 @@ API와 테이블은 `docs/PRD.md`에 있는 명세대로 만들고, 명세에 �
 
 브랜치, 커밋 메시지, PR 템플릿은 `docs/CONVENTIONS.md`를 따릅니다.
 
-**PR을 올리기 전에, 새 세션에서 두 에이전트 리뷰를 직접 실행합니다** (자동 실행 아님, 작성자가 수동으로 돌립니다):
-- Agent A (의도 리뷰어, `.github/prompts/intent-reviewer.md`): 기획 의도(`develop` 기준 `docs/PROJECT_INTENT.md`) + 이슈 + PR 본문 + diff를 보고 요구사항 충족·범위 이탈을 판단
-- Agent B (코드 리뷰어, `.github/prompts/code-reviewer.md`): diff와 코드만 보고 예외 상황·가독성·테스트 품질을 판단 (`docs/`·이슈·PR 본문은 세션에 주지 않음)
+**커밋하기 전에, 새 세션에서 AI 리뷰를 직접 실행합니다** (자동 실행 아님, 작성자가 수동으로 돌립니다):
+- 리뷰어(`.github/prompts/reviewer.md`): 먼저 diff만 읽어 실제 동작을 정리한 뒤, 기획 의도(`develop` 기준 `docs/PROJECT_INTENT.md`) + 이슈에 대조해 요구사항 충족·범위 이탈·예외 상황·가독성·테스트 품질을 판단. 의견만 내고, 판단은 사람이 합니다.
 - 결과를 PR 템플릿의 "🤖 AI 리뷰 결과" 표에 옮겨 적습니다. 문서·이미지만 바뀐 PR은 생략해도 됩니다.
 
 PR을 올리기 전에 아래 질문에도 스스로 답해 보세요.
