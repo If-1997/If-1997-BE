@@ -1,6 +1,7 @@
 package com.if1997.room;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -14,6 +15,7 @@ import com.if1997.common.error.ErrorCode;
 import com.if1997.room.dto.CreateRoomRequest;
 import com.if1997.room.dto.CreateRoomResponse;
 import com.if1997.room.dto.JoinRoomResponse;
+import com.if1997.room.dto.RoomPreviewResponse;
 
 @RestController
 @RequestMapping("/api/rooms")
@@ -34,6 +36,11 @@ public class RoomController {
 		}
 		Room room = roomService.createRoom(currentPrincipalProvider.current(), request.mode());
 		return CreateRoomResponse.from(room);
+	}
+
+	@GetMapping("/by-code/{inviteCode}")
+	public RoomPreviewResponse previewRoom(@PathVariable("inviteCode") String inviteCode) {
+		return roomService.preview(inviteCode);
 	}
 
 	@PostMapping("/by-code/{inviteCode}/join")

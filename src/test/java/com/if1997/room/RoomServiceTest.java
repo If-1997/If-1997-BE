@@ -33,6 +33,7 @@ import com.if1997.contract.model.PrincipalType;
 import com.if1997.contract.model.Seat;
 import com.if1997.room.dto.HostChangedPayload;
 import com.if1997.room.dto.PlayerEventPayload;
+import com.if1997.room.dto.RoomPreviewResponse;
 
 class RoomServiceTest {
 
@@ -616,6 +617,54 @@ class RoomServiceTest {
 
 		assertThat(room.hostSeat()).isZero();
 		assertThat(broadcaster.sent()).isEmpty();
+	}
+
+	// ---- 초대 링크 미리보기 ----
+
+	@Test
+	void 미리보기는_방장_닉네임과_인원과_최대_인원과_상태를_돌려준다() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Principal host = guest("host");
+		service.createRoom(host, GameMode.MULTI);
+		service.joinByInviteCode(guest("b"), "ABC234");
+
+		RoomPreviewResponse preview = service.preview("ABC234");
+
+		assertThat(preview).isEqualTo(new RoomPreviewResponse(host.nickname(), 2, 4, RoomStatus.LOBBY));
+	}
+
+	@Test
+	void 방장이_바뀌면_미리보기도_새_방장을_보여준다() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Principal host = guest("host");
+		Room room = service.createRoom(host, GameMode.MULTI);
+		Principal next = guest("b");
+		service.joinByInviteCode(next, "ABC234");
+		service.leave(host, room.roomId());
+
+		assertThat(service.preview("ABC234").hostNickname()).isEqualTo(next.nickname());
+	}
+
+	@Test
+	void 시작한_방의_미리보기는_PLAYING_상태다() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		room.withLock(() -> {
+			room.markPlaying();
+			return null;
+		});
+
+		assertThat(service.preview("ABC234").status()).isEqualTo(RoomStatus.PLAYING);
+	}
+
+	@Test
+	void 없는_초대_코드의_미리보기는_ROOM_NOT_FOUND() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+
+		assertThatThrownBy(() -> service.preview("ABC234"))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.ROOM_NOT_FOUND);
 	}
 
 	private static Object catchResult(Callable<Object> task) {

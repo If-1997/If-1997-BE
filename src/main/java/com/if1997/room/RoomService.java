@@ -14,6 +14,7 @@ import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.Seat;
 import com.if1997.room.dto.HostChangedPayload;
 import com.if1997.room.dto.PlayerEventPayload;
+import com.if1997.room.dto.RoomPreviewResponse;
 
 @Service
 public class RoomService {
@@ -74,6 +75,20 @@ public class RoomService {
 			Seat seat = takeSeat(room, principal);
 			roomBroadcaster.toRoom(room.roomId(), RoomEvents.PLAYER_JOINED, PlayerEventPayload.from(seat));
 			return new JoinResult(room.roomId(), seat.seat());
+		});
+	}
+
+	/** 초대 링크 미리보기: 방장 닉네임, 인원, 최대 인원, 상태. 코드는 대소문자를 바꾸지 않고 비교한다. */
+	public RoomPreviewResponse preview(String inviteCode) {
+		Room room = roomRegistry.findByInviteCode(inviteCode)
+				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
+		return room.withLock(() -> {
+			String hostNickname = room.seats().stream()
+					.filter(seat -> seat.seat() == room.hostSeat())
+					.map(Seat::nickname)
+					.findFirst()
+					.orElse(null);
+			return new RoomPreviewResponse(hostNickname, room.seats().size(), Room.MAX_SEATS, room.status());
 		});
 	}
 

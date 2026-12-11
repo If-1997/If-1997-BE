@@ -3,6 +3,7 @@ package com.if1997.room;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -229,6 +230,27 @@ class RoomControllerTest {
 	@Test
 	void 없는_방에서_나가면_404_ROOM_NOT_FOUND() throws Exception {
 		leave("no-such-room")
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
+	}
+
+	// ---- 초대 링크 미리보기 ----
+
+	@Test
+	void 초대_링크_미리보기는_방장_닉네임과_인원과_상태를_돌려준다() throws Exception {
+		String inviteCode = createMultiRoom();
+
+		mockMvc.perform(get("/api/rooms/by-code/{inviteCode}", inviteCode))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.hostNickname").value(GUEST.nickname()))
+				.andExpect(jsonPath("$.playerCount").value(1))
+				.andExpect(jsonPath("$.maxPlayers").value(4))
+				.andExpect(jsonPath("$.status").value("LOBBY"));
+	}
+
+	@Test
+	void 없는_초대_코드의_미리보기는_404_ROOM_NOT_FOUND() throws Exception {
+		mockMvc.perform(get("/api/rooms/by-code/{inviteCode}", "ZZZ999"))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
 	}

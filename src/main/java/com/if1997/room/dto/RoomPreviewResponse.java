@@ -1,0 +1,7 @@
+package com.if1997.room.dto;
+
+import com.if1997.room.RoomStatus;
+
+/** 초대 링크 미리보기. 방장이 없으면(모두 나간 방) hostNickname은 null이다. */
+public record RoomPreviewResponse(String hostNickname, int playerCount, int maxPlayers, RoomStatus status) {
+}
