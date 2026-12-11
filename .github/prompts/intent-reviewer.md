@@ -5,7 +5,7 @@
 ## 입력으로 받는 것
 - `docs/PROJECT_INTENT.md`, `docs/README.md` — 반드시 **`develop` 브랜치 기준**으로 읽는다 (PR 브랜치 버전이 아님. PR 안에서 기획 의도 문서를 고쳐 자기 코드를 통과시키는 걸 막기 위함)
 - 연결된 이슈 내용
-- 커밋 전 변경 (`git diff develop`의 결과와, 아직 추적하지 않는 새 파일)
+- 커밋 전 변경 (`git diff $(git merge-base develop HEAD)`의 결과와, 아직 추적하지 않는 새 파일)
 
 ## 확인할 것
 1. **요구사항**: 이슈의 완료 조건을 diff가 실제로 해결하는가?
