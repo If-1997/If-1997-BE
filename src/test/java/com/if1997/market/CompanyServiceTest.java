@@ -72,4 +72,16 @@ class CompanyServiceTest {
 		assertThatThrownBy(() -> CompanyService.load(objectMapper, "companies-wrong-count.json"))
 				.isInstanceOf(IllegalStateException.class);
 	}
+
+	@Test
+	void 회사_코드가_중복되면_서버가_뜨지_않는다() {
+		assertThatThrownBy(() -> CompanyService.load(objectMapper, "companies-duplicate-code.json"))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	void 업종이_중복되면_서버가_뜨지_않는다() {
+		assertThatThrownBy(() -> CompanyService.load(objectMapper, "companies-duplicate-sector.json"))
+				.isInstanceOf(IllegalStateException.class);
+	}
 }

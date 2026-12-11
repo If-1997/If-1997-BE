@@ -2,7 +2,10 @@ package com.if1997.market;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
 
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -46,6 +49,19 @@ public class CompanyService {
 			throw new IllegalStateException(
 					"회사는 정확히 " + EXPECTED_COMPANY_COUNT + "개여야 하는데 " + loaded.size() + "개입니다: " + resourcePath);
 		}
+		requireUnique(loaded, Company::code, "code", resourcePath);
+		requireUnique(loaded, Company::sector, "sector", resourcePath);
 		return List.copyOf(loaded);
+	}
+
+	private static <T> void requireUnique(
+			List<Company> companies, Function<Company, T> field, String fieldName, String resourcePath) {
+		Set<T> seen = new HashSet<>();
+		for (Company company : companies) {
+			if (!seen.add(field.apply(company))) {
+				throw new IllegalStateException(
+						"회사 " + fieldName + "가 중복되었습니다: " + field.apply(company) + " (" + resourcePath + ")");
+			}
+		}
 	}
 }
