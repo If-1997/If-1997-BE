@@ -1,0 +1,326 @@
+package com.if1997.ranking;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import com.if1997.contract.LedgerView;
+import com.if1997.contract.MarketView;
+import com.if1997.contract.RoomBroadcaster;
+import com.if1997.contract.fake.RecordingRoomBroadcaster;
+import com.if1997.contract.fake.RecordingRoomBroadcaster.Sent;
+import com.if1997.contract.model.BoomSector;
+import com.if1997.contract.model.CrisisSeverity;
+import com.if1997.contract.model.Direction;
+import com.if1997.contract.model.GameMode;
+import com.if1997.contract.model.GameResult;
+import com.if1997.contract.model.Outcome;
+import com.if1997.contract.model.Phase;
+import com.if1997.contract.model.PlayerResult;
+import com.if1997.contract.model.Portfolio;
+import com.if1997.contract.model.RecoverySpeed;
+import com.if1997.contract.model.Reveal;
+import com.if1997.contract.model.RevealedRumor;
+import com.if1997.contract.model.Scenario;
+import com.if1997.contract.model.Trade;
+import com.if1997.ranking.dto.GameFinishedPayload;
+import com.if1997.ranking.dto.RankingEntry;
+import com.if1997.ranking.dto.RankingUpdatedPayload;
+
+class RankingServiceTest {
+
+	private static final String GAME_ID = "game-1";
+	private static final Reveal REVEAL = new Reveal(
+			new Scenario(CrisisSeverity.STRONG, RecoverySpeed.SLOW, BoomSector.INTERNET),
+			List.of(new RevealedRumor(1, 0, "TAESAN", Direction.UP, true)));
+
+	private StubMarketView market;
+	private StubLedgerView ledger;
+	private RecordingRoomBroadcaster broadcaster;
+	private GameResultStore store;
+	private RankingService service;
+
+	@BeforeEach
+	void setUp() {
+		market = new StubMarketView();
+		ledger = new StubLedgerView();
+		broadcaster = new RecordingRoomBroadcaster();
+		store = new GameResultStore();
+		service = new RankingService(market, ledger, broadcaster, store);
+	}
+
+	private void playTurn(TestRoom room, int turn) {
+		for (int week = 1; week <= 52; week++) {
+			service.onPlaybackTick(room, turn, week);
+		}
+	}
+
+	private List<Sent> sentOfType(String type) {
+		return broadcaster.sent().stream().filter(sent -> sent.type().equals(type)).toList();
+	}
+
+	@Test
+	void 지켜보기의_52번째_주에서만_RANKING_UPDATED를_방_전체에_보낸다() {
+		TestRoom room = TestRoom.withSeats(0, 1);
+		service.onGameStart(room, GAME_ID);
+		service.onPhaseStart(room, 1, Phase.PLAYBACK);
+
+		for (int week = 1; week < 52; week++) {
+			service.onPlaybackTick(room, 1, week);
+		}
+		assertThat(broadcaster.sent()).isEmpty();
+
+		service.onPlaybackTick(room, 1, 52);
+		assertThat(broadcaster.sent()).singleElement().satisfies(sent -> {
+			assertThat(sent.roomId()).isEqualTo(TestRoom.ROOM_ID);
+			assertThat(sent.seat()).isNull();
+			assertThat(sent.type()).isEqualTo("RANKING_UPDATED");
+			assertThat(((RankingUpdatedPayload) sent.payload()).turn()).isEqualTo(1);
+		});
+	}
+
+	@Test
+	void 자산은_현금과_그_해_52번째_주_종가로_계산하고_닉네임과_공동_순위를_담는다() {
+		TestRoom room = TestRoom.withSeats(0, 2, 3);
+		ledger.put(0, new Portfolio(1_000_000L, Map.of("TAESAN", 100), 3));
+		ledger.put(2, new Portfolio(2_000_000L, Map.of(), 3));
+		ledger.put(3, new Portfolio(5_000_000L, Map.of("DAON", 10), 3));
+		market.close("TAESAN", 10_000L);
+		market.close("DAON", 100_000L);
+		service.onGameStart(room, GAME_ID);
+
+		service.onPlaybackTick(room, 3, 52);
+
+		RankingUpdatedPayload payload = (RankingUpdatedPayload) sentOfType("RANKING_UPDATED").getFirst().payload();
+		assertThat(payload.turn()).isEqualTo(3);
+		assertThat(payload.rankings())
+				.extracting(RankingEntry::seat, RankingEntry::nickname, RankingEntry::asset, RankingEntry::rank)
+				.containsExactly(
+						tuple(3, "손님3", 6_000_000L, 1),
+						tuple(0, "손님0", 2_000_000L, 2),
+						tuple(2, "손님2", 2_000_000L, 2));
+		assertThat(market.askedTurnWeeks).containsOnly(List.of(3, 52));
+	}
+
+	@Test
+	void 부도_종목은_0원으로_평가한다() {
+		TestRoom room = TestRoom.withSeats(0);
+		ledger.put(0, new Portfolio(300L, Map.of("TAESAN", 1_000), 3));
+		market.close("TAESAN", 5_000L);
+		market.defaulted("TAESAN");
+		service.onGameStart(room, GAME_ID);
+
+		service.onPlaybackTick(room, 2, 52);
+
+		RankingUpdatedPayload payload = (RankingUpdatedPayload) sentOfType("RANKING_UPDATED").getFirst().payload();
+		assertThat(payload.rankings()).extracting(RankingEntry::asset).containsExactly(300L);
+	}
+
+	@Test
+	void 시작하지_않은_방은_순위를_보내지_않는다() {
+		service.onPlaybackTick(TestRoom.withSeats(0), 1, 52);
+
+		assertThat(broadcaster.sent()).isEmpty();
+	}
+
+	@Test
+	void 정상_종료하면_마지막_턴의_순위와_outcome과_결과_공개를_결과로_남기고_GAME_FINISHED를_보낸다() {
+		TestRoom room = TestRoom.withSeats(0, 1, 2);
+		ledger.put(0, new Portfolio(10_000_000L, Map.of(), 3));
+		ledger.put(1, new Portfolio(2_999_999L, Map.of(), 3));
+		ledger.put(2, new Portfolio(1_000_000L, Map.of("TAESAN", 200), 3));
+		market.close("TAESAN", 10_000L);
+		market.reveal = REVEAL;
+		service.onGameStart(room, GAME_ID);
+		for (int turn = 1; turn <= 10; turn++) {
+			playTurn(room, turn);
+		}
+
+		service.onGameEnd(room, false);
+
+		GameResult result = store.result(GAME_ID).orElseThrow();
+		assertThat(result.roomId()).isEqualTo(TestRoom.ROOM_ID);
+		assertThat(result.mode()).isEqualTo(GameMode.MULTI);
+		assertThat(result.reveal()).isEqualTo(REVEAL);
+		assertThat(result.players())
+				.extracting(PlayerResult::seat, PlayerResult::finalCash, PlayerResult::finalAsset,
+						PlayerResult::rank, PlayerResult::outcome)
+				.containsExactly(
+						tuple(0, 10_000_000L, 10_000_000L, 1, Outcome.SURVIVED),
+						tuple(2, 1_000_000L, 3_000_000L, 2, Outcome.BARELY),
+						tuple(1, 2_999_999L, 2_999_999L, 3, Outcome.BANKRUPT));
+		assertThat(result.players().getFirst().principal()).isEqualTo(TestRoom.principal(0));
+		assertThat(result.players()).allMatch(PlayerResult::finishedConnected);
+		assertThat(market.askedTurnWeeks).contains(List.of(10, 52));
+
+		assertThat(sentOfType("RANKING_UPDATED")).hasSize(10);
+		assertThat(broadcaster.sent().getLast().type()).isEqualTo("GAME_FINISHED");
+		assertThat(broadcaster.sent().getLast().payload()).isEqualTo(new GameFinishedPayload(GAME_ID));
+	}
+
+	@Test
+	void 최종_결과는_마지막_틱_뒤에_바뀐_장부도_반영한다() {
+		TestRoom room = TestRoom.withSeats(0);
+		ledger.put(0, new Portfolio(1_000_000L, Map.of(), 3));
+		service.onGameStart(room, GAME_ID);
+		playTurn(room, 10);
+
+		ledger.put(0, new Portfolio(12_000_000L, Map.of(), 3));
+		service.onGameEnd(room, false);
+
+		PlayerResult player = store.result(GAME_ID).orElseThrow().players().getFirst();
+		assertThat(player.finalAsset()).isEqualTo(12_000_000L);
+		assertThat(player.outcome()).isEqualTo(Outcome.SURVIVED);
+	}
+
+	@Test
+	void 결과를_먼저_남긴_뒤에_GAME_FINISHED를_보낸다() {
+		TestRoom room = TestRoom.withSeats(0);
+		List<Boolean> resultExistedWhenSent = new ArrayList<>();
+		RoomBroadcaster checking = new RoomBroadcaster() {
+			@Override
+			public void toRoom(String roomId, String type, Object payload) {
+				if (type.equals("GAME_FINISHED")) {
+					resultExistedWhenSent.add(store.result(GAME_ID).isPresent());
+				}
+			}
+
+			@Override
+			public void toSeat(String roomId, int seat, String type, Object payload) {
+			}
+		};
+		service = new RankingService(market, ledger, checking, store);
+		service.onGameStart(room, GAME_ID);
+		playTurn(room, 10);
+
+		service.onGameEnd(room, false);
+
+		assertThat(resultExistedWhenSent).containsExactly(true);
+	}
+
+	@Test
+	void 중단된_게임은_결과를_남기지_않고_GAME_FINISHED도_보내지_않는다() {
+		TestRoom room = TestRoom.withSeats(0, 1);
+		service.onGameStart(room, GAME_ID);
+		playTurn(room, 1);
+
+		service.onGameEnd(room, true);
+
+		assertThat(store.result(GAME_ID)).isEmpty();
+		assertThat(sentOfType("GAME_FINISHED")).isEmpty();
+	}
+
+	@Test
+	void 알림_전송이_실패해도_결과는_남는다() {
+		TestRoom room = TestRoom.withSeats(0);
+		RoomBroadcaster failing = new RoomBroadcaster() {
+			@Override
+			public void toRoom(String roomId, String type, Object payload) {
+				throw new IllegalStateException("전송 실패");
+			}
+
+			@Override
+			public void toSeat(String roomId, int seat, String type, Object payload) {
+				throw new IllegalStateException("전송 실패");
+			}
+		};
+		service = new RankingService(market, ledger, failing, store);
+		service.onGameStart(room, GAME_ID);
+		playTurn(room, 10);
+
+		service.onGameEnd(room, false);
+
+		assertThat(store.result(GAME_ID)).isPresent();
+	}
+
+	@Test
+	void 계산과_전송은_방_락_안에서_한다() {
+		TestRoom room = TestRoom.withSeats(0);
+		List<Boolean> lockedWhenSent = new ArrayList<>();
+		RoomBroadcaster checking = new RoomBroadcaster() {
+			@Override
+			public void toRoom(String roomId, String type, Object payload) {
+				lockedWhenSent.add(room.isLockedByCurrentThread());
+			}
+
+			@Override
+			public void toSeat(String roomId, int seat, String type, Object payload) {
+			}
+		};
+		service = new RankingService(market, ledger, checking, store);
+		service.onGameStart(room, GAME_ID);
+		playTurn(room, 10);
+		service.onGameEnd(room, false);
+
+		assertThat(lockedWhenSent).hasSize(2).containsOnly(true);
+	}
+
+	/** 회사별 종가와 부도를 정할 수 있는 시장. 물어본 (turn, week)를 남긴다. */
+	private static final class StubMarketView implements MarketView {
+
+		private final Map<String, Long> closes = new HashMap<>();
+		private final Set<String> defaulted = new HashSet<>();
+		private final Set<List<Integer>> askedTurnWeeks = new HashSet<>();
+		private Reveal reveal = new Reveal(new Scenario(CrisisSeverity.WEAK, RecoverySpeed.FAST, BoomSector.EXPORT),
+				List.of());
+
+		void close(String companyCode, long price) {
+			closes.put(companyCode, price);
+		}
+
+		void defaulted(String companyCode) {
+			defaulted.add(companyCode);
+		}
+
+		@Override
+		public long tradePrice(String roomId, String companyCode, int turn) {
+			throw new UnsupportedOperationException("순위는 매매 가격을 쓰지 않는다");
+		}
+
+		@Override
+		public long revealedClose(String roomId, String companyCode, int turn, int week) {
+			askedTurnWeeks.add(List.of(turn, week));
+			return closes.get(companyCode);
+		}
+
+		@Override
+		public boolean isDefaulted(String roomId, String companyCode, int turn, int week) {
+			askedTurnWeeks.add(List.of(turn, week));
+			return defaulted.contains(companyCode);
+		}
+
+		@Override
+		public Reveal reveal(String roomId) {
+			return reveal;
+		}
+	}
+
+	/** 자리별 포트폴리오를 정할 수 있는 장부. 정하지 않은 자리는 빈 포트폴리오다. */
+	private static final class StubLedgerView implements LedgerView {
+
+		private final Map<Integer, Portfolio> portfolios = new HashMap<>();
+
+		void put(int seat, Portfolio portfolio) {
+			portfolios.put(seat, portfolio);
+		}
+
+		@Override
+		public Portfolio portfolio(String roomId, int seat) {
+			return portfolios.getOrDefault(seat, new Portfolio(0L, Map.of(), 3));
+		}
+
+		@Override
+		public List<Trade> trades(String roomId) {
+			return List.of();
+		}
+	}
+}
