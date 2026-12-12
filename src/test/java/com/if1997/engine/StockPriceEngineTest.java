@@ -2,6 +2,7 @@ package com.if1997.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.data.Offset.offset;
 
 import java.util.HashSet;
 import java.util.List;
@@ -251,6 +252,15 @@ class StockPriceEngineTest {
 					assertThat(ratio).isBetween(1 - maxSwing - 0.01, 1 + maxSwing + 0.01);
 				}
 			}
+		}
+	}
+
+	@Test
+	void 변동성은_연_단위_값을_루트52로_나눈_주_단위_표준편차로_환산된다() {
+		for (Company company : Company.values()) {
+			double expected = company.volatility() / Math.sqrt(52);
+			assertThat(engine.weeklyVolatility(company)).isCloseTo(expected, offset(1e-12));
+			assertThat(engine.weeklyVolatility(company)).isLessThan(company.volatility());
 		}
 	}
 

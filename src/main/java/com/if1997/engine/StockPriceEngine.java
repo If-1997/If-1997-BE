@@ -78,7 +78,11 @@ public class StockPriceEngine implements GameScriptGenerator {
 	private static final double MAX_WEEKLY_SWING = 0.30;
 	private static final double MAX_LOG_RETURN = StrictMath.log(1 + MAX_WEEKLY_SWING);
 	private static final double MIN_LOG_RETURN = StrictMath.log(1 - MAX_WEEKLY_SWING);
-	/** 기대 재시도 횟수는 약 4회(시뮬레이션 확인)라 100이면 압도적으로 여유 있다 — 무한 루프 방지용. */
+	/**
+	 * 검증 실패는 소문 방향 충돌 규칙(약 70%, 4인 기준, 변동성 스케일과 무관)이 지배적이고,
+	 * 회복·부도개수 규칙은 변동성 수정 후 거의 걸리지 않아(회복은 거의 항상 통과, 부도 2개
+	 * 이상은 최악 2%) 기대 재시도 횟수는 여전히 3~4회 수준이다 — 100이면 압도적으로 여유 있다.
+	 */
 	private static final int MAX_GENERATION_ATTEMPTS = 100;
 
 	private final ScenarioConfig scenarioConfig;
@@ -270,6 +274,11 @@ public class StockPriceEngine implements GameScriptGenerator {
 		return List.copyOf(result);
 	}
 
+	/** company.volatility()(연 단위)를 주 단위 표준편차로 환산한다. 패키지 전용 — 테스트에서 이 환산 자체를 직접 확인한다. */
+	double weeklyVolatility(Company company) {
+		return company.volatility() * WEEKLY_VOLATILITY_SCALE;
+	}
+
 	private record CandleResult(List<Candle> candles, Integer defaultWeek) {
 	}
 
@@ -306,10 +315,9 @@ public class StockPriceEngine implements GameScriptGenerator {
 				double debtDrag = company.debtSensitivity() * Math.min(m, 0.0);
 				double e = shocks[week - 1];
 
-				double weeklyVolatility = company.volatility() * WEEKLY_VOLATILITY_SCALE;
 				double r = (m + company.exportRatio() * f + boomBonus + debtDrag) / WEEKS_PER_YEAR
 						+ e
-						+ weeklyVolatility * epsilon;
+						+ weeklyVolatility(company) * epsilon;
 				double cappedR = Math.max(MIN_LOG_RETURN, Math.min(MAX_LOG_RETURN, r));
 
 				// StrictMath.exp는 JVM·플랫폼에 상관없이 같은 결과를 보장한다 (Math.exp는 최하위
