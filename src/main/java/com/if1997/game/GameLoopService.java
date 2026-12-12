@@ -1,0 +1,314 @@
+package com.if1997.game;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import com.if1997.common.error.ApiException;
+import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.PhaseListener;
+import com.if1997.contract.RoomBroadcaster;
+import com.if1997.contract.model.GameMode;
+import com.if1997.contract.model.Phase;
+import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.Seat;
+import com.if1997.game.GameRegistry.ActiveGame;
+import com.if1997.game.dto.GameStartedPayload;
+import com.if1997.game.dto.PhaseChangedPayload;
+import com.if1997.game.dto.ReadyUpdatedPayload;
+import com.if1997.room.Room;
+import com.if1997.room.RoomRegistry;
+import com.if1997.room.RoomService;
+import com.if1997.room.RoomStatus;
+
+/**
+ * 게임 루프 (모듈 4): 게임 시작(F4-1), 턴 진행(F4-2), 준비 완료(F4-3), 단계 알림(F4-4).
+ *
+ * 상태 변경은 모두 방 락(withLock) 안에서 한다. 타이머는 예약할 때의 phaseVersion을 들고 있다가,
+ * 락 안에서 지금 값과 다르면 아무것도 하지 않는다. 그래서 타이머 만료와 마지막 준비 완료가 동시에 와도
+ * 먼저 락을 잡은 쪽만 단계를 넘기고, 나중 쪽은 이미 넘어간 단계를 보고 물러난다.
+ *
+ * 알림과 PhaseListener 호출도 락 안에서 해서, 받는 쪽이 보는 순서가 상태가 바뀐 순서와 같게 한다.
+ * 알림이나 리스너가 실패해도 로그만 남기고 진행한다. 한 모듈의 실패로 모든 플레이어의 게임이 멈추지 않게 하려는 것이다.
+ */
+@Service
+public class GameLoopService {
+
+	private static final Logger log = LoggerFactory.getLogger(GameLoopService.class);
+
+	/** 한 판의 턴 수 (기획 의도 6장). 게임 규칙이라 설정값으로 빼지 않는다. */
+	public static final int TURNS = 10;
+	/** 1턴 = 주봉 52개 (G4). 지켜보기 동안 이만큼 onPlaybackTick을 부른다. */
+	public static final int WEEKS_PER_TURN = 52;
+	/** 같이 하기를 시작할 수 있는 최소 인원 (F4-1). */
+	static final int MIN_MULTI_PLAYERS = 2;
+	static final String READY_PHASE_CLOSED_MESSAGE = "지금은 준비 완료를 누를 수 없습니다.";
+
+	private final RoomRegistry roomRegistry;
+	private final RoomService roomService;
+	private final GameRegistry gameRegistry;
+	private final RoomBroadcaster roomBroadcaster;
+	private final List<PhaseListener> listeners;
+	private final GameTimer timer;
+	private final Clock clock;
+	private final GameLoopProperties properties;
+
+	@Autowired
+	public GameLoopService(RoomRegistry roomRegistry, RoomService roomService, GameRegistry gameRegistry,
+			RoomBroadcaster roomBroadcaster, ObjectProvider<PhaseListener> listeners, GameTimer timer, Clock clock,
+			GameLoopProperties properties) {
+		this(roomRegistry, roomService, gameRegistry, roomBroadcaster, listeners.stream().toList(), timer, clock,
+				properties);
+	}
+
+	/** listeners는 순서와 상관없이 넘겨도 @Order(PhaseListenerOrder)로 정렬해 쓴다. */
+	GameLoopService(RoomRegistry roomRegistry, RoomService roomService, GameRegistry gameRegistry,
+			RoomBroadcaster roomBroadcaster, List<PhaseListener> listeners, GameTimer timer, Clock clock,
+			GameLoopProperties properties) {
+		this.roomRegistry = roomRegistry;
+		this.roomService = roomService;
+		this.gameRegistry = gameRegistry;
+		this.roomBroadcaster = roomBroadcaster;
+		this.listeners = PhaseListenerOrder.sorted(listeners);
+		this.timer = timer;
+		this.clock = clock;
+		this.properties = properties;
+	}
+
+	/**
+	 * 게임을 시작하고 gameId를 돌려준다 (F4-1).
+	 * 방장만 시작할 수 있고(NOT_HOST), 같이 하기는 2명 이상이어야 한다(NOT_ENOUGH_PLAYERS). 혼자 하기는 바로 시작한다.
+	 * 확인과 시작을 하나의 락으로 묶어, 동시에 두 번 눌러도 게임은 하나만 생긴다(나중 요청은 GAME_ALREADY_STARTED).
+	 */
+	public String start(Principal principal, String roomId) {
+		Room room = roomRegistry.findById(roomId)
+				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
+		return room.withLock(() -> {
+			if (room.isClosed()) {
+				throw new ApiException(ErrorCode.ROOM_NOT_FOUND);
+			}
+			Seat seat = room.seatOf(principal)
+					.orElseThrow(() -> new ApiException(ErrorCode.NOT_IN_ROOM));
+			if (room.status() != RoomStatus.LOBBY) {
+				throw new ApiException(ErrorCode.GAME_ALREADY_STARTED);
+			}
+			if (seat.seat() != room.hostSeat()) {
+				throw new ApiException(ErrorCode.NOT_HOST);
+			}
+			List<Seat> seats = room.seats();
+			if (room.mode() == GameMode.MULTI && seats.size() < MIN_MULTI_PLAYERS) {
+				throw new ApiException(ErrorCode.NOT_ENOUGH_PLAYERS);
+			}
+
+			roomService.markPlaying(room);
+			// 시작도 플레이어 입력이다. 남기지 않으면 오래 열어 둔 혼자 하기 방이 시작하자마자 방치로 정리될 수 있다.
+			room.recordActivity(clock.instant());
+			ActiveGame game = new ActiveGame(room, new GameLoopState(UUID.randomUUID().toString()));
+			gameRegistry.save(game);
+
+			notifyRoom(room, GameEvents.GAME_STARTED, GameStartedPayload.of(game.gameId(), seats));
+			callListeners("onGameStart", listener -> listener.onGameStart(room, game.gameId()));
+			enterPhase(game, 1, Phase.NEWS);
+			return game.gameId();
+		});
+	}
+
+	/**
+	 * 준비 완료를 누르거나 취소한다 (F4-3). 사고팔기 단계에서, 그 턴에 대한 요청만 받는다(아니면 PHASE_CLOSED).
+	 * 같은 자리의 같은 requestId는 한 번만 반영하고, 다시 오면 아무것도 바꾸지 않고 성공으로 끝낸다 (S8).
+	 * 접속 중인 사람이 모두 누르면 사고팔기를 바로 끝낸다.
+	 */
+	public void ready(Principal principal, String gameId, String requestId, int turn, boolean ready) {
+		ActiveGame game = findGame(gameId);
+		Room room = game.room();
+		room.withLock(() -> {
+			if (room.isClosed()) {
+				throw new ApiException(ErrorCode.GAME_NOT_FOUND);
+			}
+			int seat = room.seatOf(principal)
+					.orElseThrow(() -> new ApiException(ErrorCode.NOT_IN_GAME))
+					.seat();
+			GameLoopState state = game.state();
+			if (state.isReadyRequestProcessed(seat, requestId)) {
+				return null;
+			}
+			if (state.finished() || state.phase() != Phase.TRADING || state.turn() != turn) {
+				throw new ApiException(ErrorCode.PHASE_CLOSED, READY_PHASE_CLOSED_MESSAGE);
+			}
+
+			state.markReadyRequestProcessed(seat, requestId);
+			room.recordActivity(clock.instant());
+			if (state.setReady(seat, ready)) {
+				notifyRoom(room, GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()));
+			}
+			// TODO F12: 지금은 준비 완료 요청이 올 때만 다시 판단한다. 접속이 끊겨 남은 사람이 모두 준비한 상태가 되면
+			// 끊김 처리 쪽에서도 이 판단을 다시 해야 한다. 혼자 하기에서 유일한 자리가 끊기면 사고팔기가 끝나지 않는다.
+			if (state.allConnectedReady(connectedSeats(room))) {
+				enterPhase(game, state.turn(), Phase.PLAYBACK);
+			}
+			return null;
+		});
+	}
+
+	/** 없는 게임이거나, 방이 정리되어 더 진행할 수 없는 게임이면 GAME_NOT_FOUND. */
+	private ActiveGame findGame(String gameId) {
+		ActiveGame game = gameRegistry.findById(gameId)
+				.orElseThrow(() -> new ApiException(ErrorCode.GAME_NOT_FOUND));
+		if (game.room().isClosed()) {
+			gameRegistry.remove(game);
+			throw new ApiException(ErrorCode.GAME_NOT_FOUND);
+		}
+		return game;
+	}
+
+	private static Set<Integer> connectedSeats(Room room) {
+		return room.seats().stream()
+				.filter(Seat::connected)
+				.map(Seat::seat)
+				.collect(Collectors.toSet());
+	}
+
+	/**
+	 * 새 단계에 들어간다: phaseVersion을 올리고, PHASE_CHANGED를 보내고, 리스너를 부르고, 다음 타이머를 건다.
+	 * 방 락 안에서만 부른다.
+	 */
+	private void enterPhase(ActiveGame game, int turn, Phase phase) {
+		Room room = game.room();
+		GameLoopState state = game.state();
+		Instant now = clock.instant();
+		Duration duration = durationOf(phase, room.mode());
+		Instant endsAt = duration == null ? null : now.plus(duration);
+		long version = state.enter(turn, phase, now, endsAt);
+
+		notifyRoom(room, GameEvents.PHASE_CHANGED,
+				new PhaseChangedPayload(turn, phase, endsAt == null ? null : endsAt.toEpochMilli()));
+		callListeners("onPhaseStart", listener -> listener.onPhaseStart(room, turn, phase));
+
+		if (phase == Phase.PLAYBACK) {
+			scheduleTick(game, version, 1);
+		} else if (endsAt != null) {
+			state.schedule(timer.schedule(endsAt, () -> onPhaseTimer(game, version)));
+		}
+	}
+
+	/** 혼자 하기의 사고팔기는 시간 제한이 없어 null. */
+	private Duration durationOf(Phase phase, GameMode mode) {
+		return switch (phase) {
+			case NEWS -> properties.newsDuration();
+			case TRADING -> mode == GameMode.SINGLE ? null : properties.tradingDuration();
+			case PLAYBACK -> properties.playbackDuration();
+		};
+	}
+
+	/** NEWS·TRADING 타이머. 늦게 울린 타이머(지나간 단계)는 무시한다. */
+	private void onPhaseTimer(ActiveGame game, long version) {
+		runTimer(game, version, () -> {
+			GameLoopState state = game.state();
+			Phase next = state.phase() == Phase.NEWS ? Phase.TRADING : Phase.PLAYBACK;
+			enterPhase(game, state.turn(), next);
+		});
+	}
+
+	/**
+	 * 지켜보기의 w번째 주. 단계 시작 + 지켜보기 시간 × w / 52 시각에 울린다.
+	 * 절대 시각으로 예약하므로 타이머가 조금씩 늦어도 밀림이 쌓이지 않고, 52번째 주가 지켜보기 끝과 겹친다.
+	 */
+	private void scheduleTick(ActiveGame game, long version, int week) {
+		GameLoopState state = game.state();
+		Instant at = state.phaseStartedAt()
+				.plus(properties.playbackDuration().multipliedBy(week).dividedBy(WEEKS_PER_TURN));
+		state.schedule(timer.schedule(at, () -> onPlaybackTick(game, version, week)));
+	}
+
+	/**
+	 * 주봉 하나를 알리고 다음 주를 예약한다. 52번째 주를 알린 뒤에 지켜보기를 끝낸다.
+	 * 순위(9)는 52번째 틱에서 그 해 순위를 계산하므로, 다음 단계나 게임 끝보다 먼저 불러야 한다.
+	 */
+	private void onPlaybackTick(ActiveGame game, long version, int week) {
+		runTimer(game, version, () -> {
+			Room room = game.room();
+			GameLoopState state = game.state();
+			int turn = state.turn();
+			callListeners("onPlaybackTick", listener -> listener.onPlaybackTick(room, turn, week));
+			if (week < WEEKS_PER_TURN) {
+				scheduleTick(game, version, week + 1);
+			} else if (turn < TURNS) {
+				enterPhase(game, turn + 1, Phase.NEWS);
+			} else {
+				finish(game);
+			}
+		});
+	}
+
+	/** 10턴째 지켜보기가 끝났다. 방을 FINISHED로 바꾸고 참가자의 방 배정을 푼 뒤 onGameEnd를 부른다. */
+	private void finish(ActiveGame game) {
+		Room room = game.room();
+		game.state().finish();
+		roomService.finishGame(room);
+		callListeners("onGameEnd", listener -> listener.onGameEnd(room, false));
+	}
+
+	/**
+	 * 타이머 작업을 방 락 안에서 실행한다. 예약 뒤에 단계가 바뀌었거나(phaseVersion이 다름) 게임이 끝났으면 무시하고,
+	 * 방이 정리됐으면 더 진행하지 않고 게임을 지운다. 타이머 스레드에서 예외가 새어 나가지 않게 로그로 남긴다.
+	 */
+	private void runTimer(ActiveGame game, long version, Runnable action) {
+		Room room = game.room();
+		try {
+			room.withLock(() -> {
+				GameLoopState state = game.state();
+				if (room.isClosed()) {
+					state.finish();
+					gameRegistry.remove(game);
+					return null;
+				}
+				if (state.finished() || state.phaseVersion() != version) {
+					return null;
+				}
+				action.run();
+				return null;
+			});
+		} catch (RuntimeException e) {
+			log.error("게임 타이머 처리 실패: roomId={}, gameId={}", room.roomId(), game.gameId(), e);
+		}
+	}
+
+	/**
+	 * 리스너를 6 → 8 → 9 → 10a 순서로 부른다 (F4-4).
+	 * 한 리스너가 실패해도 로그만 남기고 다음 리스너를 부른다.
+	 */
+	private void callListeners(String event, Consumer<PhaseListener> call) {
+		for (PhaseListener listener : listeners) {
+			try {
+				call.accept(listener);
+			} catch (RuntimeException e) {
+				log.error("PhaseListener 실패: listener={}, event={}", listener.getClass().getName(), event, e);
+			}
+		}
+	}
+
+	/** 방 전체에 알린다. 실패해도 상태 변경을 되돌리지 않고 로그만 남긴다 (RoomService.notifyRoom과 같은 이유). */
+	private void notifyRoom(Room room, String type, Object payload) {
+		try {
+			roomBroadcaster.toRoom(room.roomId(), type, payload);
+		} catch (RuntimeException e) {
+			log.warn("방 알림 전송 실패: roomId={}, type={}", room.roomId(), type, e);
+		}
+	}
+
+	/** 테스트용. 돌려받은 상태는 방 락 안에서 읽는다. */
+	GameLoopState stateOf(String gameId) {
+		return gameRegistry.findById(gameId).map(ActiveGame::state).orElse(null);
+	}
+}

@@ -139,6 +139,23 @@ public class RoomService {
 		});
 	}
 
+	/** 게임을 시작한 방으로 표시한다 (F4-1). 시작 조건 확인은 게임 루프가 하고, withLock 안에서 부른다. */
+	public void markPlaying(Room room) {
+		room.markPlaying();
+	}
+
+	/**
+	 * 게임이 끝난 방으로 표시하고 참가자 모두의 방 배정을 푼다 (F4-2). withLock 안에서 부른다.
+	 * 게임 중에는 나가기가 자리를 비우지 않으므로, 여기서 풀지 않으면 끝난 뒤에도 새 방을 만들거나 들어갈 수 없다.
+	 * 자리는 그대로 두어 끝난 방에서도 누가 몇 번 자리였는지 알 수 있게 한다. 끝난 방의 나가기는 아무것도 바꾸지 않는다.
+	 */
+	public void finishGame(Room room) {
+		room.markFinished();
+		for (Seat seat : room.seats()) {
+			roomRegistry.releaseMember(seat.principal().identityKey(), room.roomId());
+		}
+	}
+
 	/**
 	 * 마지막 입력 뒤 30분이 지난 혼자 하기 방을 정리하고, 정리한 방 수를 돌려준다 (F3-4).
 	 * 방마다 락 안에서 조건을 다시 확인하므로, 훑는 사이에 들어온 입력이 있으면 그 방은 남긴다.
