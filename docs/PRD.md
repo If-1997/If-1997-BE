@@ -187,7 +187,7 @@ ORDER BY gp.user_id, gp.final_asset DESC, g.finished_at ASC;
 | --- | --- | --- | --- |
 | JWT 형식, `Principal` | 1 | 2, 3, 10b | 고정된 손님 Principal |
 | `RoomBroadcaster` | 2 | 3, 4, 6, 9, 11, 12 | 보낸 이벤트를 목록에 쌓기만 하는 구현 |
-| `RoomContext` (참가자, `withLock`) | 3 | 4, 6, 8, 11, 12 | 참가자 두 명이 고정된 방 |
+| `RoomContext` (참가자, `withLock`, 입력 기록) | 3 | 4, 6, 8, 11, 12 | 참가자 두 명이 고정된 방 |
 | `PhaseListener` | 4가 부름 | 6, 8, 9, 10a가 구현 | 테스트에서 직접 호출 |
 | `GameScriptGenerator` | 5 | 6 | 고정 가격과 고정 뉴스를 돌려주는 구현 |
 | `MarketView` | 6 | 8, 9, 12 | 고정 가격 |
@@ -207,6 +207,7 @@ public interface RoomBroadcaster {
 public interface RoomContext {
     String roomId();  GameMode mode();  List<Seat> seats();
     <T> T withLock(Supplier<T> action);   // 같은 방의 상태 변경은 모두 이 안에서
+    void recordActivity(Instant now);     // 주문·준비 완료를 처리할 때 withLock 안에서 부름. 혼자 하기 30분 방치 정리 기준
 }
 
 // 4 게임 루프가 부르고, 6·8·9·10a가 구현
@@ -552,7 +553,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 | 부도 종목 | 0원이 된 뒤 사고팔 수 있는지 기획서에 없음 | 부도 이후 거래 정지, 차트에는 0원으로 표시 |
 | 현금만 들고 있기 | 위기 동안 현금이 가장 안전해서 이길 수 있음 | 검증 규칙으로 회복기를 보장하고, 플레이 테스트로 현금 전략이 이기는지 확인 |
 | 나간 사람의 준비 상태 | 끊긴 사람을 기다리면 게임이 멈춤 | 준비 완료는 접속 중인 사람만 셈 |
-| 혼자 하기의 방치 | 시간 제한이 없어 방이 영원히 남음 | 마지막 입력 후 30분이 지나면 방을 정리 |
+| 혼자 하기의 방치 | 시간 제한이 없어 방이 영원히 남음 | 마지막 입력(주문, 준비 완료) 후 30분이 지나면 방을 정리. 입력을 받는 모듈(4, 8)이 `RoomContext.recordActivity`를 부름 |
 | 동점 | 자산이 같으면 순위가 정해지지 않음 | 공동 순위로 처리 |
 
 ### 콘텐츠와 일정
