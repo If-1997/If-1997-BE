@@ -107,8 +107,17 @@ public class StockPriceEngine implements GameScriptGenerator {
 	private GameScript generateOnce(long seed, int seatCount) {
 		// 시나리오·뉴스·캔들은 marketRng 하나로, 소문은 별도 rumorRng로 뽑는다. 소문 추첨 횟수는
 		// seatCount에 따라 달라지므로, 같은 스트림을 공유하면 인원수가 다를 때 그 뒤에 오는 뉴스와
-		// 가격까지 밀려서 달라진다. 스트림을 나누면 시나리오·뉴스는 인원수와 무관하게 항상 같아진다
-		// (진짜 소문이 주는 가격 충격만큼은 인원수에 따라 여전히 달라질 수 있는데, 이건 의도된 설계다).
+		// 가격까지 밀려서 달라진다. 스트림을 나누면 "같은 attemptSeed 하나"에 대해서는 시나리오·
+		// 뉴스가 인원수와 무관하게 항상 같아진다 (진짜 소문이 주는 가격 충격만큼은 인원수에 따라
+		// 여전히 달라질 수 있는데, 이건 의도된 설계다).
+		//
+		// 주의: generate()의 seed+1 재시도 때문에 이 보장은 generateOnce 한 번에 대해서만
+		// 성립하고, generate() 전체로는 100% 성립하지 않는다 — 캔들이 소문 충격을 받아 이미
+		// seatCount에 따라 달라질 수 있으므로, ScenarioValidator의 검증 통과 여부(특히 소문
+		// 방향 일관성 규칙)도 seatCount에 따라 달라질 수 있고, 그러면 최종적으로 쓰이는
+		// attemptSeed 자체가 seatCount마다 달라져 시나리오·뉴스까지 갈라질 수 있다. 드물게만
+		// 일어나는 경우이긴 하나, 이 트레이드오프를 받아들일지는 기획자 확인이 필요하다
+		// (PR 설명 참고).
 		RandomGenerator marketRng = new Random(seed);
 		RandomGenerator rumorRng = new Random(seed ^ RUMOR_STREAM_SALT);
 

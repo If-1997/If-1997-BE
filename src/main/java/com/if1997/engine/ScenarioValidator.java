@@ -35,6 +35,7 @@ class ScenarioValidator {
 		return violations;
 	}
 
+	/** 모든 회사가 같은 주차 수(520)를 갖는다고 가정한다 — {@link StockPriceEngine}이 항상 그렇게 만든다. */
 	private void checkRecovery(GameScript script, List<String> violations) {
 		int totalWeeks = script.candles().values().iterator().next().size();
 		int companyCount = script.candles().size();

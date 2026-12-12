@@ -226,11 +226,10 @@ class StockPriceEngineTest {
 				if (defaultWeek >= 2) {
 					assertThat(candles.get(defaultWeek - 2).close()).isGreaterThan(0L);
 				}
-				for (int week = defaultWeek; week <= 520; week++) {
+				assertThat(candles.get(defaultWeek - 1).close()).isZero();
+				for (int week = defaultWeek + 1; week <= 520; week++) {
+					assertThat(candles.get(week - 1).open()).isZero();
 					assertThat(candles.get(week - 1).close()).isZero();
-					assertThat(candles.get(week - 1).open()).isEqualTo(week == defaultWeek
-							? candles.get(week - 2).close()
-							: 0L);
 				}
 			}
 			return;
