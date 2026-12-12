@@ -9,7 +9,7 @@
     "id": "rumor-neulbom-up-002",
     "companyCode": "NEULBOM",
     "direction": "UP",
-    "text": "늘봄전자 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+    "text": "늘봄전자 관련해서 전자 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-neulbom-up-003",
@@ -27,7 +27,7 @@
     "id": "rumor-neulbom-down-002",
     "companyCode": "NEULBOM",
     "direction": "DOWN",
-    "text": "늘봄전자 관련해서 심상치 않다는 소문이 퍼지고 있대."
+    "text": "늘봄전자 관련해서 전자 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-neulbom-down-003",
@@ -45,7 +45,7 @@
     "id": "rumor-byeolbit-up-002",
     "companyCode": "BYEOLBIT",
     "direction": "UP",
-    "text": "별빛자동차 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+    "text": "별빛자동차 관련해서 자동차 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-byeolbit-up-003",
@@ -63,7 +63,7 @@
     "id": "rumor-byeolbit-down-002",
     "companyCode": "BYEOLBIT",
     "direction": "DOWN",
-    "text": "별빛자동차 관련해서 심상치 않다는 소문이 퍼지고 있대."
+    "text": "별빛자동차 관련해서 자동차 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-byeolbit-down-003",
@@ -81,7 +81,7 @@
     "id": "rumor-taesan-up-002",
     "companyCode": "TAESAN",
     "direction": "UP",
-    "text": "태산건설 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+    "text": "태산건설 관련해서 건설 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-taesan-up-003",
@@ -99,7 +99,7 @@
     "id": "rumor-taesan-down-002",
     "companyCode": "TAESAN",
     "direction": "DOWN",
-    "text": "태산건설 관련해서 심상치 않다는 소문이 퍼지고 있대."
+    "text": "태산건설 관련해서 건설 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-taesan-down-003",
@@ -117,7 +117,7 @@
     "id": "rumor-daon-up-002",
     "companyCode": "DAON",
     "direction": "UP",
-    "text": "다온은행 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+    "text": "다온은행 관련해서 은행 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-daon-up-003",
@@ -135,7 +135,7 @@
     "id": "rumor-daon-down-002",
     "companyCode": "DAON",
     "direction": "DOWN",
-    "text": "다온은행 관련해서 심상치 않다는 소문이 퍼지고 있대."
+    "text": "다온은행 관련해서 은행 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-daon-down-003",
@@ -153,7 +153,7 @@
     "id": "rumor-onnuri-up-002",
     "companyCode": "ONNURI",
     "direction": "UP",
-    "text": "온누리텔레콤 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+    "text": "온누리텔레콤 관련해서 인터넷·통신 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-onnuri-up-003",
@@ -171,7 +171,7 @@
     "id": "rumor-onnuri-down-002",
     "companyCode": "ONNURI",
     "direction": "DOWN",
-    "text": "온누리텔레콤 관련해서 심상치 않다는 소문이 퍼지고 있대."
+    "text": "온누리텔레콤 관련해서 인터넷·통신 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-onnuri-down-003",
@@ -189,7 +189,7 @@
     "id": "rumor-pureun-up-002",
     "companyCode": "PUREUN",
     "direction": "UP",
-    "text": "푸른마트 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+    "text": "푸른마트 관련해서 마트·식품 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-pureun-up-003",
@@ -207,7 +207,7 @@
     "id": "rumor-pureun-down-002",
     "companyCode": "PUREUN",
     "direction": "DOWN",
-    "text": "푸른마트 관련해서 심상치 않다는 소문이 퍼지고 있대."
+    "text": "푸른마트 관련해서 마트·식품 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
     "id": "rumor-pureun-down-003",
