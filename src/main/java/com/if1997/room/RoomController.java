@@ -1,8 +1,12 @@
 package com.if1997.room;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.if1997.contract.CurrentPrincipalProvider;
@@ -10,6 +14,8 @@ import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
 import com.if1997.room.dto.CreateRoomRequest;
 import com.if1997.room.dto.CreateRoomResponse;
+import com.if1997.room.dto.JoinRoomResponse;
+import com.if1997.room.dto.RoomPreviewResponse;
 
 @RestController
 @RequestMapping("/api/rooms")
@@ -30,5 +36,22 @@ public class RoomController {
 		}
 		Room room = roomService.createRoom(currentPrincipalProvider.current(), request.mode());
 		return CreateRoomResponse.from(room);
+	}
+
+	@GetMapping("/by-code/{inviteCode}")
+	public RoomPreviewResponse previewRoom(@PathVariable("inviteCode") String inviteCode) {
+		return roomService.preview(inviteCode);
+	}
+
+	@PostMapping("/by-code/{inviteCode}/join")
+	public JoinRoomResponse joinRoom(@PathVariable("inviteCode") String inviteCode) {
+		JoinResult result = roomService.joinByInviteCode(currentPrincipalProvider.current(), inviteCode);
+		return JoinRoomResponse.from(result);
+	}
+
+	@PostMapping("/{roomId}/leave")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void leaveRoom(@PathVariable("roomId") String roomId) {
+		roomService.leave(currentPrincipalProvider.current(), roomId);
 	}
 }
