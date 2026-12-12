@@ -2,6 +2,7 @@ package com.if1997.contract.fake;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.ComponentScan;
@@ -23,7 +24,8 @@ class FakeProfileTest {
 			.withUserConfiguration(ScanFakes.class);
 
 	@Test
-	void fake_프로파일이_없으면_가짜_구현은_등록되지_않는다() {
+	@DisplayName("fake 프로파일이 없으면 가짜 구현은 등록되지 않는다")
+	void registersNoFakesWithoutFakeProfile() {
 		runner.run(context -> {
 			assertThat(context).doesNotHaveBean(CurrentPrincipalProvider.class);
 			assertThat(context).doesNotHaveBean(RoomBroadcaster.class);
@@ -33,7 +35,8 @@ class FakeProfileTest {
 	}
 
 	@Test
-	void fake_프로파일이면_가짜_구현이_하나씩_등록된다() {
+	@DisplayName("fake 프로파일이면 가짜 구현이 하나씩 등록된다")
+	void registersEachFakeOnceWithFakeProfile() {
 		runner.withPropertyValues("spring.profiles.active=fake").run(context -> {
 			assertThat(context).hasSingleBean(RoomBroadcaster.class);
 			assertThat(context).hasSingleBean(MarketView.class);
@@ -42,7 +45,8 @@ class FakeProfileTest {
 	}
 
 	@Test
-	void 고정_손님은_fake_auth_프로파일에서만_등록된다() {
+	@DisplayName("고정 손님은 fake auth 프로파일에서만 등록된다")
+	void registersFixedGuestOnlyWithFakeAuthProfile() {
 		runner.withPropertyValues("spring.profiles.active=fake").run(context ->
 				assertThat(context).doesNotHaveBean(CurrentPrincipalProvider.class));
 		runner.withPropertyValues("spring.profiles.active=fake-auth").run(context ->

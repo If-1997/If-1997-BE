@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.if1997.contract.model.Principal;
@@ -27,7 +28,8 @@ class JwtServiceTest {
 	}
 
 	@Test
-	void 발급한_토큰을_읽으면_같은_Principal이_나온다() {
+	@DisplayName("발급한 토큰을 읽으면 같은 Principal이 나온다")
+	void parsesIssuedTokenBackToSamePrincipal() {
 		JwtService service = serviceWith(SECRET, Clock.systemUTC());
 
 		String token = service.issue(GUEST);
@@ -36,7 +38,8 @@ class JwtServiceTest {
 	}
 
 	@Test
-	void 회원_토큰도_type이_그대로_나온다() {
+	@DisplayName("회원 토큰도 type이 그대로 나온다")
+	void userTokenKeepsType() {
 		JwtService service = serviceWith(SECRET, Clock.systemUTC());
 		Principal user = new Principal(PrincipalType.USER, "42", "회원");
 
@@ -44,14 +47,16 @@ class JwtServiceTest {
 	}
 
 	@Test
-	void 비밀키가_다른_서버가_만든_토큰은_거절한다() {
+	@DisplayName("비밀키가 다른 서버가 만든 토큰은 거절한다")
+	void rejectsTokenSignedWithDifferentSecret() {
 		String forged = serviceWith(OTHER_SECRET, Clock.systemUTC()).issue(GUEST);
 
 		assertThat(serviceWith(SECRET, Clock.systemUTC()).parse(forged)).isEmpty();
 	}
 
 	@Test
-	void 만료된_토큰은_거절한다() {
+	@DisplayName("만료된 토큰은 거절한다")
+	void rejectsExpiredToken() {
 		Clock longAgo = Clock.fixed(Instant.parse("2020-01-01T00:00:00Z"), ZoneOffset.UTC);
 		JwtService service = serviceWith(SECRET, Clock.systemUTC());
 
@@ -61,7 +66,8 @@ class JwtServiceTest {
 	}
 
 	@Test
-	void 토큰이_아닌_문자열은_거절한다() {
+	@DisplayName("토큰이 아닌 문자열은 거절한다")
+	void rejectsNonTokenStrings() {
 		JwtService service = serviceWith(SECRET, Clock.systemUTC());
 
 		assertThat(service.parse("not-a-jwt")).isEmpty();
@@ -69,13 +75,15 @@ class JwtServiceTest {
 	}
 
 	@Test
-	void 비밀키가_비어_있으면_시작할_때_실패한다() {
+	@DisplayName("비밀키가 비어 있으면 시작할 때 실패한다")
+	void failsToStartWhenSecretIsBlank() {
 		assertThatThrownBy(() -> serviceWith("", Clock.systemUTC())).isInstanceOf(IllegalStateException.class);
 		assertThatThrownBy(() -> serviceWith(null, Clock.systemUTC())).isInstanceOf(IllegalStateException.class);
 	}
 
 	@Test
-	void 비밀키가_32바이트보다_짧으면_시작할_때_실패한다() {
+	@DisplayName("비밀키가 32바이트보다 짧으면 시작할 때 실패한다")
+	void failsToStartWhenSecretIsTooShort() {
 		assertThatThrownBy(() -> serviceWith("too-short", Clock.systemUTC()))
 				.isInstanceOf(IllegalStateException.class);
 	}

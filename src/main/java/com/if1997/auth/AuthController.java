@@ -39,17 +39,18 @@ public class AuthController {
 
 	/**
 	 * 닉네임만 받아 새 손님을 만들고 쿠키를 굽는다 (F1-1).
-	 * 이미 로그인한 쿠키로 다시 부르면 새 손님을 만들지 않고 지금 사람을 그대로 돌려준다.
+	 * 이미 로그인한 쿠키로 다시 부르면 새 손님을 만들지 않고 지금 사람을 그대로 돌려준다 (본문이 비어 있어도 된다).
+	 * 로그인하지 않았는데 본문이 비어 있거나 nickname이 없으면 400이다.
 	 * 새 손님이 되면 앉아 있던 방의 자리를 잃으므로, 닉네임을 바꾸려면 로그아웃부터 해야 한다.
 	 */
 	@PostMapping("/auth/guest")
-	public ResponseEntity<MeResponse> startAsGuest(@RequestBody GuestLoginRequest request) {
+	public ResponseEntity<MeResponse> startAsGuest(@RequestBody(required = false) GuestLoginRequest request) {
 		Optional<Principal> existing = principalProvider.find();
 		if (existing.isPresent()) {
 			return ResponseEntity.ok(MeResponse.from(existing.get()));
 		}
 		Principal guest = new Principal(PrincipalType.GUEST, UUID.randomUUID().toString(),
-				validNickname(request.nickname()));
+				validNickname(request == null ? null : request.nickname()));
 		ResponseCookie cookie = AuthCookie.issue(jwtService.issue(guest), properties.tokenTtl(),
 				properties.cookieSecure());
 		return ResponseEntity.ok()
