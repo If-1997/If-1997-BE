@@ -1,0 +1,218 @@
+[
+  {
+    "id": "rumor-neulbom-up-001",
+    "companyCode": "NEULBOM",
+    "direction": "UP",
+    "text": "삐삐로 늘봄전자 쪽에 곧 좋은 소식이 나온다는 얘기가 돌아."
+  },
+  {
+    "id": "rumor-neulbom-up-002",
+    "companyCode": "NEULBOM",
+    "direction": "UP",
+    "text": "늘봄전자 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-neulbom-up-003",
+    "companyCode": "NEULBOM",
+    "direction": "UP",
+    "text": "누가 그러는데 늘봄전자가 곧 반등할 거라더라, 삐삐로 그런 얘기 들었어."
+  },
+  {
+    "id": "rumor-neulbom-down-001",
+    "companyCode": "NEULBOM",
+    "direction": "DOWN",
+    "text": "삐삐로 늘봄전자 쪽에 안 좋은 얘기가 돈다더라."
+  },
+  {
+    "id": "rumor-neulbom-down-002",
+    "companyCode": "NEULBOM",
+    "direction": "DOWN",
+    "text": "늘봄전자 관련해서 심상치 않다는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-neulbom-down-003",
+    "companyCode": "NEULBOM",
+    "direction": "DOWN",
+    "text": "누가 그러는데 늘봄전자가 곧 흔들릴 거라더라, 삐삐로 그런 얘기 들었어."
+  },
+  {
+    "id": "rumor-byeolbit-up-001",
+    "companyCode": "BYEOLBIT",
+    "direction": "UP",
+    "text": "삐삐로 별빛자동차 쪽에 곧 좋은 소식이 나온다는 얘기가 돌아."
+  },
+  {
+    "id": "rumor-byeolbit-up-002",
+    "companyCode": "BYEOLBIT",
+    "direction": "UP",
+    "text": "별빛자동차 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-byeolbit-up-003",
+    "companyCode": "BYEOLBIT",
+    "direction": "UP",
+    "text": "누가 그러는데 별빛자동차가 곧 반등할 거라더라, 삐삐로 그런 얘기 들었어."
+  },
+  {
+    "id": "rumor-byeolbit-down-001",
+    "companyCode": "BYEOLBIT",
+    "direction": "DOWN",
+    "text": "삐삐로 별빛자동차 쪽에 안 좋은 얘기가 돈다더라."
+  },
+  {
+    "id": "rumor-byeolbit-down-002",
+    "companyCode": "BYEOLBIT",
+    "direction": "DOWN",
+    "text": "별빛자동차 관련해서 심상치 않다는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-byeolbit-down-003",
+    "companyCode": "BYEOLBIT",
+    "direction": "DOWN",
+    "text": "누가 그러는데 별빛자동차가 곧 흔들릴 거라더라, 삐삐로 그런 얘기 들었어."
+  },
+  {
+    "id": "rumor-taesan-up-001",
+    "companyCode": "TAESAN",
+    "direction": "UP",
+    "text": "삐삐로 태산건설 쪽에 곧 좋은 소식이 나온다는 얘기가 돌아."
+  },
+  {
+    "id": "rumor-taesan-up-002",
+    "companyCode": "TAESAN",
+    "direction": "UP",
+    "text": "태산건설 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-taesan-up-003",
+    "companyCode": "TAESAN",
+    "direction": "UP",
+    "text": "누가 그러는데 태산건설이 곧 반등할 거라더라, 삐삐로 그런 얘기 들었어."
+  },
+  {
+    "id": "rumor-taesan-down-001",
+    "companyCode": "TAESAN",
+    "direction": "DOWN",
+    "text": "삐삐로 태산건설 쪽에 안 좋은 얘기가 돈다더라."
+  },
+  {
+    "id": "rumor-taesan-down-002",
+    "companyCode": "TAESAN",
+    "direction": "DOWN",
+    "text": "태산건설 관련해서 심상치 않다는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-taesan-down-003",
+    "companyCode": "TAESAN",
+    "direction": "DOWN",
+    "text": "누가 그러는데 태산건설이 곧 흔들릴 거라더라, 삐삐로 그런 얘기 들었어."
+  },
+  {
+    "id": "rumor-daon-up-001",
+    "companyCode": "DAON",
+    "direction": "UP",
+    "text": "삐삐로 다온은행 쪽에 곧 좋은 소식이 나온다는 얘기가 돌아."
+  },
+  {
+    "id": "rumor-daon-up-002",
+    "companyCode": "DAON",
+    "direction": "UP",
+    "text": "다온은행 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-daon-up-003",
+    "companyCode": "DAON",
+    "direction": "UP",
+    "text": "누가 그러는데 다온은행이 곧 반등할 거라더라, 삐삐로 그런 얘기 들었어."
+  },
+  {
+    "id": "rumor-daon-down-001",
+    "companyCode": "DAON",
+    "direction": "DOWN",
+    "text": "삐삐로 다온은행 쪽에 안 좋은 얘기가 돈다더라."
+  },
+  {
+    "id": "rumor-daon-down-002",
+    "companyCode": "DAON",
+    "direction": "DOWN",
+    "text": "다온은행 관련해서 심상치 않다는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-daon-down-003",
+    "companyCode": "DAON",
+    "direction": "DOWN",
+    "text": "누가 그러는데 다온은행이 곧 흔들릴 거라더라, 삐삐로 그런 얘기 들었어."
+  },
+  {
+    "id": "rumor-onnuri-up-001",
+    "companyCode": "ONNURI",
+    "direction": "UP",
+    "text": "삐삐로 온누리텔레콤 쪽에 곧 좋은 소식이 나온다는 얘기가 돌아."
+  },
+  {
+    "id": "rumor-onnuri-up-002",
+    "companyCode": "ONNURI",
+    "direction": "UP",
+    "text": "온누리텔레콤 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-onnuri-up-003",
+    "companyCode": "ONNURI",
+    "direction": "UP",
+    "text": "누가 그러는데 온누리텔레콤이 곧 반등할 거라더라, 삐삐로 그런 얘기 들었어."
+  },
+  {
+    "id": "rumor-onnuri-down-001",
+    "companyCode": "ONNURI",
+    "direction": "DOWN",
+    "text": "삐삐로 온누리텔레콤 쪽에 안 좋은 얘기가 돈다더라."
+  },
+  {
+    "id": "rumor-onnuri-down-002",
+    "companyCode": "ONNURI",
+    "direction": "DOWN",
+    "text": "온누리텔레콤 관련해서 심상치 않다는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-onnuri-down-003",
+    "companyCode": "ONNURI",
+    "direction": "DOWN",
+    "text": "누가 그러는데 온누리텔레콤이 곧 흔들릴 거라더라, 삐삐로 그런 얘기 들었어."
+  },
+  {
+    "id": "rumor-pureun-up-001",
+    "companyCode": "PUREUN",
+    "direction": "UP",
+    "text": "삐삐로 푸른마트 쪽에 곧 좋은 소식이 나온다는 얘기가 돌아."
+  },
+  {
+    "id": "rumor-pureun-up-002",
+    "companyCode": "PUREUN",
+    "direction": "UP",
+    "text": "푸른마트 관련해서 뭔가 좋은 일이 있을 거라는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-pureun-up-003",
+    "companyCode": "PUREUN",
+    "direction": "UP",
+    "text": "누가 그러는데 푸른마트가 곧 반등할 거라더라, 삐삐로 그런 얘기 들었어."
+  },
+  {
+    "id": "rumor-pureun-down-001",
+    "companyCode": "PUREUN",
+    "direction": "DOWN",
+    "text": "삐삐로 푸른마트 쪽에 안 좋은 얘기가 돈다더라."
+  },
+  {
+    "id": "rumor-pureun-down-002",
+    "companyCode": "PUREUN",
+    "direction": "DOWN",
+    "text": "푸른마트 관련해서 심상치 않다는 소문이 퍼지고 있대."
+  },
+  {
+    "id": "rumor-pureun-down-003",
+    "companyCode": "PUREUN",
+    "direction": "DOWN",
+    "text": "누가 그러는데 푸른마트가 곧 흔들릴 거라더라, 삐삐로 그런 얘기 들었어."
+  }
+]

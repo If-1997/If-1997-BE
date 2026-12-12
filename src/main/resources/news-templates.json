@@ -1,0 +1,1622 @@
+[
+  {
+    "id": "news-market-up-1-001",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 1,
+    "headline": "투자 심리 개선에 증시 전반 소폭 상승",
+    "body": "전문가들은 이번 상승이 투자 심리 회복에 따른 것으로 분석했다."
+  },
+  {
+    "id": "news-market-up-1-002",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 1,
+    "headline": "거래소 평균 주가, 조금 상승했다",
+    "body": "환율과 금리 등 대외 여건이 우호적으로 바뀌며 매수세가 몰렸다."
+  },
+  {
+    "id": "news-market-up-1-003",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 1,
+    "headline": "시장 전체가 완만하게 오르며 투자자들 안도",
+    "body": "지난주의 약세와 달리 이번 주는 매수 우위 장세가 이어졌다."
+  },
+  {
+    "id": "news-market-up-2-001",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 2,
+    "headline": "투자 심리 개선에 증시 전반 뚜렷하게 상승",
+    "body": "전문가들은 이번 상승이 투자 심리 회복에 따른 것으로 분석했다."
+  },
+  {
+    "id": "news-market-up-2-002",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 2,
+    "headline": "거래소 평균 주가, 상당히 상승했다",
+    "body": "환율과 금리 등 대외 여건이 우호적으로 바뀌며 매수세가 몰렸다."
+  },
+  {
+    "id": "news-market-up-2-003",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 2,
+    "headline": "시장 전체가 눈에 띄게 오르며 투자자들 안도",
+    "body": "지난주의 약세와 달리 이번 주는 매수 우위 장세가 이어졌다."
+  },
+  {
+    "id": "news-market-up-3-001",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 3,
+    "headline": "투자 심리 개선에 증시 전반 큰 폭으로 상승",
+    "body": "전문가들은 이번 상승이 투자 심리 회복에 따른 것으로 분석했다."
+  },
+  {
+    "id": "news-market-up-3-002",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 3,
+    "headline": "거래소 평균 주가, 가파르게 상승했다",
+    "body": "환율과 금리 등 대외 여건이 우호적으로 바뀌며 매수세가 몰렸다."
+  },
+  {
+    "id": "news-market-up-3-003",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 3,
+    "headline": "시장 전체가 폭등 수준으로 오르며 투자자들 안도",
+    "body": "지난주의 약세와 달리 이번 주는 매수 우위 장세가 이어졌다."
+  },
+  {
+    "id": "news-market-down-1-001",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "투자 심리 위축에 증시 전반 소폭 하락",
+    "body": "전문가들은 이번 하락이 투자 심리 위축에 따른 것으로 분석했다."
+  },
+  {
+    "id": "news-market-down-1-002",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "거래소 평균 주가, 조금 하락했다",
+    "body": "환율과 금리 등 대외 여건이 불안해지며 매도세가 몰렸다."
+  },
+  {
+    "id": "news-market-down-1-003",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "시장 전체가 완만하게 내리며 투자자들 긴장",
+    "body": "지난주의 강세와 달리 이번 주는 매도 우위 장세가 이어졌다."
+  },
+  {
+    "id": "news-market-down-2-001",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "투자 심리 위축에 증시 전반 뚜렷하게 하락",
+    "body": "전문가들은 이번 하락이 투자 심리 위축에 따른 것으로 분석했다."
+  },
+  {
+    "id": "news-market-down-2-002",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "거래소 평균 주가, 상당히 하락했다",
+    "body": "환율과 금리 등 대외 여건이 불안해지며 매도세가 몰렸다."
+  },
+  {
+    "id": "news-market-down-2-003",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "시장 전체가 눈에 띄게 내리며 투자자들 긴장",
+    "body": "지난주의 강세와 달리 이번 주는 매도 우위 장세가 이어졌다."
+  },
+  {
+    "id": "news-market-down-3-001",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "투자 심리 위축에 증시 전반 큰 폭으로 하락",
+    "body": "전문가들은 이번 하락이 투자 심리 위축에 따른 것으로 분석했다."
+  },
+  {
+    "id": "news-market-down-3-002",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "거래소 평균 주가, 가파르게 하락했다",
+    "body": "환율과 금리 등 대외 여건이 불안해지며 매도세가 몰렸다."
+  },
+  {
+    "id": "news-market-down-3-003",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "시장 전체가 폭락 수준으로 내리며 투자자들 긴장",
+    "body": "지난주의 강세와 달리 이번 주는 매도 우위 장세가 이어졌다."
+  },
+  {
+    "id": "news-sector-export-up-1-001",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "수출 업종, 소폭 상승",
+    "body": "수출 업종 전반의 실적 기대감이 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-export-up-1-002",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "수출 관련주 동반 상승했다",
+    "body": "원자재 가격과 수요 환경 변화가 수출 업종에 우호적으로 작용했다."
+  },
+  {
+    "id": "news-sector-export-up-1-003",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "수출 업종에 훈풍, 관련 기업 주가 완만하게 올라",
+    "body": "지난주 부진했던 수출 업종이 이번 주 들어 반등에 성공했다."
+  },
+  {
+    "id": "news-sector-export-up-2-001",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "수출 업종, 뚜렷하게 상승",
+    "body": "수출 업종 전반의 실적 기대감이 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-export-up-2-002",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "수출 관련주 동반 상승했다",
+    "body": "원자재 가격과 수요 환경 변화가 수출 업종에 우호적으로 작용했다."
+  },
+  {
+    "id": "news-sector-export-up-2-003",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "수출 업종에 훈풍, 관련 기업 주가 눈에 띄게 올라",
+    "body": "지난주 부진했던 수출 업종이 이번 주 들어 반등에 성공했다."
+  },
+  {
+    "id": "news-sector-export-up-3-001",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "수출 업종, 큰 폭으로 상승",
+    "body": "수출 업종 전반의 실적 기대감이 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-export-up-3-002",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "수출 관련주 동반 상승했다",
+    "body": "원자재 가격과 수요 환경 변화가 수출 업종에 우호적으로 작용했다."
+  },
+  {
+    "id": "news-sector-export-up-3-003",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "수출 업종에 훈풍, 관련 기업 주가 폭등 수준으로 올라",
+    "body": "지난주 부진했던 수출 업종이 이번 주 들어 반등에 성공했다."
+  },
+  {
+    "id": "news-sector-export-down-1-001",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "수출 업종, 소폭 하락",
+    "body": "수출 업종 전반의 실적 우려가 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-export-down-1-002",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "수출 관련주 동반 하락했다",
+    "body": "원자재 가격과 수요 환경 변화가 수출 업종에 불리하게 작용했다."
+  },
+  {
+    "id": "news-sector-export-down-1-003",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "수출 업종에 한파, 관련 기업 주가 완만하게 내려",
+    "body": "지난주 강세였던 수출 업종이 이번 주 들어 조정을 받았다."
+  },
+  {
+    "id": "news-sector-export-down-2-001",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "수출 업종, 뚜렷하게 하락",
+    "body": "수출 업종 전반의 실적 우려가 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-export-down-2-002",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "수출 관련주 동반 하락했다",
+    "body": "원자재 가격과 수요 환경 변화가 수출 업종에 불리하게 작용했다."
+  },
+  {
+    "id": "news-sector-export-down-2-003",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "수출 업종에 한파, 관련 기업 주가 눈에 띄게 내려",
+    "body": "지난주 강세였던 수출 업종이 이번 주 들어 조정을 받았다."
+  },
+  {
+    "id": "news-sector-export-down-3-001",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "수출 업종, 큰 폭으로 하락",
+    "body": "수출 업종 전반의 실적 우려가 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-export-down-3-002",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "수출 관련주 동반 하락했다",
+    "body": "원자재 가격과 수요 환경 변화가 수출 업종에 불리하게 작용했다."
+  },
+  {
+    "id": "news-sector-export-down-3-003",
+    "target": "SECTOR",
+    "targetId": "EXPORT",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "수출 업종에 한파, 관련 기업 주가 폭락 수준으로 내려",
+    "body": "지난주 강세였던 수출 업종이 이번 주 들어 조정을 받았다."
+  },
+  {
+    "id": "news-sector-internet-up-1-001",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "인터넷·통신 업종, 소폭 상승",
+    "body": "인터넷·통신 업종 전반의 실적 기대감이 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-internet-up-1-002",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "인터넷·통신 관련주 동반 상승했다",
+    "body": "원자재 가격과 수요 환경 변화가 인터넷·통신 업종에 우호적으로 작용했다."
+  },
+  {
+    "id": "news-sector-internet-up-1-003",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "인터넷·통신 업종에 훈풍, 관련 기업 주가 완만하게 올라",
+    "body": "지난주 부진했던 인터넷·통신 업종이 이번 주 들어 반등에 성공했다."
+  },
+  {
+    "id": "news-sector-internet-up-2-001",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "인터넷·통신 업종, 뚜렷하게 상승",
+    "body": "인터넷·통신 업종 전반의 실적 기대감이 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-internet-up-2-002",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "인터넷·통신 관련주 동반 상승했다",
+    "body": "원자재 가격과 수요 환경 변화가 인터넷·통신 업종에 우호적으로 작용했다."
+  },
+  {
+    "id": "news-sector-internet-up-2-003",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "인터넷·통신 업종에 훈풍, 관련 기업 주가 눈에 띄게 올라",
+    "body": "지난주 부진했던 인터넷·통신 업종이 이번 주 들어 반등에 성공했다."
+  },
+  {
+    "id": "news-sector-internet-up-3-001",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "인터넷·통신 업종, 큰 폭으로 상승",
+    "body": "인터넷·통신 업종 전반의 실적 기대감이 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-internet-up-3-002",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "인터넷·통신 관련주 동반 상승했다",
+    "body": "원자재 가격과 수요 환경 변화가 인터넷·통신 업종에 우호적으로 작용했다."
+  },
+  {
+    "id": "news-sector-internet-up-3-003",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "인터넷·통신 업종에 훈풍, 관련 기업 주가 폭등 수준으로 올라",
+    "body": "지난주 부진했던 인터넷·통신 업종이 이번 주 들어 반등에 성공했다."
+  },
+  {
+    "id": "news-sector-internet-down-1-001",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "인터넷·통신 업종, 소폭 하락",
+    "body": "인터넷·통신 업종 전반의 실적 우려가 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-internet-down-1-002",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "인터넷·통신 관련주 동반 하락했다",
+    "body": "원자재 가격과 수요 환경 변화가 인터넷·통신 업종에 불리하게 작용했다."
+  },
+  {
+    "id": "news-sector-internet-down-1-003",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "인터넷·통신 업종에 한파, 관련 기업 주가 완만하게 내려",
+    "body": "지난주 강세였던 인터넷·통신 업종이 이번 주 들어 조정을 받았다."
+  },
+  {
+    "id": "news-sector-internet-down-2-001",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "인터넷·통신 업종, 뚜렷하게 하락",
+    "body": "인터넷·통신 업종 전반의 실적 우려가 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-internet-down-2-002",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "인터넷·통신 관련주 동반 하락했다",
+    "body": "원자재 가격과 수요 환경 변화가 인터넷·통신 업종에 불리하게 작용했다."
+  },
+  {
+    "id": "news-sector-internet-down-2-003",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "인터넷·통신 업종에 한파, 관련 기업 주가 눈에 띄게 내려",
+    "body": "지난주 강세였던 인터넷·통신 업종이 이번 주 들어 조정을 받았다."
+  },
+  {
+    "id": "news-sector-internet-down-3-001",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "인터넷·통신 업종, 큰 폭으로 하락",
+    "body": "인터넷·통신 업종 전반의 실적 우려가 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-internet-down-3-002",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "인터넷·통신 관련주 동반 하락했다",
+    "body": "원자재 가격과 수요 환경 변화가 인터넷·통신 업종에 불리하게 작용했다."
+  },
+  {
+    "id": "news-sector-internet-down-3-003",
+    "target": "SECTOR",
+    "targetId": "INTERNET",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "인터넷·통신 업종에 한파, 관련 기업 주가 폭락 수준으로 내려",
+    "body": "지난주 강세였던 인터넷·통신 업종이 이번 주 들어 조정을 받았다."
+  },
+  {
+    "id": "news-sector-domestic-up-1-001",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "내수 업종, 소폭 상승",
+    "body": "내수 업종 전반의 실적 기대감이 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-domestic-up-1-002",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "내수 관련주 동반 상승했다",
+    "body": "원자재 가격과 수요 환경 변화가 내수 업종에 우호적으로 작용했다."
+  },
+  {
+    "id": "news-sector-domestic-up-1-003",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "내수 업종에 훈풍, 관련 기업 주가 완만하게 올라",
+    "body": "지난주 부진했던 내수 업종이 이번 주 들어 반등에 성공했다."
+  },
+  {
+    "id": "news-sector-domestic-up-2-001",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "내수 업종, 뚜렷하게 상승",
+    "body": "내수 업종 전반의 실적 기대감이 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-domestic-up-2-002",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "내수 관련주 동반 상승했다",
+    "body": "원자재 가격과 수요 환경 변화가 내수 업종에 우호적으로 작용했다."
+  },
+  {
+    "id": "news-sector-domestic-up-2-003",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "내수 업종에 훈풍, 관련 기업 주가 눈에 띄게 올라",
+    "body": "지난주 부진했던 내수 업종이 이번 주 들어 반등에 성공했다."
+  },
+  {
+    "id": "news-sector-domestic-up-3-001",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "내수 업종, 큰 폭으로 상승",
+    "body": "내수 업종 전반의 실적 기대감이 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-domestic-up-3-002",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "내수 관련주 동반 상승했다",
+    "body": "원자재 가격과 수요 환경 변화가 내수 업종에 우호적으로 작용했다."
+  },
+  {
+    "id": "news-sector-domestic-up-3-003",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "내수 업종에 훈풍, 관련 기업 주가 폭등 수준으로 올라",
+    "body": "지난주 부진했던 내수 업종이 이번 주 들어 반등에 성공했다."
+  },
+  {
+    "id": "news-sector-domestic-down-1-001",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "내수 업종, 소폭 하락",
+    "body": "내수 업종 전반의 실적 우려가 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-domestic-down-1-002",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "내수 관련주 동반 하락했다",
+    "body": "원자재 가격과 수요 환경 변화가 내수 업종에 불리하게 작용했다."
+  },
+  {
+    "id": "news-sector-domestic-down-1-003",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "내수 업종에 한파, 관련 기업 주가 완만하게 내려",
+    "body": "지난주 강세였던 내수 업종이 이번 주 들어 조정을 받았다."
+  },
+  {
+    "id": "news-sector-domestic-down-2-001",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "내수 업종, 뚜렷하게 하락",
+    "body": "내수 업종 전반의 실적 우려가 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-domestic-down-2-002",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "내수 관련주 동반 하락했다",
+    "body": "원자재 가격과 수요 환경 변화가 내수 업종에 불리하게 작용했다."
+  },
+  {
+    "id": "news-sector-domestic-down-2-003",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "내수 업종에 한파, 관련 기업 주가 눈에 띄게 내려",
+    "body": "지난주 강세였던 내수 업종이 이번 주 들어 조정을 받았다."
+  },
+  {
+    "id": "news-sector-domestic-down-3-001",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "내수 업종, 큰 폭으로 하락",
+    "body": "내수 업종 전반의 실적 우려가 반영된 것으로 풀이된다."
+  },
+  {
+    "id": "news-sector-domestic-down-3-002",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "내수 관련주 동반 하락했다",
+    "body": "원자재 가격과 수요 환경 변화가 내수 업종에 불리하게 작용했다."
+  },
+  {
+    "id": "news-sector-domestic-down-3-003",
+    "target": "SECTOR",
+    "targetId": "DOMESTIC",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "내수 업종에 한파, 관련 기업 주가 폭락 수준으로 내려",
+    "body": "지난주 강세였던 내수 업종이 이번 주 들어 조정을 받았다."
+  },
+  {
+    "id": "news-company-neulbom-up-1-001",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "늘봄전자, 소폭 주가 올랐다",
+    "body": "업계 관계자는 늘봄전자의 이번 상승이 전자 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-neulbom-up-1-002",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "늘봄전자 주가 조금 올라 투자자 관심",
+    "body": "늘봄전자가 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-neulbom-up-1-003",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "늘봄전자, 호재 소식에 완만하게 강세",
+    "body": "지난주 주춤했던 늘봄전자가 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-neulbom-up-2-001",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "늘봄전자, 뚜렷하게 주가 올랐다",
+    "body": "업계 관계자는 늘봄전자의 이번 상승이 전자 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-neulbom-up-2-002",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "늘봄전자 주가 상당히 올라 투자자 관심",
+    "body": "늘봄전자가 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-neulbom-up-2-003",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "늘봄전자, 호재 소식에 눈에 띄게 강세",
+    "body": "지난주 주춤했던 늘봄전자가 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-neulbom-up-3-001",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "늘봄전자, 큰 폭으로 주가 올랐다",
+    "body": "업계 관계자는 늘봄전자의 이번 상승이 전자 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-neulbom-up-3-002",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "늘봄전자 주가 가파르게 올라 투자자 관심",
+    "body": "늘봄전자가 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-neulbom-up-3-003",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "늘봄전자, 호재 소식에 폭등 수준으로 강세",
+    "body": "지난주 주춤했던 늘봄전자가 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-neulbom-down-1-001",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "늘봄전자, 소폭 주가 내렸다",
+    "body": "업계 관계자는 늘봄전자의 이번 하락이 전자 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-neulbom-down-1-002",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "늘봄전자 주가 조금 내려 투자자 우려",
+    "body": "늘봄전자가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-neulbom-down-1-003",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "늘봄전자, 악재 소식에 완만하게 약세",
+    "body": "지난주 견조했던 늘봄전자가 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-neulbom-down-2-001",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "늘봄전자, 뚜렷하게 주가 내렸다",
+    "body": "업계 관계자는 늘봄전자의 이번 하락이 전자 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-neulbom-down-2-002",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "늘봄전자 주가 상당히 내려 투자자 우려",
+    "body": "늘봄전자가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-neulbom-down-2-003",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "늘봄전자, 악재 소식에 눈에 띄게 약세",
+    "body": "지난주 견조했던 늘봄전자가 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-neulbom-down-3-001",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "늘봄전자, 큰 폭으로 주가 내렸다",
+    "body": "업계 관계자는 늘봄전자의 이번 하락이 전자 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-neulbom-down-3-002",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "늘봄전자 주가 가파르게 내려 투자자 우려",
+    "body": "늘봄전자가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-neulbom-down-3-003",
+    "target": "COMPANY",
+    "targetId": "NEULBOM",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "늘봄전자, 악재 소식에 폭락 수준으로 약세",
+    "body": "지난주 견조했던 늘봄전자가 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-byeolbit-up-1-001",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "별빛자동차, 소폭 주가 올랐다",
+    "body": "업계 관계자는 별빛자동차의 이번 상승이 자동차 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-byeolbit-up-1-002",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "별빛자동차 주가 조금 올라 투자자 관심",
+    "body": "별빛자동차가 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-byeolbit-up-1-003",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "별빛자동차, 호재 소식에 완만하게 강세",
+    "body": "지난주 주춤했던 별빛자동차가 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-byeolbit-up-2-001",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "별빛자동차, 뚜렷하게 주가 올랐다",
+    "body": "업계 관계자는 별빛자동차의 이번 상승이 자동차 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-byeolbit-up-2-002",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "별빛자동차 주가 상당히 올라 투자자 관심",
+    "body": "별빛자동차가 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-byeolbit-up-2-003",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "별빛자동차, 호재 소식에 눈에 띄게 강세",
+    "body": "지난주 주춤했던 별빛자동차가 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-byeolbit-up-3-001",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "별빛자동차, 큰 폭으로 주가 올랐다",
+    "body": "업계 관계자는 별빛자동차의 이번 상승이 자동차 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-byeolbit-up-3-002",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "별빛자동차 주가 가파르게 올라 투자자 관심",
+    "body": "별빛자동차가 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-byeolbit-up-3-003",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "별빛자동차, 호재 소식에 폭등 수준으로 강세",
+    "body": "지난주 주춤했던 별빛자동차가 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-byeolbit-down-1-001",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "별빛자동차, 소폭 주가 내렸다",
+    "body": "업계 관계자는 별빛자동차의 이번 하락이 자동차 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-byeolbit-down-1-002",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "별빛자동차 주가 조금 내려 투자자 우려",
+    "body": "별빛자동차가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-byeolbit-down-1-003",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "별빛자동차, 악재 소식에 완만하게 약세",
+    "body": "지난주 견조했던 별빛자동차가 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-byeolbit-down-2-001",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "별빛자동차, 뚜렷하게 주가 내렸다",
+    "body": "업계 관계자는 별빛자동차의 이번 하락이 자동차 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-byeolbit-down-2-002",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "별빛자동차 주가 상당히 내려 투자자 우려",
+    "body": "별빛자동차가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-byeolbit-down-2-003",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "별빛자동차, 악재 소식에 눈에 띄게 약세",
+    "body": "지난주 견조했던 별빛자동차가 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-byeolbit-down-3-001",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "별빛자동차, 큰 폭으로 주가 내렸다",
+    "body": "업계 관계자는 별빛자동차의 이번 하락이 자동차 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-byeolbit-down-3-002",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "별빛자동차 주가 가파르게 내려 투자자 우려",
+    "body": "별빛자동차가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-byeolbit-down-3-003",
+    "target": "COMPANY",
+    "targetId": "BYEOLBIT",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "별빛자동차, 악재 소식에 폭락 수준으로 약세",
+    "body": "지난주 견조했던 별빛자동차가 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-taesan-up-1-001",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "태산건설, 소폭 주가 올랐다",
+    "body": "업계 관계자는 태산건설의 이번 상승이 건설 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-taesan-up-1-002",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "태산건설 주가 조금 올라 투자자 관심",
+    "body": "태산건설이 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-taesan-up-1-003",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "태산건설, 호재 소식에 완만하게 강세",
+    "body": "지난주 주춤했던 태산건설이 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-taesan-up-2-001",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "태산건설, 뚜렷하게 주가 올랐다",
+    "body": "업계 관계자는 태산건설의 이번 상승이 건설 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-taesan-up-2-002",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "태산건설 주가 상당히 올라 투자자 관심",
+    "body": "태산건설이 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-taesan-up-2-003",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "태산건설, 호재 소식에 눈에 띄게 강세",
+    "body": "지난주 주춤했던 태산건설이 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-taesan-up-3-001",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "태산건설, 큰 폭으로 주가 올랐다",
+    "body": "업계 관계자는 태산건설의 이번 상승이 건설 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-taesan-up-3-002",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "태산건설 주가 가파르게 올라 투자자 관심",
+    "body": "태산건설이 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-taesan-up-3-003",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "태산건설, 호재 소식에 폭등 수준으로 강세",
+    "body": "지난주 주춤했던 태산건설이 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-taesan-down-1-001",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "태산건설, 소폭 주가 내렸다",
+    "body": "업계 관계자는 태산건설의 이번 하락이 건설 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-taesan-down-1-002",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "태산건설 주가 조금 내려 투자자 우려",
+    "body": "태산건설이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-taesan-down-1-003",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "태산건설, 악재 소식에 완만하게 약세",
+    "body": "지난주 견조했던 태산건설이 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-taesan-down-2-001",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "태산건설, 뚜렷하게 주가 내렸다",
+    "body": "업계 관계자는 태산건설의 이번 하락이 건설 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-taesan-down-2-002",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "태산건설 주가 상당히 내려 투자자 우려",
+    "body": "태산건설이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-taesan-down-2-003",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "태산건설, 악재 소식에 눈에 띄게 약세",
+    "body": "지난주 견조했던 태산건설이 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-taesan-down-3-001",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "태산건설, 큰 폭으로 주가 내렸다",
+    "body": "업계 관계자는 태산건설의 이번 하락이 건설 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-taesan-down-3-002",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "태산건설 주가 가파르게 내려 투자자 우려",
+    "body": "태산건설이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-taesan-down-3-003",
+    "target": "COMPANY",
+    "targetId": "TAESAN",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "태산건설, 악재 소식에 폭락 수준으로 약세",
+    "body": "지난주 견조했던 태산건설이 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-daon-up-1-001",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "다온은행, 소폭 주가 올랐다",
+    "body": "업계 관계자는 다온은행의 이번 상승이 은행 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-daon-up-1-002",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "다온은행 주가 조금 올라 투자자 관심",
+    "body": "다온은행이 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-daon-up-1-003",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "다온은행, 호재 소식에 완만하게 강세",
+    "body": "지난주 주춤했던 다온은행이 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-daon-up-2-001",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "다온은행, 뚜렷하게 주가 올랐다",
+    "body": "업계 관계자는 다온은행의 이번 상승이 은행 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-daon-up-2-002",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "다온은행 주가 상당히 올라 투자자 관심",
+    "body": "다온은행이 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-daon-up-2-003",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "다온은행, 호재 소식에 눈에 띄게 강세",
+    "body": "지난주 주춤했던 다온은행이 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-daon-up-3-001",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "다온은행, 큰 폭으로 주가 올랐다",
+    "body": "업계 관계자는 다온은행의 이번 상승이 은행 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-daon-up-3-002",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "다온은행 주가 가파르게 올라 투자자 관심",
+    "body": "다온은행이 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-daon-up-3-003",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "다온은행, 호재 소식에 폭등 수준으로 강세",
+    "body": "지난주 주춤했던 다온은행이 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-daon-down-1-001",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "다온은행, 소폭 주가 내렸다",
+    "body": "업계 관계자는 다온은행의 이번 하락이 은행 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-daon-down-1-002",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "다온은행 주가 조금 내려 투자자 우려",
+    "body": "다온은행이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-daon-down-1-003",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "다온은행, 악재 소식에 완만하게 약세",
+    "body": "지난주 견조했던 다온은행이 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-daon-down-2-001",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "다온은행, 뚜렷하게 주가 내렸다",
+    "body": "업계 관계자는 다온은행의 이번 하락이 은행 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-daon-down-2-002",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "다온은행 주가 상당히 내려 투자자 우려",
+    "body": "다온은행이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-daon-down-2-003",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "다온은행, 악재 소식에 눈에 띄게 약세",
+    "body": "지난주 견조했던 다온은행이 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-daon-down-3-001",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "다온은행, 큰 폭으로 주가 내렸다",
+    "body": "업계 관계자는 다온은행의 이번 하락이 은행 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-daon-down-3-002",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "다온은행 주가 가파르게 내려 투자자 우려",
+    "body": "다온은행이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-daon-down-3-003",
+    "target": "COMPANY",
+    "targetId": "DAON",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "다온은행, 악재 소식에 폭락 수준으로 약세",
+    "body": "지난주 견조했던 다온은행이 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-onnuri-up-1-001",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "온누리텔레콤, 소폭 주가 올랐다",
+    "body": "업계 관계자는 온누리텔레콤의 이번 상승이 인터넷·통신 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-onnuri-up-1-002",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "온누리텔레콤 주가 조금 올라 투자자 관심",
+    "body": "온누리텔레콤이 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-onnuri-up-1-003",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "온누리텔레콤, 호재 소식에 완만하게 강세",
+    "body": "지난주 주춤했던 온누리텔레콤이 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-onnuri-up-2-001",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "온누리텔레콤, 뚜렷하게 주가 올랐다",
+    "body": "업계 관계자는 온누리텔레콤의 이번 상승이 인터넷·통신 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-onnuri-up-2-002",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "온누리텔레콤 주가 상당히 올라 투자자 관심",
+    "body": "온누리텔레콤이 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-onnuri-up-2-003",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "온누리텔레콤, 호재 소식에 눈에 띄게 강세",
+    "body": "지난주 주춤했던 온누리텔레콤이 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-onnuri-up-3-001",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "온누리텔레콤, 큰 폭으로 주가 올랐다",
+    "body": "업계 관계자는 온누리텔레콤의 이번 상승이 인터넷·통신 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-onnuri-up-3-002",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "온누리텔레콤 주가 가파르게 올라 투자자 관심",
+    "body": "온누리텔레콤이 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-onnuri-up-3-003",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "온누리텔레콤, 호재 소식에 폭등 수준으로 강세",
+    "body": "지난주 주춤했던 온누리텔레콤이 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-onnuri-down-1-001",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "온누리텔레콤, 소폭 주가 내렸다",
+    "body": "업계 관계자는 온누리텔레콤의 이번 하락이 인터넷·통신 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-onnuri-down-1-002",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "온누리텔레콤 주가 조금 내려 투자자 우려",
+    "body": "온누리텔레콤이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-onnuri-down-1-003",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "온누리텔레콤, 악재 소식에 완만하게 약세",
+    "body": "지난주 견조했던 온누리텔레콤이 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-onnuri-down-2-001",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "온누리텔레콤, 뚜렷하게 주가 내렸다",
+    "body": "업계 관계자는 온누리텔레콤의 이번 하락이 인터넷·통신 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-onnuri-down-2-002",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "온누리텔레콤 주가 상당히 내려 투자자 우려",
+    "body": "온누리텔레콤이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-onnuri-down-2-003",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "온누리텔레콤, 악재 소식에 눈에 띄게 약세",
+    "body": "지난주 견조했던 온누리텔레콤이 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-onnuri-down-3-001",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "온누리텔레콤, 큰 폭으로 주가 내렸다",
+    "body": "업계 관계자는 온누리텔레콤의 이번 하락이 인터넷·통신 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-onnuri-down-3-002",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "온누리텔레콤 주가 가파르게 내려 투자자 우려",
+    "body": "온누리텔레콤이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-onnuri-down-3-003",
+    "target": "COMPANY",
+    "targetId": "ONNURI",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "온누리텔레콤, 악재 소식에 폭락 수준으로 약세",
+    "body": "지난주 견조했던 온누리텔레콤이 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-pureun-up-1-001",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "푸른마트, 소폭 주가 올랐다",
+    "body": "업계 관계자는 푸른마트의 이번 상승이 마트·식품 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-pureun-up-1-002",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "푸른마트 주가 조금 올라 투자자 관심",
+    "body": "푸른마트가 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-pureun-up-1-003",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "푸른마트, 호재 소식에 완만하게 강세",
+    "body": "지난주 주춤했던 푸른마트가 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-pureun-up-2-001",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "푸른마트, 뚜렷하게 주가 올랐다",
+    "body": "업계 관계자는 푸른마트의 이번 상승이 마트·식품 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-pureun-up-2-002",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "푸른마트 주가 상당히 올라 투자자 관심",
+    "body": "푸른마트가 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-pureun-up-2-003",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "푸른마트, 호재 소식에 눈에 띄게 강세",
+    "body": "지난주 주춤했던 푸른마트가 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-pureun-up-3-001",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "푸른마트, 큰 폭으로 주가 올랐다",
+    "body": "업계 관계자는 푸른마트의 이번 상승이 마트·식품 업황 개선과 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-pureun-up-3-002",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "푸른마트 주가 가파르게 올라 투자자 관심",
+    "body": "푸른마트가 최근 사업 전망을 밝게 평가받으며 매수세가 유입됐다."
+  },
+  {
+    "id": "news-company-pureun-up-3-003",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "푸른마트, 호재 소식에 폭등 수준으로 강세",
+    "body": "지난주 주춤했던 푸른마트가 이번 주 들어 뚜렷한 회복세를 보였다."
+  },
+  {
+    "id": "news-company-pureun-down-1-001",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "푸른마트, 소폭 주가 내렸다",
+    "body": "업계 관계자는 푸른마트의 이번 하락이 마트·식품 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-pureun-down-1-002",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "푸른마트 주가 조금 내려 투자자 우려",
+    "body": "푸른마트가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-pureun-down-1-003",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "푸른마트, 악재 소식에 완만하게 약세",
+    "body": "지난주 견조했던 푸른마트가 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-pureun-down-2-001",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "푸른마트, 뚜렷하게 주가 내렸다",
+    "body": "업계 관계자는 푸른마트의 이번 하락이 마트·식품 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-pureun-down-2-002",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "푸른마트 주가 상당히 내려 투자자 우려",
+    "body": "푸른마트가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-pureun-down-2-003",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "푸른마트, 악재 소식에 눈에 띄게 약세",
+    "body": "지난주 견조했던 푸른마트가 이번 주 들어 뚜렷한 조정을 받았다."
+  },
+  {
+    "id": "news-company-pureun-down-3-001",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "푸른마트, 큰 폭으로 주가 내렸다",
+    "body": "업계 관계자는 푸른마트의 이번 하락이 마트·식품 업황 둔화와 맞물린 결과라고 설명했다."
+  },
+  {
+    "id": "news-company-pureun-down-3-002",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "푸른마트 주가 가파르게 내려 투자자 우려",
+    "body": "푸른마트가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
+  },
+  {
+    "id": "news-company-pureun-down-3-003",
+    "target": "COMPANY",
+    "targetId": "PUREUN",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "푸른마트, 악재 소식에 폭락 수준으로 약세",
+    "body": "지난주 견조했던 푸른마트가 이번 주 들어 뚜렷한 조정을 받았다."
+  }
+]

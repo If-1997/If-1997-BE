@@ -1,0 +1,20 @@
+[
+  {
+    "id": "news-dup-001",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 1,
+    "headline": "증시 전반 소폭 상승",
+    "body": "투자 심리가 개선됐다."
+  },
+  {
+    "id": "news-dup-001",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "증시 전반 소폭 하락",
+    "body": "투자 심리가 위축됐다."
+  }
+]
