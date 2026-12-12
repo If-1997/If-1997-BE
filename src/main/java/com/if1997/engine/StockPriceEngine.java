@@ -279,14 +279,25 @@ public class StockPriceEngine implements GameScriptGenerator {
 		return company.volatility() * WEEKLY_VOLATILITY_SCALE;
 	}
 
+	/**
+	 * 부도 기준선. 최소 1원을 보장한다 — 기준가가 아주 낮으면(현재 6개 회사엔 없지만 placeholder라
+	 * 나중에 바뀔 수 있음) {@code Math.round(basePrice * DEFAULT_FLOOR_RATIO)}가 0이 될 수 있는데,
+	 * 기준선이 0이면 가격이 양수인 한 변동폭 캡(±30%)에 걸려 부도 분기(cappedClose <= floor)에
+	 * 영원히 못 들어간다 — 그 회사는 구조적으로 절대 부도가 안 남는다
+	 * (리뷰에서 지적됨). 패키지 전용 — 테스트에서 이 보장을 직접 확인한다.
+	 */
+	long defaultFloor(long basePrice) {
+		return Math.max(1L, Math.round(basePrice * DEFAULT_FLOOR_RATIO));
+	}
+
 	private record CandleResult(List<Candle> candles, Integer defaultWeek) {
 	}
 
 	/**
-	 * 변동폭 캡(S10)을 먼저 적용해 그 주의 "정상" 종가를 구하고, 그 값이 부도 기준선 이하일
-	 * 때만 부도로 덮어쓴다 — 변동폭 캡과 부도 예외가 섞이지 않는다. 기준선이 모든 회사에서
-	 * 0보다 크므로(가장 싼 회사도 기준가의 1%는 0보다 큼), 종가가 정확히 0이 되는 경우는
-	 * 항상 이 부도 분기를 거친다 (반올림만으로 우연히 0이 되는 경우는 없다).
+	 * 변동폭 캡(S10)을 먼저 적용해 그 주의 "정상" 종가를 구하고, 그 값이 부도 기준선({@link
+	 * #defaultFloor}, 항상 1원 이상) 이하일 때만 부도로 덮어쓴다 — 변동폭 캡과 부도 예외가
+	 * 섞이지 않는다. 기준선이 항상 1원 이상이므로, 종가가 정확히 0이 되는 경우는 항상 이
+	 * 부도 분기를 거친다 (반올림만으로 우연히 0이 되는 경우는 없다).
 	 * 부도 이후에도 매주 {@code rng.nextGaussian()}은 계속 뽑고 버린다 — 회사마다 순서대로
 	 * 같은 RNG를 공유하므로, 부도 시점에 따라 뽑는 횟수가 달라지면 다음 회사의 스트림 위치가
 	 * 밀려 "A가 언제 부도났는지가 B의 결과에 영향을 주는" 우연한 결합이 생기기 때문이다.
@@ -294,7 +305,7 @@ public class StockPriceEngine implements GameScriptGenerator {
 	private CandleResult generateCandles(RandomGenerator rng, Scenario scenario, Company company, double[] shocks) {
 		List<Candle> weeks = new ArrayList<>(TOTAL_WEEKS);
 		long price = company.basePrice();
-		long floor = Math.round(company.basePrice() * DEFAULT_FLOOR_RATIO);
+		long floor = defaultFloor(company.basePrice());
 		boolean defaulted = false;
 		Integer defaultWeek = null;
 

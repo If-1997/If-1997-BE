@@ -265,6 +265,33 @@ class StockPriceEngineTest {
 	}
 
 	@Test
+	void 부도_기준선은_기준가가_아주_낮아도_항상_1원_이상이다() {
+		// floor_ratio(0.15) * basePrice가 0.5 미만으로 반올림돼 0이 되는 극단적인 기준가에서도
+		// 기준선이 0이 아니라 1이어야 한다 — 0이면 변동폭 캡 때문에 영원히 부도가 안 남(리뷰 지적).
+		for (long basePrice : List.of(1L, 2L, 3L, 6_000L, 20_000L)) {
+			assertThat(engine.defaultFloor(basePrice)).isGreaterThanOrEqualTo(1L);
+		}
+	}
+
+	@Test
+	void 실제_검증기로_많은_seed를_돌려도_평균_재시도_횟수가_과도하게_늘지_않는다() {
+		int seedCount = 100;
+		long totalAttempts = 0;
+		for (long seed = 0; seed < seedCount; seed++) {
+			FakeScenarioValidators.CountingValidator counting = FakeScenarioValidators.countingReal();
+			StockPriceEngine countedEngine = new StockPriceEngine(new ScenarioConfig(), counting);
+			countedEngine.generate(seed * 97 + 1, 4);
+			totalAttempts += counting.callCount;
+		}
+
+		// 시뮬레이션 기준 기대값은 3~4회(PR 설명 참고). 상수를 재조정하면서 재시뮬레이션을
+		// 안 하면 실패율이 조용히 치솟을 수 있는데, 그러면 평균 재시도 횟수가 크게 뛴다 —
+		// 10이면 이미 심각한 회귀라고 볼 수 있는 여유 있는 상한.
+		double averageAttempts = (double) totalAttempts / seedCount;
+		assertThat(averageAttempts).isLessThan(10.0);
+	}
+
+	@Test
 	void 캔들이_0원이면_항상_부도_기록을_거친다() {
 		StockPriceEngine isolated = new StockPriceEngine(new ScenarioConfig(), FakeScenarioValidators.alwaysValid());
 

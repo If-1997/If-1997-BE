@@ -142,4 +142,28 @@ class ScenarioValidatorTest {
 
 		assertThat(violations).isEmpty();
 	}
+
+	@Test
+	void 부도난_회사라도_부도_이전_주차의_최저가_위반은_잡아낸다() {
+		// A가 520주차에 부도난 것으로 기록돼 있어도, 그보다 앞선 519주차가 (버그로) 0원이면
+		// 면제 대상이 아니라 위반이어야 한다 — 회사 전체를 통째로 면제하면 이 off-by-one류
+		// 버그를 놓친다(리뷰 지적).
+		Map<String, List<Candle>> candles = new LinkedHashMap<>();
+		List<Candle> buggy = new ArrayList<>(recoveredCandles(518));
+		buggy.add(new Candle(519, 0, 0, 0, 0)); // 부도 이전인데 0원 — 버그 상황을 흉내냄
+		buggy.add(new Candle(520, 0, 0, 0, 0));
+		candles.put("A", buggy);
+		candles.put("B", recoveredCandles(520, 50_000));
+
+		List<String> violations = validator.validate(script(candles, Map.of(), Map.of("A", 520)));
+
+		assertThat(violations).isNotEmpty();
+	}
+
+	@Test
+	void 회사가_없으면_예외_없이_위반도_없다() {
+		List<String> violations = validator.validate(script(Map.of(), Map.of(), Map.of()));
+
+		assertThat(violations).isEmpty();
+	}
 }

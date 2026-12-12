@@ -19,6 +19,19 @@ final class FakeScenarioValidators {
 		};
 	}
 
+	/** 가짜가 아니라 실제 {@link ScenarioValidator}를 그대로 돌리면서 호출 횟수만 센다 — 재시도 횟수 회귀 테스트용. */
+	static CountingValidator countingReal() {
+		return new CountingValidator() {
+			private final ScenarioValidator real = new ScenarioValidator();
+
+			@Override
+			List<String> validate(GameScript script) {
+				callCount++;
+				return real.validate(script);
+			}
+		};
+	}
+
 	static CountingValidator alwaysFails() {
 		return new CountingValidator() {
 			@Override
