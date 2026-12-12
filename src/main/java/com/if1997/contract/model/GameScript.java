@@ -1,5 +1,7 @@
 package com.if1997.contract.model;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -8,6 +10,11 @@ import java.util.Map;
  * 서버 밖으로 나가지 않는다 — 6 시장 공개가 공개된 부분만 걸러서 내보낸다 (S2).
  * candles는 companyCode별 520주 전체, news/rumors는 turn(1~10)별 목록이다.
  * events(돌발 사건, P2)와 defaults(부도, F5-4)는 아직 없다 — 해당 기능 이슈에서 추가한다.
+ *
+ * 다른 모듈·요청에서 공유·캐싱될 수 있어, 바깥 Map뿐 아니라 안의 List도 전부 불변으로 만든다
+ * (얕은 불변성만으로는 {@code candles().get(code).clear()} 같은 호출로 조용히 깨질 수 있다).
+ * {@code Map.copyOf}는 JEP 269에 따라 반복 순서를 JVM마다 무작위화하므로 쓰지 않는다 —
+ * 삽입 순서를 그대로 보존해야 "같은 seed → 같은 결과"(S4)가 순회 결과에도 그대로 성립한다.
  */
 public record GameScript(
 		Scenario scenario,
@@ -16,8 +23,16 @@ public record GameScript(
 		Map<Integer, List<RumorEvent>> rumors) {
 
 	public GameScript {
-		candles = Map.copyOf(candles);
-		news = Map.copyOf(news);
-		rumors = Map.copyOf(rumors);
+		candles = immutableOrdered(candles);
+		news = immutableOrdered(news);
+		rumors = immutableOrdered(rumors);
+	}
+
+	private static <K, V> Map<K, List<V>> immutableOrdered(Map<K, List<V>> source) {
+		Map<K, List<V>> ordered = new LinkedHashMap<>();
+		for (Map.Entry<K, List<V>> entry : source.entrySet()) {
+			ordered.put(entry.getKey(), List.copyOf(entry.getValue()));
+		}
+		return Collections.unmodifiableMap(ordered);
 	}
 }

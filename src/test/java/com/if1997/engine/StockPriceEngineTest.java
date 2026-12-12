@@ -8,8 +8,11 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import com.if1997.contract.model.BoomSector;
 import com.if1997.contract.model.Candle;
 import com.if1997.contract.model.GameScript;
+import com.if1997.contract.model.NewsEvent;
+import com.if1997.contract.model.NewsTarget;
 import com.if1997.contract.model.RumorEvent;
 import com.if1997.contract.model.Scenario;
 
@@ -144,5 +147,35 @@ class StockPriceEngineTest {
 		for (int year = 1; year <= 10; year++) {
 			assertThat(script.rumors().get(year)).isEmpty();
 		}
+	}
+
+	@Test
+	void SECTOR_뉴스는_같은_뜨는_업종의_회사_전부에_적용된다() {
+		assertThat(engine.companiesInBoomSector(BoomSector.EXPORT)).hasSize(2);
+		assertThat(engine.companiesInBoomSector(BoomSector.DOMESTIC)).hasSize(3);
+		assertThat(engine.companiesInBoomSector(BoomSector.INTERNET)).hasSize(1);
+	}
+
+	@Test
+	void SECTOR_뉴스의_targetId는_회사_코드가_아니라_뜨는_업종_이름이다() {
+		Set<String> boomSectorNames = new HashSet<>();
+		for (BoomSector boomSector : BoomSector.values()) {
+			boomSectorNames.add(boomSector.name());
+		}
+
+		boolean sawSectorNews = false;
+		for (long seed = 0; seed < 200; seed++) {
+			GameScript script = engine.generate(seed, 4);
+			for (List<NewsEvent> yearNews : script.news().values()) {
+				for (NewsEvent news : yearNews) {
+					if (news.target() == NewsTarget.SECTOR) {
+						sawSectorNews = true;
+						assertThat(news.targetId()).isIn(boomSectorNames);
+					}
+				}
+			}
+		}
+
+		assertThat(sawSectorNews).isTrue();
 	}
 }

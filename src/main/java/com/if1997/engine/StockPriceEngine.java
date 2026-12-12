@@ -49,6 +49,9 @@ public class StockPriceEngine implements GameScriptGenerator {
 	private static final double SHOCK_UNIT = 0.01;
 	/** 소문 전용 RNG를 시나리오·뉴스·캔들용 RNG와 분리하기 위한 고정 믹싱 상수 (골든비율 기반). */
 	private static final long RUMOR_STREAM_SALT = 0x9E3779B97F4A7C15L;
+	/** enum.values()는 호출마다 배열을 복제하므로, 핫 패스에서 반복 호출하지 않도록 한 번만 캐싱한다. */
+	private static final Company[] COMPANIES = Company.values();
+	private static final BoomSector[] BOOM_SECTORS = BoomSector.values();
 
 	private final ScenarioConfig scenarioConfig;
 
@@ -80,7 +83,7 @@ public class StockPriceEngine implements GameScriptGenerator {
 		}
 
 		Map<String, List<Candle>> candles = new LinkedHashMap<>();
-		for (Company company : Company.values()) {
+		for (Company company : COMPANIES) {
 			candles.put(company.code(), generateCandles(marketRng, scenario, company, shocks.get(company)));
 		}
 
@@ -90,29 +93,55 @@ public class StockPriceEngine implements GameScriptGenerator {
 	private Scenario drawScenario(RandomGenerator rng) {
 		CrisisSeverity crisis = CrisisSeverity.values()[rng.nextInt(CrisisSeverity.values().length)];
 		RecoverySpeed recovery = RecoverySpeed.values()[rng.nextInt(RecoverySpeed.values().length)];
-		BoomSector boomSector = BoomSector.values()[rng.nextInt(BoomSector.values().length)];
+		BoomSector boomSector = BOOM_SECTORS[rng.nextInt(BOOM_SECTORS.length)];
 		return new Scenario(crisis, recovery, boomSector);
 	}
 
 	private Map<Company, double[]> emptyShocks() {
 		Map<Company, double[]> shocks = new EnumMap<>(Company.class);
-		for (Company company : Company.values()) {
+		for (Company company : COMPANIES) {
 			shocks.put(company, new double[TOTAL_WEEKS]);
 		}
 		return shocks;
 	}
 
+	/**
+	 * 뉴스 2개를 뽑는다. target별로 영향받는 회사와 targetId가 다르다 (PRD "대상(시장, 업종 3개,
+	 * 회사 6개)", "산업 상황: 같은 업종의 기업(모두)"):
+	 * MARKET은 전체 회사, SECTOR는 뜨는 업종(BoomSector)이 같은 회사 전부(여러 개일 수 있음),
+	 * COMPANY는 회사 1개만 영향을 받는다.
+	 */
 	private List<NewsEvent> drawNews(RandomGenerator rng, Scenario scenario, int year, Map<Company, double[]> shocks) {
 		List<NewsEvent> yearNews = new ArrayList<>(NEWS_PER_YEAR);
 		for (int i = 0; i < NEWS_PER_YEAR; i++) {
 			NewsTarget target = NewsTarget.values()[rng.nextInt(NewsTarget.values().length)];
-			Company company = target == NewsTarget.MARKET ? null : randomCompany(rng);
-			String targetId = target == NewsTarget.MARKET ? null : company.code();
-			Direction direction = inferDirection(rng, scenario, year, target, company);
 			int strength = 1 + rng.nextInt(3);
 			int localWeek = 1 + rng.nextInt(WEEKS_PER_YEAR);
 
-			applyShock(shocks, target, company, direction, strength, year, localWeek);
+			String targetId;
+			Direction direction;
+			List<Company> affected;
+			switch (target) {
+				case MARKET -> {
+					targetId = null;
+					direction = directionFor(rng, scenarioConfig.marketGrowth(scenario, year));
+					affected = List.of(COMPANIES);
+				}
+				case SECTOR -> {
+					BoomSector boomSector = BOOM_SECTORS[rng.nextInt(BOOM_SECTORS.length)];
+					targetId = boomSector.name();
+					direction = directionFor(rng, boomSector == scenario.boomSector() ? 1.0 : -1.0);
+					affected = companiesInBoomSector(boomSector);
+				}
+				default -> {
+					Company company = randomCompany(rng);
+					targetId = company.code();
+					direction = directionFor(rng, company.boomSector() == scenario.boomSector() ? 1.0 : -1.0);
+					affected = List.of(company);
+				}
+			}
+
+			applyShock(shocks, affected, direction, strength, year, localWeek);
 			yearNews.add(new NewsEvent(target, targetId, direction, strength));
 		}
 		return yearNews;
@@ -128,41 +157,46 @@ public class StockPriceEngine implements GameScriptGenerator {
 			boolean genuine = rng.nextDouble() < RUMOR_GENUINE_PROBABILITY;
 			if (genuine) {
 				int localWeek = 1 + rng.nextInt(WEEKS_PER_YEAR);
-				applyShock(shocks, NewsTarget.COMPANY, company, direction, RUMOR_SHOCK_STRENGTH, year, localWeek);
+				applyShock(shocks, List.of(company), direction, RUMOR_SHOCK_STRENGTH, year, localWeek);
 			}
 			yearRumors.add(new RumorEvent(company.code(), direction, genuine));
 		}
 		return yearRumors;
 	}
 
-	/** 뉴스가 사실로 보이도록, 그 해 실제 흐름의 방향에 맞춰 방향을 정한다 (PRD F6-2 "실제 흐름과 방향이 맞음"). */
-	private Direction inferDirection(RandomGenerator rng, Scenario scenario, int year, NewsTarget target,
-			Company company) {
-		double drift = switch (target) {
-			case MARKET -> scenarioConfig.marketGrowth(scenario, year);
-			case SECTOR, COMPANY -> company.boomSector() == scenario.boomSector() ? 1.0 : -1.0;
-		};
+	/**
+	 * drift가 0보다 크면 UP, 작으면 DOWN. 정확히 0이면(예: 위기 WEAK+회복 SLOW+4년차처럼 거시
+	 * 경로가 정확히 균형점을 지나는 경우) 동전 던지기로 정한다 — 방향을 정할 근거가 없기 때문이다.
+	 */
+	private Direction directionFor(RandomGenerator rng, double drift) {
 		if (drift == 0.0) {
 			return rng.nextBoolean() ? Direction.UP : Direction.DOWN;
 		}
 		return drift > 0 ? Direction.UP : Direction.DOWN;
 	}
 
-	private void applyShock(Map<Company, double[]> shocks, NewsTarget target, Company company, Direction direction,
+	private void applyShock(Map<Company, double[]> shocks, List<Company> affected, Direction direction,
 			int strength, int year, int localWeek) {
 		double magnitude = (direction == Direction.UP ? 1 : -1) * strength * SHOCK_UNIT;
 		int week = (year - 1) * WEEKS_PER_YEAR + localWeek;
-		if (target == NewsTarget.MARKET) {
-			for (Company c : Company.values()) {
-				shocks.get(c)[week - 1] += magnitude;
-			}
-		} else {
+		for (Company company : affected) {
 			shocks.get(company)[week - 1] += magnitude;
 		}
 	}
 
 	private Company randomCompany(RandomGenerator rng) {
-		return Company.values()[rng.nextInt(Company.values().length)];
+		return COMPANIES[rng.nextInt(COMPANIES.length)];
+	}
+
+	/** 뜨는 업종(BoomSector)이 같은 회사 전부. 패키지 전용 — 테스트에서 그룹 크기를 직접 확인한다. */
+	List<Company> companiesInBoomSector(BoomSector boomSector) {
+		List<Company> result = new ArrayList<>();
+		for (Company company : COMPANIES) {
+			if (company.boomSector() == boomSector) {
+				result.add(company);
+			}
+		}
+		return result;
 	}
 
 	private List<Candle> generateCandles(RandomGenerator rng, Scenario scenario, Company company, double[] shocks) {
