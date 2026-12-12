@@ -1,0 +1,47 @@
+[
+  {
+    "code": "NEULBOM",
+    "name": "늘봄전자",
+    "sector": "ELECTRONICS",
+    "debtLevel": "MEDIUM",
+    "exportLevel": "HIGH",
+    "basePrice": 12000,
+    "volatility": "0.15"
+  },
+  {
+    "code": "BYEOLBIT",
+    "name": "별빛자동차",
+    "sector": "AUTOMOTIVE",
+    "debtLevel": "HIGH",
+    "exportLevel": "HIGH",
+    "basePrice": 18500,
+    "volatility": "0.18"
+  },
+  {
+    "code": "TAESAN",
+    "name": "태산건설",
+    "sector": "CONSTRUCTION",
+    "debtLevel": "HIGH",
+    "exportLevel": "LOW",
+    "basePrice": 9000,
+    "volatility": "0.22"
+  },
+  {
+    "code": "DAON",
+    "name": "다온은행",
+    "sector": "BANKING",
+    "debtLevel": "MEDIUM",
+    "exportLevel": "LOW",
+    "basePrice": 15000,
+    "volatility": "0.10"
+  },
+  {
+    "code": "ONNURI",
+    "name": "온누리텔레콤",
+    "sector": "INTERNET_TELECOM",
+    "debtLevel": "LOW",
+    "exportLevel": "LOW",
+    "basePrice": 20000,
+    "volatility": "0.20"
+  }
+]

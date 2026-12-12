@@ -1,0 +1,8 @@
+package com.if1997.market;
+
+/** 회사의 빚 수준. PRD에 척도가 정해져 있지 않아 이 구현에서 3단계로 제안한다. */
+public enum DebtLevel {
+	LOW,
+	MEDIUM,
+	HIGH
+}
