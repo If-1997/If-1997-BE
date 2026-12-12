@@ -1,0 +1,45 @@
+package com.if1997.ranking;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.if1997.common.error.ApiException;
+import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.CurrentPrincipalProvider;
+import com.if1997.contract.GameResultView;
+import com.if1997.contract.model.GameResult;
+import com.if1997.ranking.dto.GameResultResponse;
+
+@RestController
+@RequestMapping("/api/games")
+public class ResultController {
+
+	private final GameResultView gameResultView;
+	private final CurrentPrincipalProvider currentPrincipalProvider;
+
+	public ResultController(GameResultView gameResultView, CurrentPrincipalProvider currentPrincipalProvider) {
+		this.gameResultView = gameResultView;
+		this.currentPrincipalProvider = currentPrincipalProvider;
+	}
+
+	/**
+	 * 최종 결과 (F9-2). 10턴을 끝까지 마친 게임만 결과가 있다.
+	 * 게임이 없거나, 아직 진행 중이거나, 중단됐으면 GAME_NOT_FOUND라서 끝나기 전에는 시나리오와 소문 진위가 나가지 않는다.
+	 * 그 판의 참가자가 아니면 NOT_IN_GAME.
+	 */
+	@GetMapping("/{gameId}/result")
+	public GameResultResponse result(@PathVariable("gameId") String gameId) {
+		GameResult result = gameResultView.result(gameId)
+				.orElseThrow(() -> new ApiException(ErrorCode.GAME_NOT_FOUND));
+		String requester = currentPrincipalProvider.current().identityKey();
+		boolean participant = result.players().stream()
+				.map(player -> player.principal().identityKey())
+				.anyMatch(requester::equals);
+		if (!participant) {
+			throw new ApiException(ErrorCode.NOT_IN_GAME);
+		}
+		return GameResultResponse.from(result);
+	}
+}

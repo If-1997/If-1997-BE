@@ -19,12 +19,12 @@ public class EmptyLedgerView implements LedgerView {
 	static final int EMERGENCY_SELLS = 3;
 
 	@Override
-	public Portfolio portfolio(int seat) {
+	public Portfolio portfolio(String roomId, int seat) {
 		return new Portfolio(0L, Map.of(), EMERGENCY_SELLS);
 	}
 
 	@Override
-	public List<Trade> trades() {
+	public List<Trade> trades(String roomId) {
 		return List.of();
 	}
 }

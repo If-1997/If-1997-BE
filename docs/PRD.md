@@ -144,8 +144,8 @@
 | REST | POST /games/{gameId}/orders | 참가자 | body: clientOrderId, companyCode, side, quantity. 응답: price, fee, portfolio | 8 |
 | REST | GET /games/{gameId}/portfolio | 참가자 | 내 현금, 보유 주식, 평가 금액, 긴급 매도 남은 횟수 | 8 |
 | REST | POST /games/{gameId}/emergency-sell | 참가자 | body: clientOrderId, companyCode | 8 |
-| REST | GET /games/{gameId}/result | 참가자 | 최종 순위, outcome, 시나리오, 소문 진위 | 9 |
-| WS 받기 | RANKING\_UPDATED | 방 전체 | turn, \[seat, nickname, asset, rank\] | 9 |
+| REST | GET /games/{gameId}/result | 참가자 | 최종 순위, outcome, 시나리오, 소문 진위. 응답: gameId, rankings\[{seat, nickname, asset, rank, outcome}\], scenario{crisis, recovery, boomSector}, rumors\[{turn, seat, companyCode, direction, genuine}\]. 10턴을 끝까지 마친 게임만 결과가 있고, 없거나 진행 중이거나 중단됐으면 GAME\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_GAME | 9 |
+| WS 받기 | RANKING\_UPDATED | 방 전체 | turn, rankings\[{seat, nickname, asset, rank}\]. 매 턴 지켜보기의 52번째 주에서 그 해 종가로 계산 | 9 |
 | WS 받기 | GAME\_FINISHED | 방 전체 | gameId (자세한 결과는 /result로) | 9 |
 | REST | GET /me/stats?mode= | 회원 | plays, wins, bestAsset, recent\[10\] | 10b |
 | REST | GET /leaderboard?mode=&limit=50 | 누구나 | rank, nickname, bestAsset, achievedAt | 10b |
@@ -193,7 +193,7 @@ ORDER BY gp.user_id, gp.final_asset DESC, g.finished_at ASC;
 | `GameScriptGenerator` | 5 | 6 | 고정 가격과 고정 뉴스를 돌려주는 구현 |
 | `MarketView` | 6 | 8, 9, 12 | 고정 가격 |
 | `LedgerView` | 8 | 9, 12 | 빈 포트폴리오 |
-| `GameResult` | 9 | 10a | 샘플 결과 객체 |
+| `GameResult` (`GameResultView`로 조회) | 9 | 10a | 샘플 결과 객체 (`SampleGameResults`) |
 | `SnapshotPart` | 3, 4, 6, 8, 9, 11 | 12 | 샘플 JSON |
 | DB 스키마 | 1, 10a | 10b | 마이그레이션 파일과 샘플 데이터 |
 
@@ -219,19 +219,29 @@ public interface PhaseListener {
     void onGameEnd(RoomContext room, boolean aborted);
 }
 
-// 6 시장 공개
+// 6 시장 공개. 시장은 방마다 있어 모두 roomId를 받음. week는 그 해 안의 주차 1~52
 public interface MarketView {
-    long tradePrice(String companyCode, int turn);              // 턴 n 매매 가격 = n-1년 마지막 종가
-    long revealedClose(String companyCode, int turn, int week); // 공개된 주까지만
-    boolean isDefaulted(String companyCode, int turn, int week);
-    Reveal reveal();                                            // 게임이 끝난 뒤에만
+    long tradePrice(String roomId, String companyCode, int turn);              // 턴 n 매매 가격 = n-1년 마지막 종가
+    long revealedClose(String roomId, String companyCode, int turn, int week); // 공개된 주까지만
+    boolean isDefaulted(String roomId, String companyCode, int turn, int week);
+    Reveal reveal(String roomId);                                              // 게임이 끝난 뒤에만
+}
+record Reveal(Scenario scenario, List<RevealedRumor> rumors) {}
+record RevealedRumor(int turn, int seat, String companyCode, Direction direction, boolean genuine) {}
+
+// 8 주문·포트폴리오. 장부는 방마다 있어 모두 roomId를 받음
+public interface LedgerView {
+    Portfolio portfolio(String roomId, int seat);
+    List<Trade> trades(String roomId);
 }
 
-// 8 주문·포트폴리오
-public interface LedgerView {
-    Portfolio portfolio(int seat);
-    List<Trade> trades();
+// 9 순위·결과가 만들고 10a가 씀. 10턴을 끝까지 마친 게임만 결과가 있음 (onGameEnd 순서가 9 → 10a)
+public interface GameResultView {
+    Optional<GameResult> result(String gameId);
 }
+record GameResult(String gameId, String roomId, GameMode mode, Reveal reveal, List<PlayerResult> players) {} // players는 순위 순서. seed는 담지 않음
+record PlayerResult(int seat, Principal principal, String nickname, long finalCash, long finalAsset,
+                    int rank, Outcome outcome, boolean finishedConnected) {}                             // game_players와 대응
 
 // 3, 4, 6, 8, 9, 11이 구현하고 12가 모음
 public interface SnapshotPart {
@@ -451,6 +461,8 @@ POST /api/games/{gameId}/orders
 | GAME\_ALREADY\_STARTED | 409 | 시작한 방에 새로 들어오려 함 |
 | NOT\_HOST | 403 | 방장이 아닌데 시작을 누름 |
 | NOT\_ENOUGH\_PLAYERS | 409 | 같이 하기에서 1명인데 시작 |
+| GAME\_NOT\_FOUND | 404 | 게임이 없거나 정리됨 |
+| NOT\_IN\_GAME | 403 | 게임 참가자가 아닌데 게임 요청 |
 | LOGIN\_REQUIRED | 403 | 손님이 방 만들기, 내 기록 요청 |
 | PHASE\_CLOSED | 409 | 사고팔기 시간이 아닌데 주문 |
 | INSUFFICIENT\_CASH | 422 | 현금 부족 |
@@ -555,7 +567,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 | 현금만 들고 있기 | 위기 동안 현금이 가장 안전해서 이길 수 있음 | 검증 규칙으로 회복기를 보장하고, 플레이 테스트로 현금 전략이 이기는지 확인 |
 | 나간 사람의 준비 상태 | 끊긴 사람을 기다리면 게임이 멈춤 | 준비 완료는 접속 중인 사람만 셈 |
 | 혼자 하기의 방치 | 시간 제한이 없어 방이 영원히 남음 | 마지막 입력(주문, 준비 완료) 후 30분이 지나면 방을 정리하고 ROOM\_CLOSED(reason=IDLE)를 보냄. 입력을 받는 모듈(4, 8)이 `RoomContext.recordActivity`를 부름. 정리된 판은 기록 없이 사라지며 games에 저장하지 않음(ABORTED도 남기지 않음) |
-| 동점 | 자산이 같으면 순위가 정해지지 않음 | 공동 순위로 처리 |
+| 동점 | 자산이 같으면 순위가 정해지지 않음 | 공동 순위로 처리. 밀집 순위라 다음 순위를 건너뛰지 않음(1, 1, 2) |
 
 ### 콘텐츠와 일정
 
