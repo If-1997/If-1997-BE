@@ -24,8 +24,11 @@ import org.junit.jupiter.api.Test;
 
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.RoomContext;
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
+import com.if1997.contract.fake.RecordingRoomBroadcaster.Sent;
+import com.if1997.room.dto.RoomClosedPayload;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
@@ -38,8 +41,9 @@ class RoomCleanupTest {
 
 	private final RoomRegistry registry = new RoomRegistry();
 	private final MutableClock clock = new MutableClock(NOW);
+	private final RecordingRoomBroadcaster broadcaster = new RecordingRoomBroadcaster();
 	private final RoomService service = new RoomService(
-			registry, codesInOrder("ABC234", "DEF567", "GHJ892"), new RecordingRoomBroadcaster(), clock);
+			registry, codesInOrder("ABC234", "DEF567", "GHJ892"), broadcaster, clock);
 
 	private static Principal guest(String id) {
 		return new Principal(PrincipalType.GUEST, id, "손님" + id);
@@ -269,6 +273,66 @@ class RoomCleanupTest {
 		assertThat(closed).isEqualTo(1);
 		assertThat(registry.findAll()).containsExactlyInAnyOrder(fresh, multi);
 		assertThat(old.isClosed()).isTrue();
+	}
+
+	@Test
+	void 방치로_정리하면_방_전체에_ROOM_CLOSED_IDLE을_보낸다() {
+		Room room = service.createRoom(guest("a"), GameMode.SINGLE);
+		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
+		broadcaster.clear();
+
+		service.closeIdleSingleRooms();
+
+		assertThat(broadcaster.sent()).containsExactly(
+				new Sent(room.roomId(), null, RoomEvents.ROOM_CLOSED, new RoomClosedPayload(RoomClosedPayload.Reason.IDLE)));
+	}
+
+	@Test
+	void 정리하지_않은_방에는_ROOM_CLOSED를_보내지_않는다() {
+		service.createRoom(guest("a"), GameMode.SINGLE);
+		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT.minus(ONE_SECOND));
+		broadcaster.clear();
+
+		service.closeIdleSingleRooms();
+
+		assertThat(broadcaster.sent()).isEmpty();
+	}
+
+	@Test
+	void 마지막_사람이_나가서_사라질_때는_받을_사람이_없으므로_ROOM_CLOSED를_보내지_않는다() {
+		Principal host = guest("host");
+		Room room = service.createRoom(host, GameMode.MULTI);
+		broadcaster.clear();
+
+		service.leave(host, room.roomId());
+
+		assertThat(broadcaster.sent()).extracting(Sent::type).containsExactly(RoomEvents.PLAYER_LEFT);
+	}
+
+	@Test
+	void ROOM_CLOSED_전송이_실패해도_방은_정리되고_다른_방도_계속_정리한다() {
+		RoomBroadcaster failing = new RoomBroadcaster() {
+			@Override
+			public void toRoom(String roomId, String type, Object payload) {
+				throw new IllegalStateException("전송 실패");
+			}
+
+			@Override
+			public void toSeat(String roomId, int seat, String type, Object payload) {
+				throw new IllegalStateException("전송 실패");
+			}
+		};
+		RoomService failingService = new RoomService(registry, codesInOrder(), failing, clock);
+		Room first = failingService.createRoom(guest("a"), GameMode.SINGLE);
+		Room second = failingService.createRoom(guest("b"), GameMode.SINGLE);
+		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
+
+		int closed = failingService.closeIdleSingleRooms();
+
+		assertThat(closed).isEqualTo(2);
+		assertThat(first.isClosed()).isTrue();
+		assertThat(second.isClosed()).isTrue();
+		assertThat(registry.findAll()).isEmpty();
 	}
 
 	@Test

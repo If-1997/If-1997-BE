@@ -19,6 +19,7 @@ import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.Seat;
 import com.if1997.room.dto.HostChangedPayload;
 import com.if1997.room.dto.PlayerEventPayload;
+import com.if1997.room.dto.RoomClosedPayload;
 import com.if1997.room.dto.RoomPreviewResponse;
 
 @Service
@@ -141,6 +142,8 @@ public class RoomService {
 	/**
 	 * 마지막 입력 뒤 30분이 지난 혼자 하기 방을 정리하고, 정리한 방 수를 돌려준다 (F3-4).
 	 * 방마다 락 안에서 조건을 다시 확인하므로, 훑는 사이에 들어온 입력이 있으면 그 방은 남긴다.
+	 * 화면을 켜 둔 플레이어가 알 수 있도록, 정리한 뒤 ROOM_CLOSED(reason=IDLE)를 보낸다.
+	 * 정리된 판은 기록을 남기지 않는다 (games에 저장하지 않음).
 	 * 한 방을 정리하다 실패해도 다른 방은 계속 정리한다.
 	 */
 	public int closeIdleSingleRooms() {
@@ -153,6 +156,7 @@ public class RoomService {
 						return false;
 					}
 					closeRoom(room);
+					notifyRoom(room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.idle());
 					return true;
 				});
 				if (closedNow) {
@@ -168,7 +172,8 @@ public class RoomService {
 	/**
 	 * 방을 닫고, 아직 앉아 있는 사람의 방 배정을 풀고, 레지스트리에서 지운다.
 	 * 닫기를 먼저 해서, 락을 기다리던 요청이 지워진 방을 바꾸지 못하게 한다.
-	 * TODO F4·F10a: 게임 중인 방이면 게임 루프 타이머를 멈추고 games를 ABORTED로 남긴다. 그쪽 모듈이 생기면 연결한다.
+	 * 지금 이 경로를 타는 것은 대기실의 마지막 퇴장과 혼자 하기 방치 정리뿐이고, 둘 다 games를 저장하지 않는다.
+	 * TODO F4: 게임 중인 혼자 하기 방이면 게임 루프 타이머를 멈춘다. 그쪽 모듈이 생기면 연결한다.
 	 */
 	private void closeRoom(Room room) {
 		room.close();
