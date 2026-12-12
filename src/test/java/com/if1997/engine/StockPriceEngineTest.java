@@ -1,9 +1,11 @@
 package com.if1997.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -124,8 +126,13 @@ class StockPriceEngineTest {
 
 	@Test
 	void 같은_seed는_인원수와_무관하게_시나리오와_뉴스가_같다() {
-		GameScript twoSeats = engine.generate(99L, 2);
-		GameScript fourSeats = engine.generate(99L, 4);
+		// 실제 검증기를 쓰면 seatCount에 따라 "같은 해 같은 회사 소문 방향 충돌" 검증 결과가
+		// 달라져 재시도 횟수(= 최종적으로 쓰이는 내부 seed)가 seatCount마다 달라질 수 있다.
+		// 이 테스트는 그 재시도 레이어가 아니라 "RNG 스트림을 분리했다"는 메커니즘 자체를
+		// 검증하는 것이라, 항상 통과하는 가짜 검증기로 재시도를 꺼서 attempt=0으로 고정한다.
+		StockPriceEngine isolated = new StockPriceEngine(new ScenarioConfig(), FakeScenarioValidators.alwaysValid());
+		GameScript twoSeats = isolated.generate(99L, 2);
+		GameScript fourSeats = isolated.generate(99L, 4);
 
 		assertThat(fourSeats.scenario()).isEqualTo(twoSeats.scenario());
 		assertThat(fourSeats.news()).isEqualTo(twoSeats.news());
@@ -177,5 +184,91 @@ class StockPriceEngineTest {
 		}
 
 		assertThat(sawSectorNews).isTrue();
+	}
+
+	@Test
+	void 검증에_실패하면_seed를_1_올려서_다시_만든다() {
+		StockPriceEngine failsOnce = new StockPriceEngine(new ScenarioConfig(), FakeScenarioValidators.failsOnFirstCallThenValid());
+		StockPriceEngine alwaysValid = new StockPriceEngine(new ScenarioConfig(), FakeScenarioValidators.alwaysValid());
+
+		GameScript retried = failsOnce.generate(10L, 4);
+		GameScript expected = alwaysValid.generate(11L, 4);
+
+		assertThat(retried).isEqualTo(expected);
+	}
+
+	@Test
+	void 모든_시도가_검증에_실패하면_명확한_예외를_던진다() {
+		FakeScenarioValidators.CountingValidator alwaysFails = FakeScenarioValidators.alwaysFails();
+		StockPriceEngine engine = new StockPriceEngine(new ScenarioConfig(), alwaysFails);
+
+		assertThatThrownBy(() -> engine.generate(1L, 4))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("100");
+		assertThat(alwaysFails.callCount).isEqualTo(100);
+	}
+
+	@Test
+	void 부도_기준선_아래로_떨어지면_그_주부터_계속_0원이다() {
+		// 실제 검증기를 거치면 "부도 2개 이상"은 재생성으로 걸러지지만 "부도 1개"는 정상
+		// 결과로 받아들여지므로, alwaysValid로 재시도를 꺼서 부도 발생 자체만 관찰한다.
+		StockPriceEngine isolated = new StockPriceEngine(new ScenarioConfig(), FakeScenarioValidators.alwaysValid());
+
+		for (long seed = 0; seed < 300; seed++) {
+			GameScript script = isolated.generate(seed, 4);
+			if (script.defaults().isEmpty()) {
+				continue;
+			}
+			for (Map.Entry<String, Integer> entry : script.defaults().entrySet()) {
+				List<Candle> candles = script.candles().get(entry.getKey());
+				int defaultWeek = entry.getValue();
+
+				if (defaultWeek >= 2) {
+					assertThat(candles.get(defaultWeek - 2).close()).isGreaterThan(0L);
+				}
+				assertThat(candles.get(defaultWeek - 1).close()).isZero();
+				for (int week = defaultWeek + 1; week <= 520; week++) {
+					assertThat(candles.get(week - 1).open()).isZero();
+					assertThat(candles.get(week - 1).close()).isZero();
+				}
+			}
+			return;
+		}
+		throw new AssertionError("300개 seed 안에서 부도가 한 번도 안 나서 검증 못 함");
+	}
+
+	@Test
+	void 부도가_아닌_주는_변동폭이_상한_하한을_벗어나지_않는다() {
+		double maxSwing = 0.10;
+		for (long seed = 0; seed < 100; seed++) {
+			GameScript script = engine.generate(seed, 4);
+			for (List<Candle> candles : script.candles().values()) {
+				for (Candle candle : candles) {
+					if (candle.open() == 0 || candle.close() == 0) {
+						continue; // 이미 부도났거나, 이번 주에 부도 처리된 캔들은 캡 예외 대상
+					}
+					double ratio = (double) candle.close() / candle.open();
+					assertThat(ratio).isBetween(1 - maxSwing - 0.01, 1 + maxSwing + 0.01);
+				}
+			}
+		}
+	}
+
+	@Test
+	void 캔들이_0원이면_항상_부도_기록을_거친다() {
+		StockPriceEngine isolated = new StockPriceEngine(new ScenarioConfig(), FakeScenarioValidators.alwaysValid());
+
+		for (long seed = 0; seed < 300; seed++) {
+			GameScript script = isolated.generate(seed, 4);
+			for (Map.Entry<String, List<Candle>> entry : script.candles().entrySet()) {
+				Integer defaultWeek = script.defaults().get(entry.getKey());
+				for (Candle candle : entry.getValue()) {
+					if (candle.close() == 0) {
+						assertThat(defaultWeek).isNotNull();
+						assertThat(candle.week()).isGreaterThanOrEqualTo(defaultWeek);
+					}
+				}
+			}
+		}
 	}
 }
