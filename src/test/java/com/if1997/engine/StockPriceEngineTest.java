@@ -90,7 +90,7 @@ class StockPriceEngineTest {
 
 	@Test
 	void 턴마다_자리_수만큼_소문이_생성된다() {
-		for (int seatCount : List.of(2, 3, 4)) {
+		for (int seatCount : List.of(1, 2, 3, 4)) {
 			GameScript script = engine.generate(5L, seatCount);
 			for (int year = 1; year <= 10; year++) {
 				assertThat(script.rumors().get(year)).hasSize(seatCount);
