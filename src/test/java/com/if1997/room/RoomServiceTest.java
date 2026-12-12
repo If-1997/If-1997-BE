@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.fake.RecordingRoomBroadcaster.Sent;
 import com.if1997.contract.model.GameMode;
@@ -619,6 +620,23 @@ class RoomServiceTest {
 		assertThat(broadcaster.sent()).isEmpty();
 	}
 
+	@Test
+	void 방장이_나갈_때_알림_전송이_실패해도_자리와_배정과_방장_이어받기는_모두_끝나_있다() {
+		RoomService service = serviceWith(codesInOrder("ABC234", "DEF567"));
+		Principal host = guest("host");
+		Room room = service.createRoom(host, GameMode.MULTI);
+		service.joinByInviteCode(guest("b"), "ABC234");
+		RoomService failingService = new RoomService(registry, codesInOrder("DEF567"), new FailingRoomBroadcaster(),
+				FIXED_CLOCK);
+
+		assertThatThrownBy(() -> failingService.leave(host, room.roomId()))
+				.isInstanceOf(IllegalStateException.class);
+
+		assertThat(room.seats()).extracting(Seat::seat).containsExactly(1);
+		assertThat(room.hostSeat()).isEqualTo(1);
+		assertThat(service.createRoom(host, GameMode.MULTI).inviteCode()).isEqualTo("DEF567");
+	}
+
 	// ---- 초대 링크 미리보기 ----
 
 	@Test
@@ -708,6 +726,20 @@ class RoomServiceTest {
 			return results;
 		} finally {
 			executor.shutdownNow();
+		}
+	}
+
+	/** 실제 전송이 실패하는 상황을 흉내 낸다. */
+	private static final class FailingRoomBroadcaster implements RoomBroadcaster {
+
+		@Override
+		public void toRoom(String roomId, String type, Object payload) {
+			throw new IllegalStateException("전송 실패");
+		}
+
+		@Override
+		public void toSeat(String roomId, int seat, String type, Object payload) {
+			throw new IllegalStateException("전송 실패");
 		}
 	}
 }

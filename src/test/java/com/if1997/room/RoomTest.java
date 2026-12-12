@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -183,5 +184,23 @@ class RoomTest {
 		assertThatThrownBy(() -> room.addSeat(guest("b", "손님"), LATER))
 				.isInstanceOf(IllegalStateException.class);
 		assertThat(room.seats()).hasSize(1);
+	}
+
+	@Test
+	void 받은_자리_목록은_나중에_들어온_사람이_반영되지_않는_복사본이다() {
+		List<Seat> before = room.seats();
+
+		add(guest("b", "손님"));
+
+		assertThat(before).hasSize(1);
+		assertThat(room.seats()).hasSize(2);
+	}
+
+	@Test
+	void 받은_자리_목록은_바꿀_수_없다() {
+		List<Seat> seats = room.seats();
+
+		assertThatThrownBy(() -> seats.add(seats.get(0)))
+				.isInstanceOf(UnsupportedOperationException.class);
 	}
 }

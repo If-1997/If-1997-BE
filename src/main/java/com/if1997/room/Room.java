@@ -2,7 +2,6 @@ package com.if1997.room;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +20,9 @@ import com.if1997.contract.model.Seat;
 
 /**
  * 진행 중인 방. 서버 메모리에만 둔다 (PRD "게임 중 메모리 상태").
- * 바뀌는 필드(hostSeat, seats, status, lastActivityAt)는 방 락(F3-5) 안에서만 읽고 바꾼다.
+ * 바뀌는 필드(hostSeat, seats, status, lastActivityAt)는 방 락(F3-5) 안에서만 바꾼다.
+ * 읽기 접근자는 스스로 락을 잡으므로 락 밖에서 불러도 안전하다. 다만 읽은 값으로 판단해서 바꾸는 일은
+ * 하나의 withLock으로 묶어야 한다.
  */
 public class Room implements RoomContext {
 
@@ -72,9 +73,9 @@ public class Room implements RoomContext {
 	/** 이 사람이 앉은 자리. 회원과 손님은 id가 같아도 다른 사람으로 본다. */
 	public Optional<Seat> seatOf(Principal principal) {
 		String identityKey = principal.identityKey();
-		return seats.stream()
+		return withLock(() -> seats.stream()
 				.filter(seat -> seat.principal().identityKey().equals(identityKey))
-				.findFirst();
+				.findFirst());
 	}
 
 	/**
@@ -174,21 +175,21 @@ public class Room implements RoomContext {
 		return mode;
 	}
 
-	/** 락 밖에서 읽으면 다른 요청이 바꾸는 중인 목록을 볼 수 있으므로 withLock 안에서 읽는다. */
+	/** 락 안에서 찍은 복사본. 받은 뒤에 방이 바뀌어도 이 목록은 바뀌지 않는다. */
 	@Override
 	public List<Seat> seats() {
-		return Collections.unmodifiableList(seats);
+		return withLock(() -> List.copyOf(seats));
 	}
 
 	public int hostSeat() {
-		return hostSeat;
+		return withLock(() -> hostSeat);
 	}
 
 	public RoomStatus status() {
-		return status;
+		return withLock(() -> status);
 	}
 
 	public Instant lastActivityAt() {
-		return lastActivityAt;
+		return withLock(() -> lastActivityAt);
 	}
 }

@@ -2,6 +2,7 @@ package com.if1997.room;
 
 import java.time.Clock;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -95,6 +96,8 @@ public class RoomService {
 	/**
 	 * 방에서 나간다 (F3-2). 참가자가 아니면 NOT_IN_ROOM.
 	 * 방장이 나가면 남은 사람 중 가장 먼저 들어온 사람이 이어받는다 (F3-3).
+	 * 자리 비우기, 방 배정 풀기, 방장 이어받기를 모두 끝낸 뒤에 PLAYER_LEFT와 HOST_CHANGED를 보낸다.
+	 * 알림 전송이 실패하면 예외는 그대로 올라가지만, 방 상태는 이미 나간 뒤의 모습이다.
 	 * 대기실에서만 자리를 비운다. 게임 중에는 자리를 지우면 자리 번호로 묶인 장부와 순위가 깨지므로
 	 * 지금은 자리를 그대로 둔다. 게임 중 나가기를 어떻게 보여줄지는 F4·F12 담당과 정한다.
 	 */
@@ -107,15 +110,16 @@ public class RoomService {
 			if (room.status() != RoomStatus.LOBBY) {
 				return null;
 			}
+			// 상태를 모두 바꾼 뒤에 알린다. 알림이 실패해도 방장 없는 방이 남지 않게 하려는 것이다.
 			boolean wasHost = seat.seat() == room.hostSeat();
 			room.removeSeat(seat, clock.instant());
 			roomRegistry.releaseMember(principal.identityKey(), room.roomId());
-			roomBroadcaster.toRoom(room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat));
-			if (wasHost) {
-				room.passHostToEarliest().ifPresent(hostSeat -> roomBroadcaster.toRoom(
-						room.roomId(), RoomEvents.HOST_CHANGED, new HostChangedPayload(hostSeat)));
-			}
+			OptionalInt newHostSeat = wasHost ? room.passHostToEarliest() : OptionalInt.empty();
 			// TODO F3-4: 아무도 남지 않으면 방을 지우고 초대 코드를 반납한다.
+
+			roomBroadcaster.toRoom(room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat));
+			newHostSeat.ifPresent(hostSeat -> roomBroadcaster.toRoom(
+					room.roomId(), RoomEvents.HOST_CHANGED, new HostChangedPayload(hostSeat)));
 			return null;
 		});
 	}
