@@ -76,15 +76,15 @@
 | REST | POST /rooms/by-code/{inviteCode}/join | 회원, 손님 | 자리 배정. 응답: roomId, seat. 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER\_JOINED는 다시 보내지 않음 | 3 |
 | REST | POST /rooms/{roomId}/leave | 방 참가자 | 나가기. 응답: 204 No Content. 대기실에서만 자리를 비우고, 게임 중에는 자리를 그대로 둠 | 3 |
 | REST | POST /rooms/{roomId}/start | 방장 | 게임 시작. 응답: gameId | 4 |
-| REST | POST /games/{gameId}/ready | 참가자 | body: ready(true, false) | 4 |
+| REST | POST /games/{gameId}/ready | 참가자 | body: requestId, turn, ready(true, false). 응답: 204 No Content. 같은 자리의 같은 requestId는 한 번만 반영하고 다시 와도 204. 사고팔기가 아니거나 turn이 지금 턴이 아니면 PHASE\_CLOSED | 4 |
 | REST | GET /games/{gameId}/state | 참가자 | 스냅샷. 각 모듈의 snapshot을 모아 조립 | 12 |
 | WS | CONNECT /ws | 회원, 손님 | STOMP 연결 | 2 |
 | WS 받기 | ERROR | 나 | code, message | 2 |
 | WS 받기 | PLAYER\_JOINED, PLAYER\_LEFT | 방 전체 | seat, nickname | 3 |
 | WS 받기 | HOST\_CHANGED | 방 전체 | hostSeat | 3 |
 | WS 받기 | ROOM\_CLOSED | 방 전체 | reason (IDLE: 혼자 하기 30분 방치로 정리됨) | 3 |
-| WS 받기 | GAME\_STARTED | 방 전체 | gameId, seats | 4 |
-| WS 받기 | PHASE\_CHANGED | 방 전체 | turn, phase, endsAt | 4 |
+| WS 받기 | GAME\_STARTED | 방 전체 | gameId, seats\[{seat, nickname}\] | 4 |
+| WS 받기 | PHASE\_CHANGED | 방 전체 | turn, phase, endsAt (혼자 하기의 TRADING은 시간 제한이 없어 null) | 4 |
 | WS 받기 | READY\_UPDATED | 방 전체 | readySeats | 4 |
 | WS 보내기 | /app/rooms/{roomId}/chat | 방 참가자 | body: text | 11 |
 | WS 받기 | CHAT | 방 전체 | seat, nickname, text, sentAt | 11 |
@@ -273,8 +273,8 @@ public interface SnapshotPart {
 
 - **NEWS (15초)**: 올해 뉴스 2개를 모두에게, 비밀 소문 1개를 사람마다 따로 보냅니다.
 - **TRADING (최대 50초)**: 주문을 받습니다. 접속 중인 사람이 모두 준비 완료를 누르면 바로 끝납니다. 혼자 하기에서는 시간 제한이 없습니다.
-- **PLAYBACK (25초)**: 주봉 52개를 약 0.48초 간격으로 하나씩 보냅니다. 끝나면 자산과 순위를 다시 계산합니다.
-- 10턴째 PLAYBACK이 끝나면 결과를 계산해 DB에 저장하고 방을 FINISHED로 바꿉니다.
+- **PLAYBACK (25초)**: 주봉 52개를 약 0.48초 간격으로 하나씩 보냅니다. 끝나면 자산과 순위를 다시 계산합니다. 9 순위·결과는 `onPlaybackTick(turn, 52)`에서 그 해 순위를 계산하고, 게임 루프는 52번째 틱을 부른 뒤에 다음 단계로 넘기거나(10턴째는) `onGameEnd`를 부릅니다.
+- 10턴째 PLAYBACK이 끝나면 결과를 계산해 DB에 저장하고 방을 FINISHED로 바꿉니다. 이때 참가자 모두의 방 배정을 풀어, 끝난 뒤 바로 새 방을 만들거나 들어갈 수 있게 합니다. 자리는 그대로 둡니다.
 
 ## 엔티티
 
@@ -354,7 +354,7 @@ public interface SnapshotPart {
 | --- | --- | --- | --- |
 | Room | 3 방·대기실 | roomId, inviteCode, mode, hostSeat, seats, status, lastActivityAt | 방과 참가자. 방 락을 가짐 |
 | Seat | 3 방·대기실 | seat, principal(userId 또는 guestId), nickname, joinedAt, connected | 사람이 아니라 자리를 기준으로 식별해야 재접속이 쉬움 |
-| GameLoopState | 4 게임 루프 | gameId, turn, phase, phaseVersion, phaseEndsAt, readySeats, scheduledTask | 턴과 단계 |
+| GameLoopState | 4 게임 루프 | gameId, turn, phase, phaseVersion, phaseEndsAt, readySeats, processedReadyRequestIds, scheduledTask | 턴과 단계. 준비 완료 요청 ID는 게임이 끝날 때까지 둠 |
 | MarketState | 6 시장 공개 | script, revealedWeek | 방 하나의 시장 |
 | GameScript | 5 주가 엔진 | scenario, candles\[회사\]\[520주\], news\[턴\]\[2\], rumors\[턴\]\[자리\], events, defaults | 엔진이 시작 때 만든 결과. 바꾸지 않음 |
 | Candle | 5 주가 엔진 | week, open, high, low, close | 주봉 1개 |
@@ -451,8 +451,10 @@ POST /api/games/{gameId}/orders
 | GAME\_ALREADY\_STARTED | 409 | 시작한 방에 새로 들어오려 함 |
 | NOT\_HOST | 403 | 방장이 아닌데 시작을 누름 |
 | NOT\_ENOUGH\_PLAYERS | 409 | 같이 하기에서 1명인데 시작 |
+| GAME\_NOT\_FOUND | 404 | 게임이 없거나 정리됨 |
+| NOT\_IN\_GAME | 403 | 게임 참가자가 아닌데 게임 요청 |
 | LOGIN\_REQUIRED | 403 | 손님이 방 만들기, 내 기록 요청 |
-| PHASE\_CLOSED | 409 | 사고팔기 시간이 아닌데 주문 |
+| PHASE\_CLOSED | 409 | 사고팔기 시간이 아닌데 주문이나 준비 완료 |
 | INSUFFICIENT\_CASH | 422 | 현금 부족 |
 | INSUFFICIENT\_SHARES | 422 | 가진 주식보다 많이 팖 |
 | COMPANY\_DEFAULTED | 422 | 부도난 회사 주문 |
