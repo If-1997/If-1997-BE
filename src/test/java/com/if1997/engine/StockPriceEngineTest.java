@@ -129,6 +129,15 @@ class StockPriceEngineTest {
 	}
 
 	@Test
+	void seatCount가_음수여도_예외_없이_빈_소문_리스트를_반환한다() {
+		GameScript script = engine.generate(1L, -1);
+
+		for (int year = 1; year <= 10; year++) {
+			assertThat(script.rumors().get(year)).isEmpty();
+		}
+	}
+
+	@Test
 	void seatCount가_0이어도_예외없이_빈_소문_리스트를_반환한다() {
 		GameScript script = engine.generate(1L, 0);
 
