@@ -239,7 +239,7 @@ class StockPriceEngineTest {
 
 	@Test
 	void 부도가_아닌_주는_변동폭이_상한_하한을_벗어나지_않는다() {
-		double maxSwing = 0.10;
+		double maxSwing = 0.30;
 		for (long seed = 0; seed < 100; seed++) {
 			GameScript script = engine.generate(seed, 4);
 			for (List<Candle> candles : script.candles().values()) {

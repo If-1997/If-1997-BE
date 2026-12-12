@@ -59,14 +59,23 @@ public class StockPriceEngine implements GameScriptGenerator {
 	private static final BoomSector[] BOOM_SECTORS = BoomSector.values();
 
 	/**
-	 * 부도 기준선(기준가의 1%)과 주당 변동폭 상한·하한(±10%)은 Python으로 현재 공식을 재현해
-	 * 18가지 시나리오 전부를 시뮬레이션해 고른 값이다 (PR 설명 참고) — 원래 추정치(5%, ±30%)로는
-	 * 최악 시나리오 기준 회사 2개 이상이 부도나는 확률이 96%로 나와 "부도 최대 1개" 규칙이
-	 * 사실상 항상 걸렸다. 변동폭을 좁히는 쪽이 기준선을 낮추는 것보다 훨씬 효과적이었다.
-	 * 플레이테스트 후 조정 가능한 placeholder다.
+	 * company.volatility()는 연 단위 변동성이라, 주 단위 표준편차로 쓰려면 √52로 나눠야 한다
+	 * (리뷰에서 지적됨 — 그대로 쓰면 연 환산 변동성이 58~159%가 돼 ±10% 캡에 21~65%가 걸렸다).
 	 */
-	private static final double DEFAULT_FLOOR_RATIO = 0.01;
-	private static final double MAX_WEEKLY_SWING = 0.10;
+	private static final double WEEKLY_VOLATILITY_SCALE = 1.0 / StrictMath.sqrt(WEEKS_PER_YEAR);
+
+	/**
+	 * 부도 기준선(기준가의 15%)과 주당 변동폭 상한·하한(±30%)은 Python으로 현재 공식을 재현해
+	 * 18가지 시나리오 전부를 시뮬레이션해 고른 값이다 (PR 설명 참고). 원래 1%/±10%는 변동성을
+	 * 연 단위 값을 주 단위로 잘못 써서(위 WEEKLY_VOLATILITY_SCALE 버그) 나온 과도한 부도율을
+	 * 억지로 억누른 값이라 버그를 고치면서 폐기했다 — 교정된 변동성으로는 1%/±10%에서 부도가
+	 * 거의 0%로 사라져 버린다. 15%/±30%에서는 최악 시나리오 기준 부도 1개 이상 확률이 32%,
+	 * 2개 이상은 2%로 나온다. ±30%는 교정된 변동성 기준 평소엔 거의 걸리지 않고(가장 변동성이
+	 * 큰 회사도 주당 자연 변동폭이 약 3%대), 충격이 여러 개 겹치는 극단적인 주에만 작동하는
+	 * 안전장치(S10)다. 플레이테스트 후 조정 가능한 placeholder다.
+	 */
+	private static final double DEFAULT_FLOOR_RATIO = 0.15;
+	private static final double MAX_WEEKLY_SWING = 0.30;
 	private static final double MAX_LOG_RETURN = StrictMath.log(1 + MAX_WEEKLY_SWING);
 	private static final double MIN_LOG_RETURN = StrictMath.log(1 - MAX_WEEKLY_SWING);
 	/** 기대 재시도 횟수는 약 4회(시뮬레이션 확인)라 100이면 압도적으로 여유 있다 — 무한 루프 방지용. */
@@ -297,9 +306,10 @@ public class StockPriceEngine implements GameScriptGenerator {
 				double debtDrag = company.debtSensitivity() * Math.min(m, 0.0);
 				double e = shocks[week - 1];
 
+				double weeklyVolatility = company.volatility() * WEEKLY_VOLATILITY_SCALE;
 				double r = (m + company.exportRatio() * f + boomBonus + debtDrag) / WEEKS_PER_YEAR
 						+ e
-						+ company.volatility() * epsilon;
+						+ weeklyVolatility * epsilon;
 				double cappedR = Math.max(MIN_LOG_RETURN, Math.min(MAX_LOG_RETURN, r));
 
 				// StrictMath.exp는 JVM·플랫폼에 상관없이 같은 결과를 보장한다 (Math.exp는 최하위
