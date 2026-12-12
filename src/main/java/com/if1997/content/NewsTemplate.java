@@ -2,6 +2,8 @@ package com.if1997.content;
 
 import java.util.Objects;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.NewsTarget;
 
@@ -9,7 +11,9 @@ import com.if1997.contract.model.NewsTarget;
  * NewsEvent(target, targetId, direction, strength)에 매칭되는 실제 문구.
  * target이 MARKET이면 targetId는 null이어야 하고, SECTOR·COMPANY면 있어야 한다 — NewsEvent와 같은 규칙이다.
  * 실제 회사 코드·업종 값인지는 여기서 모른다 (ContentService가 CompanyService/BoomSector로 교차 검증한다).
+ * JSON의 "_note"는 사람이 읽기 위한 주석용 필드다 — {@code ignoreUnknown}으로 무시하고 읽지 않는다.
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record NewsTemplate(
 		String id,
 		NewsTarget target,

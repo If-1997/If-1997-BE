@@ -1,5 +1,6 @@
 [
   {
+    "_note": "시장 전체 상승 (세기 1)",
     "id": "news-market-up-1-001",
     "target": "MARKET",
     "targetId": null,
@@ -9,6 +10,7 @@
     "body": "전문가들은 투자 심리가 소폭 개선된 결과로 분석했다."
   },
   {
+    "_note": "시장 전체 상승 (세기 1)",
     "id": "news-market-up-1-002",
     "target": "MARKET",
     "targetId": null,
@@ -18,6 +20,7 @@
     "body": "환율과 금리 등 대외 여건이 다소 우호적으로 바뀌며 매수세가 조금씩 유입됐다."
   },
   {
+    "_note": "시장 전체 상승 (세기 1)",
     "id": "news-market-up-1-003",
     "target": "MARKET",
     "targetId": null,
@@ -27,6 +30,7 @@
     "body": "지난주의 약세에서 벗어나 완만한 반등이 이어졌다."
   },
   {
+    "_note": "시장 전체 상승 (세기 2)",
     "id": "news-market-up-2-001",
     "target": "MARKET",
     "targetId": null,
@@ -36,6 +40,7 @@
     "body": "전문가들은 투자 심리가 뚜렷하게 개선된 결과로 분석했다."
   },
   {
+    "_note": "시장 전체 상승 (세기 2)",
     "id": "news-market-up-2-002",
     "target": "MARKET",
     "targetId": null,
@@ -45,6 +50,7 @@
     "body": "환율과 금리 등 대외 여건이 상당히 우호적으로 바뀌며 매수세가 몰렸다."
   },
   {
+    "_note": "시장 전체 상승 (세기 2)",
     "id": "news-market-up-2-003",
     "target": "MARKET",
     "targetId": null,
@@ -54,6 +60,7 @@
     "body": "지난주의 약세와 달리 이번 주는 매수 우위 장세가 뚜렷했다."
   },
   {
+    "_note": "시장 전체 상승 (세기 3)",
     "id": "news-market-up-3-001",
     "target": "MARKET",
     "targetId": null,
@@ -63,6 +70,7 @@
     "body": "전문가들은 이번 상승이 투자 심리의 전면적인 회복에 따른 것으로 분석했다."
   },
   {
+    "_note": "시장 전체 상승 (세기 3)",
     "id": "news-market-up-3-002",
     "target": "MARKET",
     "targetId": null,
@@ -72,6 +80,7 @@
     "body": "환율과 금리 등 대외 여건이 큰 폭으로 개선되며 매수세가 한꺼번에 쏟아졌다."
   },
   {
+    "_note": "시장 전체 상승 (세기 3)",
     "id": "news-market-up-3-003",
     "target": "MARKET",
     "targetId": null,
@@ -81,6 +90,7 @@
     "body": "지난주의 약세를 뒤집고 이번 주는 매수 우위 장세가 압도적으로 이어졌다."
   },
   {
+    "_note": "시장 전체 하락 (세기 1)",
     "id": "news-market-down-1-001",
     "target": "MARKET",
     "targetId": null,
@@ -90,6 +100,7 @@
     "body": "전문가들은 투자 심리가 소폭 위축된 결과로 분석했다."
   },
   {
+    "_note": "시장 전체 하락 (세기 1)",
     "id": "news-market-down-1-002",
     "target": "MARKET",
     "targetId": null,
@@ -99,6 +110,7 @@
     "body": "환율과 금리 등 대외 여건이 다소 불안해지며 매도세가 조금씩 나왔다."
   },
   {
+    "_note": "시장 전체 하락 (세기 1)",
     "id": "news-market-down-1-003",
     "target": "MARKET",
     "targetId": null,
@@ -108,6 +120,7 @@
     "body": "지난주의 강세에서 한발 물러나 완만한 조정이 이어졌다."
   },
   {
+    "_note": "시장 전체 하락 (세기 2)",
     "id": "news-market-down-2-001",
     "target": "MARKET",
     "targetId": null,
@@ -117,6 +130,7 @@
     "body": "전문가들은 투자 심리가 뚜렷하게 위축된 결과로 분석했다."
   },
   {
+    "_note": "시장 전체 하락 (세기 2)",
     "id": "news-market-down-2-002",
     "target": "MARKET",
     "targetId": null,
@@ -126,6 +140,7 @@
     "body": "환율과 금리 등 대외 여건이 상당히 불안해지며 매도세가 몰렸다."
   },
   {
+    "_note": "시장 전체 하락 (세기 2)",
     "id": "news-market-down-2-003",
     "target": "MARKET",
     "targetId": null,
@@ -135,6 +150,7 @@
     "body": "지난주의 강세와 달리 이번 주는 매도 우위 장세가 뚜렷했다."
   },
   {
+    "_note": "시장 전체 하락 (세기 3)",
     "id": "news-market-down-3-001",
     "target": "MARKET",
     "targetId": null,
@@ -144,6 +160,7 @@
     "body": "전문가들은 이번 하락이 투자 심리의 전면적인 위축에 따른 것으로 분석했다."
   },
   {
+    "_note": "시장 전체 하락 (세기 3)",
     "id": "news-market-down-3-002",
     "target": "MARKET",
     "targetId": null,
@@ -153,6 +170,7 @@
     "body": "환율과 금리 등 대외 여건이 큰 폭으로 불안해지며 매도세가 한꺼번에 쏟아졌다."
   },
   {
+    "_note": "시장 전체 하락 (세기 3)",
     "id": "news-market-down-3-003",
     "target": "MARKET",
     "targetId": null,
@@ -162,6 +180,7 @@
     "body": "지난주의 강세를 뒤집고 이번 주는 매도 우위 장세가 압도적으로 이어졌다."
   },
   {
+    "_note": "수출 업종 상승 (세기 1)",
     "id": "news-sector-export-up-1-001",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -171,6 +190,7 @@
     "body": "수출 업종 전반의 실적 기대감이 소폭 반영된 것으로 풀이된다."
   },
   {
+    "_note": "수출 업종 상승 (세기 1)",
     "id": "news-sector-export-up-1-002",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -180,6 +200,7 @@
     "body": "환율과 해외 수요가 다소 우호적으로 바뀌며 수출 업종에 매수세가 조금 붙었다."
   },
   {
+    "_note": "수출 업종 상승 (세기 1)",
     "id": "news-sector-export-up-1-003",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -189,6 +210,7 @@
     "body": "지난주 주춤했던 수출 업종이 이번 주 들어 완만하게 반등했다."
   },
   {
+    "_note": "수출 업종 상승 (세기 2)",
     "id": "news-sector-export-up-2-001",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -198,6 +220,7 @@
     "body": "수출 업종 전반의 실적 기대감이 뚜렷하게 반영된 것으로 풀이된다."
   },
   {
+    "_note": "수출 업종 상승 (세기 2)",
     "id": "news-sector-export-up-2-002",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -207,6 +230,7 @@
     "body": "환율과 해외 수요가 상당히 우호적으로 바뀌며 수출 업종에 매수세가 몰렸다."
   },
   {
+    "_note": "수출 업종 상승 (세기 2)",
     "id": "news-sector-export-up-2-003",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -216,6 +240,7 @@
     "body": "지난주 부진했던 수출 업종이 이번 주 들어 뚜렷하게 반등했다."
   },
   {
+    "_note": "수출 업종 상승 (세기 3)",
     "id": "news-sector-export-up-3-001",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -225,6 +250,7 @@
     "body": "수출 업종 전반의 실적 기대감이 전면적으로 반영된 것으로 풀이된다."
   },
   {
+    "_note": "수출 업종 상승 (세기 3)",
     "id": "news-sector-export-up-3-002",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -234,6 +260,7 @@
     "body": "환율과 해외 수요가 큰 폭으로 우호적으로 바뀌며 수출 업종에 매수세가 집중됐다."
   },
   {
+    "_note": "수출 업종 상승 (세기 3)",
     "id": "news-sector-export-up-3-003",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -243,6 +270,7 @@
     "body": "지난주 부진했던 수출 업종이 이번 주 들어 압도적으로 반등했다."
   },
   {
+    "_note": "수출 업종 하락 (세기 1)",
     "id": "news-sector-export-down-1-001",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -252,6 +280,7 @@
     "body": "수출 업종 전반의 실적 우려가 소폭 반영된 것으로 풀이된다."
   },
   {
+    "_note": "수출 업종 하락 (세기 1)",
     "id": "news-sector-export-down-1-002",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -261,6 +290,7 @@
     "body": "환율과 해외 수요가 다소 불리하게 바뀌며 수출 업종에 매도세가 조금 나왔다."
   },
   {
+    "_note": "수출 업종 하락 (세기 1)",
     "id": "news-sector-export-down-1-003",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -270,6 +300,7 @@
     "body": "지난주 강세였던 수출 업종이 이번 주 들어 완만한 조정을 받았다."
   },
   {
+    "_note": "수출 업종 하락 (세기 2)",
     "id": "news-sector-export-down-2-001",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -279,6 +310,7 @@
     "body": "수출 업종 전반의 실적 우려가 뚜렷하게 반영된 것으로 풀이된다."
   },
   {
+    "_note": "수출 업종 하락 (세기 2)",
     "id": "news-sector-export-down-2-002",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -288,6 +320,7 @@
     "body": "환율과 해외 수요가 상당히 불리하게 바뀌며 수출 업종에 매도세가 몰렸다."
   },
   {
+    "_note": "수출 업종 하락 (세기 2)",
     "id": "news-sector-export-down-2-003",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -297,6 +330,7 @@
     "body": "지난주 강세였던 수출 업종이 이번 주 들어 뚜렷한 조정을 받았다."
   },
   {
+    "_note": "수출 업종 하락 (세기 3)",
     "id": "news-sector-export-down-3-001",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -306,6 +340,7 @@
     "body": "수출 업종 전반의 실적 우려가 전면적으로 반영된 것으로 풀이된다."
   },
   {
+    "_note": "수출 업종 하락 (세기 3)",
     "id": "news-sector-export-down-3-002",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -315,6 +350,7 @@
     "body": "환율과 해외 수요가 큰 폭으로 불리하게 바뀌며 수출 업종에 매도세가 집중됐다."
   },
   {
+    "_note": "수출 업종 하락 (세기 3)",
     "id": "news-sector-export-down-3-003",
     "target": "SECTOR",
     "targetId": "EXPORT",
@@ -324,6 +360,7 @@
     "body": "지난주 강세였던 수출 업종이 이번 주 들어 급격한 조정을 받았다."
   },
   {
+    "_note": "인터넷·통신 업종 상승 (세기 1)",
     "id": "news-sector-internet-up-1-001",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -333,6 +370,7 @@
     "body": "인터넷·통신 업종 전반의 실적 기대감이 소폭 반영된 것으로 풀이된다."
   },
   {
+    "_note": "인터넷·통신 업종 상승 (세기 1)",
     "id": "news-sector-internet-up-1-002",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -342,6 +380,7 @@
     "body": "가입자 지표와 서비스 이용 동향이 다소 우호적으로 바뀌며 인터넷·통신 업종에 매수세가 조금 붙었다."
   },
   {
+    "_note": "인터넷·통신 업종 상승 (세기 1)",
     "id": "news-sector-internet-up-1-003",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -351,6 +390,7 @@
     "body": "지난주 주춤했던 인터넷·통신 업종이 이번 주 들어 완만하게 반등했다."
   },
   {
+    "_note": "인터넷·통신 업종 상승 (세기 2)",
     "id": "news-sector-internet-up-2-001",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -360,6 +400,7 @@
     "body": "인터넷·통신 업종 전반의 실적 기대감이 뚜렷하게 반영된 것으로 풀이된다."
   },
   {
+    "_note": "인터넷·통신 업종 상승 (세기 2)",
     "id": "news-sector-internet-up-2-002",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -369,6 +410,7 @@
     "body": "가입자 지표와 서비스 이용 동향이 상당히 우호적으로 바뀌며 인터넷·통신 업종에 매수세가 몰렸다."
   },
   {
+    "_note": "인터넷·통신 업종 상승 (세기 2)",
     "id": "news-sector-internet-up-2-003",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -378,6 +420,7 @@
     "body": "지난주 부진했던 인터넷·통신 업종이 이번 주 들어 뚜렷하게 반등했다."
   },
   {
+    "_note": "인터넷·통신 업종 상승 (세기 3)",
     "id": "news-sector-internet-up-3-001",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -387,6 +430,7 @@
     "body": "인터넷·통신 업종 전반의 실적 기대감이 전면적으로 반영된 것으로 풀이된다."
   },
   {
+    "_note": "인터넷·통신 업종 상승 (세기 3)",
     "id": "news-sector-internet-up-3-002",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -396,6 +440,7 @@
     "body": "가입자 지표와 서비스 이용 동향이 큰 폭으로 우호적으로 바뀌며 인터넷·통신 업종에 매수세가 집중됐다."
   },
   {
+    "_note": "인터넷·통신 업종 상승 (세기 3)",
     "id": "news-sector-internet-up-3-003",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -405,6 +450,7 @@
     "body": "지난주 부진했던 인터넷·통신 업종이 이번 주 들어 압도적으로 반등했다."
   },
   {
+    "_note": "인터넷·통신 업종 하락 (세기 1)",
     "id": "news-sector-internet-down-1-001",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -414,6 +460,7 @@
     "body": "인터넷·통신 업종 전반의 실적 우려가 소폭 반영된 것으로 풀이된다."
   },
   {
+    "_note": "인터넷·통신 업종 하락 (세기 1)",
     "id": "news-sector-internet-down-1-002",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -423,6 +470,7 @@
     "body": "가입자 지표와 서비스 이용 동향이 다소 불리하게 바뀌며 인터넷·통신 업종에 매도세가 조금 나왔다."
   },
   {
+    "_note": "인터넷·통신 업종 하락 (세기 1)",
     "id": "news-sector-internet-down-1-003",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -432,6 +480,7 @@
     "body": "지난주 강세였던 인터넷·통신 업종이 이번 주 들어 완만한 조정을 받았다."
   },
   {
+    "_note": "인터넷·통신 업종 하락 (세기 2)",
     "id": "news-sector-internet-down-2-001",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -441,6 +490,7 @@
     "body": "인터넷·통신 업종 전반의 실적 우려가 뚜렷하게 반영된 것으로 풀이된다."
   },
   {
+    "_note": "인터넷·통신 업종 하락 (세기 2)",
     "id": "news-sector-internet-down-2-002",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -450,6 +500,7 @@
     "body": "가입자 지표와 서비스 이용 동향이 상당히 불리하게 바뀌며 인터넷·통신 업종에 매도세가 몰렸다."
   },
   {
+    "_note": "인터넷·통신 업종 하락 (세기 2)",
     "id": "news-sector-internet-down-2-003",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -459,6 +510,7 @@
     "body": "지난주 강세였던 인터넷·통신 업종이 이번 주 들어 뚜렷한 조정을 받았다."
   },
   {
+    "_note": "인터넷·통신 업종 하락 (세기 3)",
     "id": "news-sector-internet-down-3-001",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -468,6 +520,7 @@
     "body": "인터넷·통신 업종 전반의 실적 우려가 전면적으로 반영된 것으로 풀이된다."
   },
   {
+    "_note": "인터넷·통신 업종 하락 (세기 3)",
     "id": "news-sector-internet-down-3-002",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -477,6 +530,7 @@
     "body": "가입자 지표와 서비스 이용 동향이 큰 폭으로 불리하게 바뀌며 인터넷·통신 업종에 매도세가 집중됐다."
   },
   {
+    "_note": "인터넷·통신 업종 하락 (세기 3)",
     "id": "news-sector-internet-down-3-003",
     "target": "SECTOR",
     "targetId": "INTERNET",
@@ -486,6 +540,7 @@
     "body": "지난주 강세였던 인터넷·통신 업종이 이번 주 들어 급격한 조정을 받았다."
   },
   {
+    "_note": "내수 업종 상승 (세기 1)",
     "id": "news-sector-domestic-up-1-001",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -495,6 +550,7 @@
     "body": "내수 업종 전반의 실적 기대감이 소폭 반영된 것으로 풀이된다."
   },
   {
+    "_note": "내수 업종 상승 (세기 1)",
     "id": "news-sector-domestic-up-1-002",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -504,6 +560,7 @@
     "body": "소비 심리와 내수 경기 지표가 다소 우호적으로 바뀌며 내수 업종에 매수세가 조금 붙었다."
   },
   {
+    "_note": "내수 업종 상승 (세기 1)",
     "id": "news-sector-domestic-up-1-003",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -513,6 +570,7 @@
     "body": "지난주 주춤했던 내수 업종이 이번 주 들어 완만하게 반등했다."
   },
   {
+    "_note": "내수 업종 상승 (세기 2)",
     "id": "news-sector-domestic-up-2-001",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -522,6 +580,7 @@
     "body": "내수 업종 전반의 실적 기대감이 뚜렷하게 반영된 것으로 풀이된다."
   },
   {
+    "_note": "내수 업종 상승 (세기 2)",
     "id": "news-sector-domestic-up-2-002",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -531,6 +590,7 @@
     "body": "소비 심리와 내수 경기 지표가 상당히 우호적으로 바뀌며 내수 업종에 매수세가 몰렸다."
   },
   {
+    "_note": "내수 업종 상승 (세기 2)",
     "id": "news-sector-domestic-up-2-003",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -540,6 +600,7 @@
     "body": "지난주 부진했던 내수 업종이 이번 주 들어 뚜렷하게 반등했다."
   },
   {
+    "_note": "내수 업종 상승 (세기 3)",
     "id": "news-sector-domestic-up-3-001",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -549,6 +610,7 @@
     "body": "내수 업종 전반의 실적 기대감이 전면적으로 반영된 것으로 풀이된다."
   },
   {
+    "_note": "내수 업종 상승 (세기 3)",
     "id": "news-sector-domestic-up-3-002",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -558,6 +620,7 @@
     "body": "소비 심리와 내수 경기 지표가 큰 폭으로 우호적으로 바뀌며 내수 업종에 매수세가 집중됐다."
   },
   {
+    "_note": "내수 업종 상승 (세기 3)",
     "id": "news-sector-domestic-up-3-003",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -567,6 +630,7 @@
     "body": "지난주 부진했던 내수 업종이 이번 주 들어 압도적으로 반등했다."
   },
   {
+    "_note": "내수 업종 하락 (세기 1)",
     "id": "news-sector-domestic-down-1-001",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -576,6 +640,7 @@
     "body": "내수 업종 전반의 실적 우려가 소폭 반영된 것으로 풀이된다."
   },
   {
+    "_note": "내수 업종 하락 (세기 1)",
     "id": "news-sector-domestic-down-1-002",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -585,6 +650,7 @@
     "body": "소비 심리와 내수 경기 지표가 다소 불리하게 바뀌며 내수 업종에 매도세가 조금 나왔다."
   },
   {
+    "_note": "내수 업종 하락 (세기 1)",
     "id": "news-sector-domestic-down-1-003",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -594,6 +660,7 @@
     "body": "지난주 강세였던 내수 업종이 이번 주 들어 완만한 조정을 받았다."
   },
   {
+    "_note": "내수 업종 하락 (세기 2)",
     "id": "news-sector-domestic-down-2-001",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -603,6 +670,7 @@
     "body": "내수 업종 전반의 실적 우려가 뚜렷하게 반영된 것으로 풀이된다."
   },
   {
+    "_note": "내수 업종 하락 (세기 2)",
     "id": "news-sector-domestic-down-2-002",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -612,6 +680,7 @@
     "body": "소비 심리와 내수 경기 지표가 상당히 불리하게 바뀌며 내수 업종에 매도세가 몰렸다."
   },
   {
+    "_note": "내수 업종 하락 (세기 2)",
     "id": "news-sector-domestic-down-2-003",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -621,6 +690,7 @@
     "body": "지난주 강세였던 내수 업종이 이번 주 들어 뚜렷한 조정을 받았다."
   },
   {
+    "_note": "내수 업종 하락 (세기 3)",
     "id": "news-sector-domestic-down-3-001",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -630,6 +700,7 @@
     "body": "내수 업종 전반의 실적 우려가 전면적으로 반영된 것으로 풀이된다."
   },
   {
+    "_note": "내수 업종 하락 (세기 3)",
     "id": "news-sector-domestic-down-3-002",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -639,6 +710,7 @@
     "body": "소비 심리와 내수 경기 지표가 큰 폭으로 불리하게 바뀌며 내수 업종에 매도세가 집중됐다."
   },
   {
+    "_note": "내수 업종 하락 (세기 3)",
     "id": "news-sector-domestic-down-3-003",
     "target": "SECTOR",
     "targetId": "DOMESTIC",
@@ -648,6 +720,7 @@
     "body": "지난주 강세였던 내수 업종이 이번 주 들어 급격한 조정을 받았다."
   },
   {
+    "_note": "늘봄전자 상승 (세기 1)",
     "id": "news-company-neulbom-up-1-001",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -657,6 +730,7 @@
     "body": "업계 관계자는 늘봄전자의 이번 상승이 전자 업황의 소폭 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "늘봄전자 상승 (세기 1)",
     "id": "news-company-neulbom-up-1-002",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -666,6 +740,7 @@
     "body": "늘봄전자가 최근 사업 전망을 다소 밝게 평가받으며 매수세가 조금씩 유입됐다."
   },
   {
+    "_note": "늘봄전자 상승 (세기 1)",
     "id": "news-company-neulbom-up-1-003",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -675,6 +750,7 @@
     "body": "지난주 주춤했던 늘봄전자가 이번 주 들어 완만한 회복세를 보였다."
   },
   {
+    "_note": "늘봄전자 상승 (세기 2)",
     "id": "news-company-neulbom-up-2-001",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -684,6 +760,7 @@
     "body": "업계 관계자는 늘봄전자의 이번 상승이 전자 업황의 뚜렷한 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "늘봄전자 상승 (세기 2)",
     "id": "news-company-neulbom-up-2-002",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -693,6 +770,7 @@
     "body": "늘봄전자가 최근 사업 전망을 밝게 평가받으며 매수세가 몰렸다."
   },
   {
+    "_note": "늘봄전자 상승 (세기 2)",
     "id": "news-company-neulbom-up-2-003",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -702,6 +780,7 @@
     "body": "지난주 주춤했던 늘봄전자가 이번 주 들어 뚜렷한 회복세를 보였다."
   },
   {
+    "_note": "늘봄전자 상승 (세기 3)",
     "id": "news-company-neulbom-up-3-001",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -711,6 +790,7 @@
     "body": "업계 관계자는 늘봄전자의 이번 상승이 전자 업황의 전면적 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "늘봄전자 상승 (세기 3)",
     "id": "news-company-neulbom-up-3-002",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -720,6 +800,7 @@
     "body": "늘봄전자가 최근 사업 전망을 매우 밝게 평가받으며 매수세가 집중됐다."
   },
   {
+    "_note": "늘봄전자 상승 (세기 3)",
     "id": "news-company-neulbom-up-3-003",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -729,6 +810,7 @@
     "body": "지난주 주춤했던 늘봄전자가 이번 주 들어 압도적인 회복세를 보였다."
   },
   {
+    "_note": "늘봄전자 하락 (세기 1)",
     "id": "news-company-neulbom-down-1-001",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -738,6 +820,7 @@
     "body": "업계 관계자는 늘봄전자의 이번 하락이 전자 업황의 소폭 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "늘봄전자 하락 (세기 1)",
     "id": "news-company-neulbom-down-1-002",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -747,6 +830,7 @@
     "body": "늘봄전자가 최근 사업 전망에 대한 우려가 조금씩 커지며 매도세가 나왔다."
   },
   {
+    "_note": "늘봄전자 하락 (세기 1)",
     "id": "news-company-neulbom-down-1-003",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -756,6 +840,7 @@
     "body": "지난주 견조했던 늘봄전자가 이번 주 들어 완만한 조정을 받았다."
   },
   {
+    "_note": "늘봄전자 하락 (세기 2)",
     "id": "news-company-neulbom-down-2-001",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -765,6 +850,7 @@
     "body": "업계 관계자는 늘봄전자의 이번 하락이 전자 업황의 뚜렷한 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "늘봄전자 하락 (세기 2)",
     "id": "news-company-neulbom-down-2-002",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -774,6 +860,7 @@
     "body": "늘봄전자가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
   },
   {
+    "_note": "늘봄전자 하락 (세기 2)",
     "id": "news-company-neulbom-down-2-003",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -783,6 +870,7 @@
     "body": "지난주 견조했던 늘봄전자가 이번 주 들어 뚜렷한 조정을 받았다."
   },
   {
+    "_note": "늘봄전자 하락 (세기 3)",
     "id": "news-company-neulbom-down-3-001",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -792,6 +880,7 @@
     "body": "업계 관계자는 늘봄전자의 이번 하락이 전자 업황의 전면적 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "늘봄전자 하락 (세기 3)",
     "id": "news-company-neulbom-down-3-002",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -801,6 +890,7 @@
     "body": "늘봄전자가 최근 사업 전망에 대한 우려가 크게 커지며 매도세가 집중됐다."
   },
   {
+    "_note": "늘봄전자 하락 (세기 3)",
     "id": "news-company-neulbom-down-3-003",
     "target": "COMPANY",
     "targetId": "NEULBOM",
@@ -810,6 +900,7 @@
     "body": "지난주 견조했던 늘봄전자가 이번 주 들어 급격한 조정을 받았다."
   },
   {
+    "_note": "별빛자동차 상승 (세기 1)",
     "id": "news-company-byeolbit-up-1-001",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -819,6 +910,7 @@
     "body": "업계 관계자는 별빛자동차의 이번 상승이 자동차 업황의 소폭 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "별빛자동차 상승 (세기 1)",
     "id": "news-company-byeolbit-up-1-002",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -828,6 +920,7 @@
     "body": "별빛자동차가 최근 사업 전망을 다소 밝게 평가받으며 매수세가 조금씩 유입됐다."
   },
   {
+    "_note": "별빛자동차 상승 (세기 1)",
     "id": "news-company-byeolbit-up-1-003",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -837,6 +930,7 @@
     "body": "지난주 주춤했던 별빛자동차가 이번 주 들어 완만한 회복세를 보였다."
   },
   {
+    "_note": "별빛자동차 상승 (세기 2)",
     "id": "news-company-byeolbit-up-2-001",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -846,6 +940,7 @@
     "body": "업계 관계자는 별빛자동차의 이번 상승이 자동차 업황의 뚜렷한 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "별빛자동차 상승 (세기 2)",
     "id": "news-company-byeolbit-up-2-002",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -855,6 +950,7 @@
     "body": "별빛자동차가 최근 사업 전망을 밝게 평가받으며 매수세가 몰렸다."
   },
   {
+    "_note": "별빛자동차 상승 (세기 2)",
     "id": "news-company-byeolbit-up-2-003",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -864,6 +960,7 @@
     "body": "지난주 주춤했던 별빛자동차가 이번 주 들어 뚜렷한 회복세를 보였다."
   },
   {
+    "_note": "별빛자동차 상승 (세기 3)",
     "id": "news-company-byeolbit-up-3-001",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -873,6 +970,7 @@
     "body": "업계 관계자는 별빛자동차의 이번 상승이 자동차 업황의 전면적 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "별빛자동차 상승 (세기 3)",
     "id": "news-company-byeolbit-up-3-002",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -882,6 +980,7 @@
     "body": "별빛자동차가 최근 사업 전망을 매우 밝게 평가받으며 매수세가 집중됐다."
   },
   {
+    "_note": "별빛자동차 상승 (세기 3)",
     "id": "news-company-byeolbit-up-3-003",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -891,6 +990,7 @@
     "body": "지난주 주춤했던 별빛자동차가 이번 주 들어 압도적인 회복세를 보였다."
   },
   {
+    "_note": "별빛자동차 하락 (세기 1)",
     "id": "news-company-byeolbit-down-1-001",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -900,6 +1000,7 @@
     "body": "업계 관계자는 별빛자동차의 이번 하락이 자동차 업황의 소폭 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "별빛자동차 하락 (세기 1)",
     "id": "news-company-byeolbit-down-1-002",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -909,6 +1010,7 @@
     "body": "별빛자동차가 최근 사업 전망에 대한 우려가 조금씩 커지며 매도세가 나왔다."
   },
   {
+    "_note": "별빛자동차 하락 (세기 1)",
     "id": "news-company-byeolbit-down-1-003",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -918,6 +1020,7 @@
     "body": "지난주 견조했던 별빛자동차가 이번 주 들어 완만한 조정을 받았다."
   },
   {
+    "_note": "별빛자동차 하락 (세기 2)",
     "id": "news-company-byeolbit-down-2-001",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -927,6 +1030,7 @@
     "body": "업계 관계자는 별빛자동차의 이번 하락이 자동차 업황의 뚜렷한 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "별빛자동차 하락 (세기 2)",
     "id": "news-company-byeolbit-down-2-002",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -936,6 +1040,7 @@
     "body": "별빛자동차가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
   },
   {
+    "_note": "별빛자동차 하락 (세기 2)",
     "id": "news-company-byeolbit-down-2-003",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -945,6 +1050,7 @@
     "body": "지난주 견조했던 별빛자동차가 이번 주 들어 뚜렷한 조정을 받았다."
   },
   {
+    "_note": "별빛자동차 하락 (세기 3)",
     "id": "news-company-byeolbit-down-3-001",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -954,6 +1060,7 @@
     "body": "업계 관계자는 별빛자동차의 이번 하락이 자동차 업황의 전면적 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "별빛자동차 하락 (세기 3)",
     "id": "news-company-byeolbit-down-3-002",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -963,6 +1070,7 @@
     "body": "별빛자동차가 최근 사업 전망에 대한 우려가 크게 커지며 매도세가 집중됐다."
   },
   {
+    "_note": "별빛자동차 하락 (세기 3)",
     "id": "news-company-byeolbit-down-3-003",
     "target": "COMPANY",
     "targetId": "BYEOLBIT",
@@ -972,6 +1080,7 @@
     "body": "지난주 견조했던 별빛자동차가 이번 주 들어 급격한 조정을 받았다."
   },
   {
+    "_note": "태산건설 상승 (세기 1)",
     "id": "news-company-taesan-up-1-001",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -981,6 +1090,7 @@
     "body": "업계 관계자는 태산건설의 이번 상승이 건설 업황의 소폭 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "태산건설 상승 (세기 1)",
     "id": "news-company-taesan-up-1-002",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -990,6 +1100,7 @@
     "body": "태산건설이 최근 사업 전망을 다소 밝게 평가받으며 매수세가 조금씩 유입됐다."
   },
   {
+    "_note": "태산건설 상승 (세기 1)",
     "id": "news-company-taesan-up-1-003",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -999,6 +1110,7 @@
     "body": "지난주 주춤했던 태산건설이 이번 주 들어 완만한 회복세를 보였다."
   },
   {
+    "_note": "태산건설 상승 (세기 2)",
     "id": "news-company-taesan-up-2-001",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1008,6 +1120,7 @@
     "body": "업계 관계자는 태산건설의 이번 상승이 건설 업황의 뚜렷한 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "태산건설 상승 (세기 2)",
     "id": "news-company-taesan-up-2-002",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1017,6 +1130,7 @@
     "body": "태산건설이 최근 사업 전망을 밝게 평가받으며 매수세가 몰렸다."
   },
   {
+    "_note": "태산건설 상승 (세기 2)",
     "id": "news-company-taesan-up-2-003",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1026,6 +1140,7 @@
     "body": "지난주 주춤했던 태산건설이 이번 주 들어 뚜렷한 회복세를 보였다."
   },
   {
+    "_note": "태산건설 상승 (세기 3)",
     "id": "news-company-taesan-up-3-001",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1035,6 +1150,7 @@
     "body": "업계 관계자는 태산건설의 이번 상승이 건설 업황의 전면적 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "태산건설 상승 (세기 3)",
     "id": "news-company-taesan-up-3-002",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1044,6 +1160,7 @@
     "body": "태산건설이 최근 사업 전망을 매우 밝게 평가받으며 매수세가 집중됐다."
   },
   {
+    "_note": "태산건설 상승 (세기 3)",
     "id": "news-company-taesan-up-3-003",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1053,6 +1170,7 @@
     "body": "지난주 주춤했던 태산건설이 이번 주 들어 압도적인 회복세를 보였다."
   },
   {
+    "_note": "태산건설 하락 (세기 1)",
     "id": "news-company-taesan-down-1-001",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1062,6 +1180,7 @@
     "body": "업계 관계자는 태산건설의 이번 하락이 건설 업황의 소폭 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "태산건설 하락 (세기 1)",
     "id": "news-company-taesan-down-1-002",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1071,6 +1190,7 @@
     "body": "태산건설이 최근 사업 전망에 대한 우려가 조금씩 커지며 매도세가 나왔다."
   },
   {
+    "_note": "태산건설 하락 (세기 1)",
     "id": "news-company-taesan-down-1-003",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1080,6 +1200,7 @@
     "body": "지난주 견조했던 태산건설이 이번 주 들어 완만한 조정을 받았다."
   },
   {
+    "_note": "태산건설 하락 (세기 2)",
     "id": "news-company-taesan-down-2-001",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1089,6 +1210,7 @@
     "body": "업계 관계자는 태산건설의 이번 하락이 건설 업황의 뚜렷한 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "태산건설 하락 (세기 2)",
     "id": "news-company-taesan-down-2-002",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1098,6 +1220,7 @@
     "body": "태산건설이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
   },
   {
+    "_note": "태산건설 하락 (세기 2)",
     "id": "news-company-taesan-down-2-003",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1107,6 +1230,7 @@
     "body": "지난주 견조했던 태산건설이 이번 주 들어 뚜렷한 조정을 받았다."
   },
   {
+    "_note": "태산건설 하락 (세기 3)",
     "id": "news-company-taesan-down-3-001",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1116,6 +1240,7 @@
     "body": "업계 관계자는 태산건설의 이번 하락이 건설 업황의 전면적 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "태산건설 하락 (세기 3)",
     "id": "news-company-taesan-down-3-002",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1125,6 +1250,7 @@
     "body": "태산건설이 최근 사업 전망에 대한 우려가 크게 커지며 매도세가 집중됐다."
   },
   {
+    "_note": "태산건설 하락 (세기 3)",
     "id": "news-company-taesan-down-3-003",
     "target": "COMPANY",
     "targetId": "TAESAN",
@@ -1134,6 +1260,7 @@
     "body": "지난주 견조했던 태산건설이 이번 주 들어 급격한 조정을 받았다."
   },
   {
+    "_note": "다온은행 상승 (세기 1)",
     "id": "news-company-daon-up-1-001",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1143,6 +1270,7 @@
     "body": "업계 관계자는 다온은행의 이번 상승이 은행 업황의 소폭 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "다온은행 상승 (세기 1)",
     "id": "news-company-daon-up-1-002",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1152,6 +1280,7 @@
     "body": "다온은행이 최근 사업 전망을 다소 밝게 평가받으며 매수세가 조금씩 유입됐다."
   },
   {
+    "_note": "다온은행 상승 (세기 1)",
     "id": "news-company-daon-up-1-003",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1161,6 +1290,7 @@
     "body": "지난주 주춤했던 다온은행이 이번 주 들어 완만한 회복세를 보였다."
   },
   {
+    "_note": "다온은행 상승 (세기 2)",
     "id": "news-company-daon-up-2-001",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1170,6 +1300,7 @@
     "body": "업계 관계자는 다온은행의 이번 상승이 은행 업황의 뚜렷한 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "다온은행 상승 (세기 2)",
     "id": "news-company-daon-up-2-002",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1179,6 +1310,7 @@
     "body": "다온은행이 최근 사업 전망을 밝게 평가받으며 매수세가 몰렸다."
   },
   {
+    "_note": "다온은행 상승 (세기 2)",
     "id": "news-company-daon-up-2-003",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1188,6 +1320,7 @@
     "body": "지난주 주춤했던 다온은행이 이번 주 들어 뚜렷한 회복세를 보였다."
   },
   {
+    "_note": "다온은행 상승 (세기 3)",
     "id": "news-company-daon-up-3-001",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1197,6 +1330,7 @@
     "body": "업계 관계자는 다온은행의 이번 상승이 은행 업황의 전면적 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "다온은행 상승 (세기 3)",
     "id": "news-company-daon-up-3-002",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1206,6 +1340,7 @@
     "body": "다온은행이 최근 사업 전망을 매우 밝게 평가받으며 매수세가 집중됐다."
   },
   {
+    "_note": "다온은행 상승 (세기 3)",
     "id": "news-company-daon-up-3-003",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1215,6 +1350,7 @@
     "body": "지난주 주춤했던 다온은행이 이번 주 들어 압도적인 회복세를 보였다."
   },
   {
+    "_note": "다온은행 하락 (세기 1)",
     "id": "news-company-daon-down-1-001",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1224,6 +1360,7 @@
     "body": "업계 관계자는 다온은행의 이번 하락이 은행 업황의 소폭 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "다온은행 하락 (세기 1)",
     "id": "news-company-daon-down-1-002",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1233,6 +1370,7 @@
     "body": "다온은행이 최근 사업 전망에 대한 우려가 조금씩 커지며 매도세가 나왔다."
   },
   {
+    "_note": "다온은행 하락 (세기 1)",
     "id": "news-company-daon-down-1-003",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1242,6 +1380,7 @@
     "body": "지난주 견조했던 다온은행이 이번 주 들어 완만한 조정을 받았다."
   },
   {
+    "_note": "다온은행 하락 (세기 2)",
     "id": "news-company-daon-down-2-001",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1251,6 +1390,7 @@
     "body": "업계 관계자는 다온은행의 이번 하락이 은행 업황의 뚜렷한 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "다온은행 하락 (세기 2)",
     "id": "news-company-daon-down-2-002",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1260,6 +1400,7 @@
     "body": "다온은행이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
   },
   {
+    "_note": "다온은행 하락 (세기 2)",
     "id": "news-company-daon-down-2-003",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1269,6 +1410,7 @@
     "body": "지난주 견조했던 다온은행이 이번 주 들어 뚜렷한 조정을 받았다."
   },
   {
+    "_note": "다온은행 하락 (세기 3)",
     "id": "news-company-daon-down-3-001",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1278,6 +1420,7 @@
     "body": "업계 관계자는 다온은행의 이번 하락이 은행 업황의 전면적 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "다온은행 하락 (세기 3)",
     "id": "news-company-daon-down-3-002",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1287,6 +1430,7 @@
     "body": "다온은행이 최근 사업 전망에 대한 우려가 크게 커지며 매도세가 집중됐다."
   },
   {
+    "_note": "다온은행 하락 (세기 3)",
     "id": "news-company-daon-down-3-003",
     "target": "COMPANY",
     "targetId": "DAON",
@@ -1296,6 +1440,7 @@
     "body": "지난주 견조했던 다온은행이 이번 주 들어 급격한 조정을 받았다."
   },
   {
+    "_note": "온누리텔레콤 상승 (세기 1)",
     "id": "news-company-onnuri-up-1-001",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1305,6 +1450,7 @@
     "body": "업계 관계자는 온누리텔레콤의 이번 상승이 인터넷·통신 업황의 소폭 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "온누리텔레콤 상승 (세기 1)",
     "id": "news-company-onnuri-up-1-002",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1314,6 +1460,7 @@
     "body": "온누리텔레콤이 최근 사업 전망을 다소 밝게 평가받으며 매수세가 조금씩 유입됐다."
   },
   {
+    "_note": "온누리텔레콤 상승 (세기 1)",
     "id": "news-company-onnuri-up-1-003",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1323,6 +1470,7 @@
     "body": "지난주 주춤했던 온누리텔레콤이 이번 주 들어 완만한 회복세를 보였다."
   },
   {
+    "_note": "온누리텔레콤 상승 (세기 2)",
     "id": "news-company-onnuri-up-2-001",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1332,6 +1480,7 @@
     "body": "업계 관계자는 온누리텔레콤의 이번 상승이 인터넷·통신 업황의 뚜렷한 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "온누리텔레콤 상승 (세기 2)",
     "id": "news-company-onnuri-up-2-002",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1341,6 +1490,7 @@
     "body": "온누리텔레콤이 최근 사업 전망을 밝게 평가받으며 매수세가 몰렸다."
   },
   {
+    "_note": "온누리텔레콤 상승 (세기 2)",
     "id": "news-company-onnuri-up-2-003",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1350,6 +1500,7 @@
     "body": "지난주 주춤했던 온누리텔레콤이 이번 주 들어 뚜렷한 회복세를 보였다."
   },
   {
+    "_note": "온누리텔레콤 상승 (세기 3)",
     "id": "news-company-onnuri-up-3-001",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1359,6 +1510,7 @@
     "body": "업계 관계자는 온누리텔레콤의 이번 상승이 인터넷·통신 업황의 전면적 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "온누리텔레콤 상승 (세기 3)",
     "id": "news-company-onnuri-up-3-002",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1368,6 +1520,7 @@
     "body": "온누리텔레콤이 최근 사업 전망을 매우 밝게 평가받으며 매수세가 집중됐다."
   },
   {
+    "_note": "온누리텔레콤 상승 (세기 3)",
     "id": "news-company-onnuri-up-3-003",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1377,6 +1530,7 @@
     "body": "지난주 주춤했던 온누리텔레콤이 이번 주 들어 압도적인 회복세를 보였다."
   },
   {
+    "_note": "온누리텔레콤 하락 (세기 1)",
     "id": "news-company-onnuri-down-1-001",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1386,6 +1540,7 @@
     "body": "업계 관계자는 온누리텔레콤의 이번 하락이 인터넷·통신 업황의 소폭 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "온누리텔레콤 하락 (세기 1)",
     "id": "news-company-onnuri-down-1-002",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1395,6 +1550,7 @@
     "body": "온누리텔레콤이 최근 사업 전망에 대한 우려가 조금씩 커지며 매도세가 나왔다."
   },
   {
+    "_note": "온누리텔레콤 하락 (세기 1)",
     "id": "news-company-onnuri-down-1-003",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1404,6 +1560,7 @@
     "body": "지난주 견조했던 온누리텔레콤이 이번 주 들어 완만한 조정을 받았다."
   },
   {
+    "_note": "온누리텔레콤 하락 (세기 2)",
     "id": "news-company-onnuri-down-2-001",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1413,6 +1570,7 @@
     "body": "업계 관계자는 온누리텔레콤의 이번 하락이 인터넷·통신 업황의 뚜렷한 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "온누리텔레콤 하락 (세기 2)",
     "id": "news-company-onnuri-down-2-002",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1422,6 +1580,7 @@
     "body": "온누리텔레콤이 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
   },
   {
+    "_note": "온누리텔레콤 하락 (세기 2)",
     "id": "news-company-onnuri-down-2-003",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1431,6 +1590,7 @@
     "body": "지난주 견조했던 온누리텔레콤이 이번 주 들어 뚜렷한 조정을 받았다."
   },
   {
+    "_note": "온누리텔레콤 하락 (세기 3)",
     "id": "news-company-onnuri-down-3-001",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1440,6 +1600,7 @@
     "body": "업계 관계자는 온누리텔레콤의 이번 하락이 인터넷·통신 업황의 전면적 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "온누리텔레콤 하락 (세기 3)",
     "id": "news-company-onnuri-down-3-002",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1449,6 +1610,7 @@
     "body": "온누리텔레콤이 최근 사업 전망에 대한 우려가 크게 커지며 매도세가 집중됐다."
   },
   {
+    "_note": "온누리텔레콤 하락 (세기 3)",
     "id": "news-company-onnuri-down-3-003",
     "target": "COMPANY",
     "targetId": "ONNURI",
@@ -1458,6 +1620,7 @@
     "body": "지난주 견조했던 온누리텔레콤이 이번 주 들어 급격한 조정을 받았다."
   },
   {
+    "_note": "푸른마트 상승 (세기 1)",
     "id": "news-company-pureun-up-1-001",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1467,6 +1630,7 @@
     "body": "업계 관계자는 푸른마트의 이번 상승이 마트·식품 업황의 소폭 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "푸른마트 상승 (세기 1)",
     "id": "news-company-pureun-up-1-002",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1476,6 +1640,7 @@
     "body": "푸른마트가 최근 사업 전망을 다소 밝게 평가받으며 매수세가 조금씩 유입됐다."
   },
   {
+    "_note": "푸른마트 상승 (세기 1)",
     "id": "news-company-pureun-up-1-003",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1485,6 +1650,7 @@
     "body": "지난주 주춤했던 푸른마트가 이번 주 들어 완만한 회복세를 보였다."
   },
   {
+    "_note": "푸른마트 상승 (세기 2)",
     "id": "news-company-pureun-up-2-001",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1494,6 +1660,7 @@
     "body": "업계 관계자는 푸른마트의 이번 상승이 마트·식품 업황의 뚜렷한 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "푸른마트 상승 (세기 2)",
     "id": "news-company-pureun-up-2-002",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1503,6 +1670,7 @@
     "body": "푸른마트가 최근 사업 전망을 밝게 평가받으며 매수세가 몰렸다."
   },
   {
+    "_note": "푸른마트 상승 (세기 2)",
     "id": "news-company-pureun-up-2-003",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1512,6 +1680,7 @@
     "body": "지난주 주춤했던 푸른마트가 이번 주 들어 뚜렷한 회복세를 보였다."
   },
   {
+    "_note": "푸른마트 상승 (세기 3)",
     "id": "news-company-pureun-up-3-001",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1521,6 +1690,7 @@
     "body": "업계 관계자는 푸른마트의 이번 상승이 마트·식품 업황의 전면적 개선과 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "푸른마트 상승 (세기 3)",
     "id": "news-company-pureun-up-3-002",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1530,6 +1700,7 @@
     "body": "푸른마트가 최근 사업 전망을 매우 밝게 평가받으며 매수세가 집중됐다."
   },
   {
+    "_note": "푸른마트 상승 (세기 3)",
     "id": "news-company-pureun-up-3-003",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1539,6 +1710,7 @@
     "body": "지난주 주춤했던 푸른마트가 이번 주 들어 압도적인 회복세를 보였다."
   },
   {
+    "_note": "푸른마트 하락 (세기 1)",
     "id": "news-company-pureun-down-1-001",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1548,6 +1720,7 @@
     "body": "업계 관계자는 푸른마트의 이번 하락이 마트·식품 업황의 소폭 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "푸른마트 하락 (세기 1)",
     "id": "news-company-pureun-down-1-002",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1557,6 +1730,7 @@
     "body": "푸른마트가 최근 사업 전망에 대한 우려가 조금씩 커지며 매도세가 나왔다."
   },
   {
+    "_note": "푸른마트 하락 (세기 1)",
     "id": "news-company-pureun-down-1-003",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1566,6 +1740,7 @@
     "body": "지난주 견조했던 푸른마트가 이번 주 들어 완만한 조정을 받았다."
   },
   {
+    "_note": "푸른마트 하락 (세기 2)",
     "id": "news-company-pureun-down-2-001",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1575,6 +1750,7 @@
     "body": "업계 관계자는 푸른마트의 이번 하락이 마트·식품 업황의 뚜렷한 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "푸른마트 하락 (세기 2)",
     "id": "news-company-pureun-down-2-002",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1584,6 +1760,7 @@
     "body": "푸른마트가 최근 사업 전망에 대한 우려가 커지며 매도세가 이어졌다."
   },
   {
+    "_note": "푸른마트 하락 (세기 2)",
     "id": "news-company-pureun-down-2-003",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1593,6 +1770,7 @@
     "body": "지난주 견조했던 푸른마트가 이번 주 들어 뚜렷한 조정을 받았다."
   },
   {
+    "_note": "푸른마트 하락 (세기 3)",
     "id": "news-company-pureun-down-3-001",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1602,6 +1780,7 @@
     "body": "업계 관계자는 푸른마트의 이번 하락이 마트·식품 업황의 전면적 둔화와 맞물린 결과라고 설명했다."
   },
   {
+    "_note": "푸른마트 하락 (세기 3)",
     "id": "news-company-pureun-down-3-002",
     "target": "COMPANY",
     "targetId": "PUREUN",
@@ -1611,6 +1790,7 @@
     "body": "푸른마트가 최근 사업 전망에 대한 우려가 크게 커지며 매도세가 집중됐다."
   },
   {
+    "_note": "푸른마트 하락 (세기 3)",
     "id": "news-company-pureun-down-3-003",
     "target": "COMPANY",
     "targetId": "PUREUN",

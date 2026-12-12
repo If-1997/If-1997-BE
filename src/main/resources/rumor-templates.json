@@ -1,215 +1,251 @@
 [
   {
+    "_note": "늘봄전자 관련 소문 (상승)",
     "id": "rumor-neulbom-up-001",
     "companyCode": "NEULBOM",
     "direction": "UP",
     "text": "삐삐로 늘봄전자 신제품이 잘 나간다는 얘기가 돌아."
   },
   {
+    "_note": "늘봄전자 관련 소문 (상승)",
     "id": "rumor-neulbom-up-002",
     "companyCode": "NEULBOM",
     "direction": "UP",
     "text": "늘봄전자 관련해서 전자 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
+    "_note": "늘봄전자 관련 소문 (상승)",
     "id": "rumor-neulbom-up-003",
     "companyCode": "NEULBOM",
     "direction": "UP",
     "text": "누가 그러는데 늘봄전자가 곧 대형 계약을 따낸다더라. 삐삐로 그런 얘기 들었어."
   },
   {
+    "_note": "늘봄전자 관련 소문 (하락)",
     "id": "rumor-neulbom-down-001",
     "companyCode": "NEULBOM",
     "direction": "DOWN",
     "text": "삐삐로 늘봄전자 쪽에 재고가 쌓이고 있다는 얘기가 돌아."
   },
   {
+    "_note": "늘봄전자 관련 소문 (하락)",
     "id": "rumor-neulbom-down-002",
     "companyCode": "NEULBOM",
     "direction": "DOWN",
     "text": "늘봄전자 관련해서 전자 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
+    "_note": "늘봄전자 관련 소문 (하락)",
     "id": "rumor-neulbom-down-003",
     "companyCode": "NEULBOM",
     "direction": "DOWN",
     "text": "누가 그러는데 늘봄전자가 생산 라인을 줄인다더라. 삐삐로 그런 얘기 들었어."
   },
   {
+    "_note": "별빛자동차 관련 소문 (상승)",
     "id": "rumor-byeolbit-up-001",
     "companyCode": "BYEOLBIT",
     "direction": "UP",
     "text": "삐삐로 별빛자동차 신차 반응이 심상치 않다는 얘기가 돌아."
   },
   {
+    "_note": "별빛자동차 관련 소문 (상승)",
     "id": "rumor-byeolbit-up-002",
     "companyCode": "BYEOLBIT",
     "direction": "UP",
     "text": "별빛자동차 관련해서 자동차 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
+    "_note": "별빛자동차 관련 소문 (상승)",
     "id": "rumor-byeolbit-up-003",
     "companyCode": "BYEOLBIT",
     "direction": "UP",
     "text": "누가 그러는데 별빛자동차가 신차를 또 내놓는다더라. 삐삐로 그런 얘기 들었어."
   },
   {
+    "_note": "별빛자동차 관련 소문 (하락)",
     "id": "rumor-byeolbit-down-001",
     "companyCode": "BYEOLBIT",
     "direction": "DOWN",
     "text": "삐삐로 별빛자동차 리콜 얘기가 돈다더라."
   },
   {
+    "_note": "별빛자동차 관련 소문 (하락)",
     "id": "rumor-byeolbit-down-002",
     "companyCode": "BYEOLBIT",
     "direction": "DOWN",
     "text": "별빛자동차 관련해서 자동차 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
+    "_note": "별빛자동차 관련 소문 (하락)",
     "id": "rumor-byeolbit-down-003",
     "companyCode": "BYEOLBIT",
     "direction": "DOWN",
     "text": "누가 그러는데 별빛자동차가 판매 부진을 겪는다더라. 삐삐로 그런 얘기 들었어."
   },
   {
+    "_note": "태산건설 관련 소문 (상승)",
     "id": "rumor-taesan-up-001",
     "companyCode": "TAESAN",
     "direction": "UP",
     "text": "삐삐로 태산건설이 큰 공사를 따냈다는 얘기가 돌아."
   },
   {
+    "_note": "태산건설 관련 소문 (상승)",
     "id": "rumor-taesan-up-002",
     "companyCode": "TAESAN",
     "direction": "UP",
     "text": "태산건설 관련해서 건설 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
+    "_note": "태산건설 관련 소문 (상승)",
     "id": "rumor-taesan-up-003",
     "companyCode": "TAESAN",
     "direction": "UP",
     "text": "누가 그러는데 태산건설이 새 사업을 따냈다더라. 삐삐로 그런 얘기 들었어."
   },
   {
+    "_note": "태산건설 관련 소문 (하락)",
     "id": "rumor-taesan-down-001",
     "companyCode": "TAESAN",
     "direction": "DOWN",
     "text": "삐삐로 태산건설 공사가 미뤄졌다는 얘기가 돌아."
   },
   {
+    "_note": "태산건설 관련 소문 (하락)",
     "id": "rumor-taesan-down-002",
     "companyCode": "TAESAN",
     "direction": "DOWN",
     "text": "태산건설 관련해서 건설 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
+    "_note": "태산건설 관련 소문 (하락)",
     "id": "rumor-taesan-down-003",
     "companyCode": "TAESAN",
     "direction": "DOWN",
     "text": "누가 그러는데 태산건설이 공사를 접는다더라. 삐삐로 그런 얘기 들었어."
   },
   {
+    "_note": "다온은행 관련 소문 (상승)",
     "id": "rumor-daon-up-001",
     "companyCode": "DAON",
     "direction": "UP",
     "text": "삐삐로 다온은행에 자금이 몰린다는 얘기가 돌아."
   },
   {
+    "_note": "다온은행 관련 소문 (상승)",
     "id": "rumor-daon-up-002",
     "companyCode": "DAON",
     "direction": "UP",
     "text": "다온은행 관련해서 은행 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
+    "_note": "다온은행 관련 소문 (상승)",
     "id": "rumor-daon-up-003",
     "companyCode": "DAON",
     "direction": "UP",
     "text": "누가 그러는데 다온은행이 곧 좋은 실적을 낸다더라. 삐삐로 그런 얘기 들었어."
   },
   {
+    "_note": "다온은행 관련 소문 (하락)",
     "id": "rumor-daon-down-001",
     "companyCode": "DAON",
     "direction": "DOWN",
     "text": "삐삐로 다온은행에서 돈이 빠져나간다는 얘기가 돌아."
   },
   {
+    "_note": "다온은행 관련 소문 (하락)",
     "id": "rumor-daon-down-002",
     "companyCode": "DAON",
     "direction": "DOWN",
     "text": "다온은행 관련해서 은행 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
+    "_note": "다온은행 관련 소문 (하락)",
     "id": "rumor-daon-down-003",
     "companyCode": "DAON",
     "direction": "DOWN",
     "text": "누가 그러는데 다온은행이 부실 채권 문제를 겪는다더라. 삐삐로 그런 얘기 들었어."
   },
   {
+    "_note": "온누리텔레콤 관련 소문 (상승)",
     "id": "rumor-onnuri-up-001",
     "companyCode": "ONNURI",
     "direction": "UP",
     "text": "삐삐로 온누리텔레콤 가입자가 늘고 있다는 얘기가 돌아."
   },
   {
+    "_note": "온누리텔레콤 관련 소문 (상승)",
     "id": "rumor-onnuri-up-002",
     "companyCode": "ONNURI",
     "direction": "UP",
     "text": "온누리텔레콤 관련해서 인터넷·통신 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
+    "_note": "온누리텔레콤 관련 소문 (상승)",
     "id": "rumor-onnuri-up-003",
     "companyCode": "ONNURI",
     "direction": "UP",
     "text": "누가 그러는데 온누리텔레콤이 신규 서비스를 낸다더라. 삐삐로 그런 얘기 들었어."
   },
   {
+    "_note": "온누리텔레콤 관련 소문 (하락)",
     "id": "rumor-onnuri-down-001",
     "companyCode": "ONNURI",
     "direction": "DOWN",
     "text": "삐삐로 온누리텔레콤 가입자가 줄고 있다는 얘기가 돌아."
   },
   {
+    "_note": "온누리텔레콤 관련 소문 (하락)",
     "id": "rumor-onnuri-down-002",
     "companyCode": "ONNURI",
     "direction": "DOWN",
     "text": "온누리텔레콤 관련해서 인터넷·통신 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
+    "_note": "온누리텔레콤 관련 소문 (하락)",
     "id": "rumor-onnuri-down-003",
     "companyCode": "ONNURI",
     "direction": "DOWN",
     "text": "누가 그러는데 온누리텔레콤이 서비스를 축소한다더라. 삐삐로 그런 얘기 들었어."
   },
   {
+    "_note": "푸른마트 관련 소문 (상승)",
     "id": "rumor-pureun-up-001",
     "companyCode": "PUREUN",
     "direction": "UP",
     "text": "삐삐로 푸른마트 매출이 좋다는 얘기가 돌아."
   },
   {
+    "_note": "푸른마트 관련 소문 (상승)",
     "id": "rumor-pureun-up-002",
     "companyCode": "PUREUN",
     "direction": "UP",
     "text": "푸른마트 관련해서 마트·식품 쪽에 좋은 일이 있을 거라는 소문이 퍼지고 있대."
   },
   {
+    "_note": "푸른마트 관련 소문 (상승)",
     "id": "rumor-pureun-up-003",
     "companyCode": "PUREUN",
     "direction": "UP",
     "text": "누가 그러는데 푸른마트가 매장을 더 늘린다더라. 삐삐로 그런 얘기 들었어."
   },
   {
+    "_note": "푸른마트 관련 소문 (하락)",
     "id": "rumor-pureun-down-001",
     "companyCode": "PUREUN",
     "direction": "DOWN",
     "text": "삐삐로 푸른마트 손님이 줄었다는 얘기가 돌아."
   },
   {
+    "_note": "푸른마트 관련 소문 (하락)",
     "id": "rumor-pureun-down-002",
     "companyCode": "PUREUN",
     "direction": "DOWN",
     "text": "푸른마트 관련해서 마트·식품 쪽에 문제가 생겼다는 소문이 퍼지고 있대."
   },
   {
+    "_note": "푸른마트 관련 소문 (하락)",
     "id": "rumor-pureun-down-003",
     "companyCode": "PUREUN",
     "direction": "DOWN",
