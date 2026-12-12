@@ -203,4 +203,38 @@ class RoomTest {
 		assertThatThrownBy(() -> seats.add(seats.get(0)))
 				.isInstanceOf(UnsupportedOperationException.class);
 	}
+
+	// ---- 방 정리 (F3-4) ----
+
+	@Test
+	void 닫힌_방에는_자리를_만들_수_없다() {
+		room.withLock(() -> {
+			room.close();
+			return null;
+		});
+
+		assertThatThrownBy(() -> add(guest("b", "손님")))
+				.isInstanceOf(ApiException.class)
+				.extracting(RoomTest::errorCodeOf)
+				.isEqualTo(ErrorCode.ROOM_NOT_FOUND);
+		assertThat(room.isClosed()).isTrue();
+		assertThat(room.seats()).hasSize(1);
+	}
+
+	@Test
+	void 입력_시각을_남기면_lastActivityAt이_바뀐다() {
+		room.withLock(() -> {
+			room.recordActivity(LATER);
+			return null;
+		});
+
+		assertThat(room.lastActivityAt()).isEqualTo(LATER);
+	}
+
+	@Test
+	void 닫기와_입력_시각_남기기는_withLock_밖에서_부르면_실패한다() {
+		assertThatThrownBy(room::close).isInstanceOf(IllegalStateException.class);
+		assertThatThrownBy(() -> room.recordActivity(LATER)).isInstanceOf(IllegalStateException.class);
+		assertThat(room.isClosed()).isFalse();
+	}
 }

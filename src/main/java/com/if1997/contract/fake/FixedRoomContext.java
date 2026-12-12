@@ -21,6 +21,7 @@ public class FixedRoomContext implements RoomContext {
 
 	private final ReentrantLock lock = new ReentrantLock();
 	private final List<Seat> seats;
+	private Instant lastActivityAt;
 
 	private FixedRoomContext(List<Seat> seats) {
 		this.seats = seats;
@@ -49,6 +50,20 @@ public class FixedRoomContext implements RoomContext {
 	@Override
 	public List<Seat> seats() {
 		return seats;
+	}
+
+	/** 받은 시각을 남기기만 한다. 부르는 쪽 테스트에서 lastActivityAt()으로 불렀는지 확인한다. */
+	@Override
+	public void recordActivity(Instant now) {
+		if (!lock.isHeldByCurrentThread()) {
+			throw new IllegalStateException("recordActivity는 withLock 안에서 불러야 합니다.");
+		}
+		lastActivityAt = now;
+	}
+
+	/** 마지막으로 recordActivity에 받은 시각. 한 번도 안 불렸으면 null. */
+	public Instant lastActivityAt() {
+		return lastActivityAt;
 	}
 
 	@Override
