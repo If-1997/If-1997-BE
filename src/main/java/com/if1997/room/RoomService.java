@@ -1,6 +1,8 @@
 package com.if1997.room;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
@@ -17,6 +19,7 @@ import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.Seat;
 import com.if1997.room.dto.HostChangedPayload;
 import com.if1997.room.dto.PlayerEventPayload;
+import com.if1997.room.dto.RoomClosedPayload;
 import com.if1997.room.dto.RoomPreviewResponse;
 
 @Service
@@ -26,6 +29,8 @@ public class RoomService {
 
 	/** 31^6 ≈ 8.9억 가지라 겹칠 일은 드물다. 이만큼 연달아 겹치면 생성기 쪽 문제로 본다. */
 	static final int MAX_INVITE_CODE_ATTEMPTS = 10;
+	/** 혼자 하기에서 마지막 입력 뒤 이만큼 지나면 방을 정리한다 (F3-4). 게임 규칙이라 설정값으로 빼지 않는다. */
+	public static final Duration SINGLE_IDLE_TIMEOUT = Duration.ofMinutes(30);
 
 	private final RoomRegistry roomRegistry;
 	private final InviteCodeGenerator inviteCodeGenerator;
@@ -73,6 +78,7 @@ public class RoomService {
 		Room room = roomRegistry.findByInviteCode(inviteCode)
 				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
 		return room.withLock(() -> {
+			requireOpen(room);
 			Optional<Seat> existing = room.seatOf(principal);
 			if (existing.isPresent()) {
 				return new JoinResult(room.roomId(), existing.get().seat());
@@ -88,6 +94,7 @@ public class RoomService {
 		Room room = roomRegistry.findByInviteCode(inviteCode)
 				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
 		return room.withLock(() -> {
+			requireOpen(room);
 			String hostNickname = room.seats().stream()
 					.filter(seat -> seat.seat() == room.hostSeat())
 					.map(Seat::nickname)
@@ -100,6 +107,7 @@ public class RoomService {
 	/**
 	 * 방에서 나간다 (F3-2). 참가자가 아니면 NOT_IN_ROOM.
 	 * 방장이 나가면 남은 사람 중 가장 먼저 들어온 사람이 이어받는다 (F3-3).
+	 * 마지막 사람이 나가면 방을 정리해 roomId와 초대 코드로 더 찾을 수 없게 한다 (F3-4).
 	 * 자리 비우기, 방 배정 풀기, 방장 이어받기를 모두 끝낸 뒤에 PLAYER_LEFT와 HOST_CHANGED를 보낸다.
 	 * 알림 전송이 실패해도 나가기는 성공으로 끝난다 (notifyRoom 참고).
 	 * 대기실에서만 자리를 비운다. 게임 중에는 자리를 지우면 자리 번호로 묶인 장부와 순위가 깨지므로
@@ -109,6 +117,7 @@ public class RoomService {
 		Room room = roomRegistry.findById(roomId)
 				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
 		room.withLock(() -> {
+			requireOpen(room);
 			Seat seat = room.seatOf(principal)
 					.orElseThrow(() -> new ApiException(ErrorCode.NOT_IN_ROOM));
 			if (room.status() != RoomStatus.LOBBY) {
@@ -119,13 +128,66 @@ public class RoomService {
 			room.removeSeat(seat, clock.instant());
 			roomRegistry.releaseMember(principal.identityKey(), room.roomId());
 			OptionalInt newHostSeat = wasHost ? room.passHostToEarliest() : OptionalInt.empty();
-			// TODO F3-4: 아무도 남지 않으면 방을 지우고 초대 코드를 반납한다.
+			if (room.seats().isEmpty()) {
+				closeRoom(room);
+			}
 
 			notifyRoom(room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat));
 			newHostSeat.ifPresent(hostSeat -> notifyRoom(
 					room.roomId(), RoomEvents.HOST_CHANGED, new HostChangedPayload(hostSeat)));
 			return null;
 		});
+	}
+
+	/**
+	 * 마지막 입력 뒤 30분이 지난 혼자 하기 방을 정리하고, 정리한 방 수를 돌려준다 (F3-4).
+	 * 방마다 락 안에서 조건을 다시 확인하므로, 훑는 사이에 들어온 입력이 있으면 그 방은 남긴다.
+	 * 화면을 켜 둔 플레이어가 알 수 있도록, 정리한 뒤 ROOM_CLOSED(reason=IDLE)를 보낸다.
+	 * 정리된 판은 기록을 남기지 않는다 (games에 저장하지 않음).
+	 * 한 방을 정리하다 실패해도 다른 방은 계속 정리한다.
+	 */
+	public int closeIdleSingleRooms() {
+		Instant now = clock.instant();
+		int closed = 0;
+		for (Room room : roomRegistry.findAll()) {
+			try {
+				boolean closedNow = room.withLock(() -> {
+					if (room.isClosed() || !room.isIdleSingle(now, SINGLE_IDLE_TIMEOUT)) {
+						return false;
+					}
+					closeRoom(room);
+					notifyRoom(room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.idle());
+					return true;
+				});
+				if (closedNow) {
+					closed++;
+				}
+			} catch (RuntimeException e) {
+				log.warn("방치된 방 정리 실패: roomId={}", room.roomId(), e);
+			}
+		}
+		return closed;
+	}
+
+	/**
+	 * 방을 닫고, 아직 앉아 있는 사람의 방 배정을 풀고, 레지스트리에서 지운다.
+	 * 닫기를 먼저 해서, 락을 기다리던 요청이 지워진 방을 바꾸지 못하게 한다.
+	 * 지금 이 경로를 타는 것은 대기실의 마지막 퇴장과 혼자 하기 방치 정리뿐이고, 둘 다 games를 저장하지 않는다.
+	 * TODO F4: 게임 중인 혼자 하기 방이면 게임 루프 타이머를 멈춘다. 그쪽 모듈이 생기면 연결한다.
+	 */
+	private void closeRoom(Room room) {
+		room.close();
+		for (Seat seat : room.seats()) {
+			roomRegistry.releaseMember(seat.principal().identityKey(), room.roomId());
+		}
+		roomRegistry.remove(room);
+	}
+
+	/** 정리된 방이면 ROOM_NOT_FOUND. 방을 찾은 뒤 락을 기다리는 사이에 정리됐을 수 있어서 락 안에서 확인한다. */
+	private static void requireOpen(Room room) {
+		if (room.isClosed()) {
+			throw new ApiException(ErrorCode.ROOM_NOT_FOUND);
+		}
 	}
 
 	/**

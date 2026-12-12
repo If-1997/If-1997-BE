@@ -1,5 +1,6 @@
 package com.if1997.room;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,7 +21,7 @@ import com.if1997.contract.model.Seat;
 
 /**
  * 진행 중인 방. 서버 메모리에만 둔다 (PRD "게임 중 메모리 상태").
- * 바뀌는 필드(hostSeat, seats, status, lastActivityAt)는 방 락(F3-5) 안에서만 바꾼다.
+ * 바뀌는 필드(hostSeat, seats, status, lastActivityAt, closed)는 방 락(F3-5) 안에서만 바꾼다.
  * 읽기 접근자는 스스로 락을 잡으므로 락 밖에서 불러도 안전하다. 다만 읽은 값으로 판단해서 바꾸는 일은
  * 하나의 withLock으로 묶어야 한다.
  */
@@ -39,6 +40,7 @@ public class Room implements RoomContext {
 	private int hostSeat;
 	private RoomStatus status;
 	private Instant lastActivityAt;
+	private boolean closed;
 
 	private Room(String roomId, String inviteCode, GameMode mode, Instant createdAt) {
 		this.roomId = roomId;
@@ -80,10 +82,13 @@ public class Room implements RoomContext {
 
 	/**
 	 * 대기실에 들어온 사람을 비어 있는 가장 작은 자리 번호에 앉힌다 (F3-2).
-	 * 시작한 방이면 GAME_ALREADY_STARTED, 이미 4명이면 ROOM_FULL.
+	 * 정리된 방이면 ROOM_NOT_FOUND, 시작한 방이면 GAME_ALREADY_STARTED, 이미 4명이면 ROOM_FULL.
 	 */
 	Seat addSeat(Principal principal, Instant now) {
 		requireLocked();
+		if (closed) {
+			throw new ApiException(ErrorCode.ROOM_NOT_FOUND);
+		}
 		if (status != RoomStatus.LOBBY) {
 			throw new ApiException(ErrorCode.GAME_ALREADY_STARTED);
 		}
@@ -125,6 +130,29 @@ public class Room implements RoomContext {
 	void markPlaying() {
 		requireLocked();
 		status = RoomStatus.PLAYING;
+	}
+
+	/** 플레이어가 입력한 시각을 남긴다. 혼자 하기 방치 정리(F3-4)의 기준이다. withLock 밖에서 부르면 실패한다. */
+	@Override
+	public void recordActivity(Instant now) {
+		requireLocked();
+		lastActivityAt = now;
+	}
+
+	/**
+	 * 정리된 방으로 표시한다 (F3-4). 한 번 닫히면 다시 열리지 않는다.
+	 * 레지스트리에서 지우기 전에 락을 기다리던 요청이 이 방을 들고 있을 수 있어서,
+	 * 그런 요청이 지워진 방에 자리를 만들지 않도록 표시를 남긴다.
+	 */
+	void close() {
+		requireLocked();
+		closed = true;
+	}
+
+	/** 혼자 하기이고 마지막 입력 뒤로 idleTimeout 이상 지났는지. 락 안에서 불러야 판단과 정리가 어긋나지 않는다. */
+	boolean isIdleSingle(Instant now, Duration idleTimeout) {
+		requireLocked();
+		return mode == GameMode.SINGLE && !lastActivityAt.plus(idleTimeout).isAfter(now);
 	}
 
 	private int lowestEmptySeat() {
@@ -191,5 +219,9 @@ public class Room implements RoomContext {
 
 	public Instant lastActivityAt() {
 		return withLock(() -> lastActivityAt);
+	}
+
+	public boolean isClosed() {
+		return withLock(() -> closed);
 	}
 }

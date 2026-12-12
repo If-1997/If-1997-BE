@@ -1,5 +1,6 @@
 package com.if1997.contract;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -20,4 +21,11 @@ public interface RoomContext {
 	List<Seat> seats();
 
 	<T> T withLock(Supplier<T> action);
+
+	/**
+	 * 플레이어 입력(주문, 준비 완료)을 처리했다고 남긴다. withLock 안에서 부른다.
+	 * 혼자 하기는 사고팔기에 시간 제한이 없어, 마지막 입력 뒤 30분이 지나면 방을 정리한다 (F3-4).
+	 * 입력을 받는 모듈이 이것을 부르지 않으면 플레이 중인 혼자 하기 방도 30분 뒤에 정리된다.
+	 */
+	void recordActivity(Instant now);
 }

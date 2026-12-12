@@ -1,5 +1,6 @@
 package com.if1997.room;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -28,6 +29,24 @@ public class RoomRegistry {
 	public Optional<Room> findByInviteCode(String inviteCode) {
 		return Optional.ofNullable(roomIdsByInviteCode.get(inviteCode))
 				.map(roomsById::get);
+	}
+
+	/** 지금 있는 방들의 복사본. 정리 작업(F3-4)이 훑을 때 쓴다. */
+	public List<Room> findAll() {
+		return List.copyOf(roomsById.values());
+	}
+
+	/**
+	 * 방과 그 초대 코드를 지운다 (F3-4). 같은 id에 이 방 객체가 있을 때만 지우므로, 다른 방을 잘못 지우지 않는다.
+	 * 사람별 방 배정은 지우지 않으니, 자리에 있던 사람은 부르는 쪽에서 먼저 releaseMember 한다.
+	 */
+	public void remove(Room room) {
+		if (!roomsById.remove(room.roomId(), room)) {
+			return;
+		}
+		if (room.inviteCode() != null) {
+			roomIdsByInviteCode.remove(room.inviteCode(), room.roomId());
+		}
 	}
 
 	/** 이 사람을 방에 배정한다. 이미 다른 방에 있으면 false. */
