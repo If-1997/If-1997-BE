@@ -35,10 +35,17 @@ class FakeProfileTest {
 	@Test
 	void fake_프로파일이면_가짜_구현이_하나씩_등록된다() {
 		runner.withPropertyValues("spring.profiles.active=fake").run(context -> {
-			assertThat(context).hasSingleBean(CurrentPrincipalProvider.class);
 			assertThat(context).hasSingleBean(RoomBroadcaster.class);
 			assertThat(context).hasSingleBean(MarketView.class);
 			assertThat(context).hasSingleBean(LedgerView.class);
 		});
+	}
+
+	@Test
+	void 고정_손님은_fake_auth_프로파일에서만_등록된다() {
+		runner.withPropertyValues("spring.profiles.active=fake").run(context ->
+				assertThat(context).doesNotHaveBean(CurrentPrincipalProvider.class));
+		runner.withPropertyValues("spring.profiles.active=fake-auth").run(context ->
+				assertThat(context).hasSingleBean(CurrentPrincipalProvider.class));
 	}
 }

@@ -1,0 +1,34 @@
+package com.if1997.auth;
+
+import java.time.Duration;
+
+import org.springframework.http.ResponseCookie;
+
+/**
+ * 로그인 쿠키. JavaScript에서 읽지 못하게(HttpOnly) 하고, 다른 사이트에서 보내는 POST에는 실리지 않게(SameSite=Lax) 한다.
+ * 이름은 게이트웨이(모듈 2)가 핸드셰이크에서 같은 쿠키를 읽을 때도 쓴다.
+ */
+public final class AuthCookie {
+
+	public static final String NAME = "if1997_token";
+
+	private AuthCookie() {
+	}
+
+	static ResponseCookie issue(String token, Duration ttl, boolean secure) {
+		return base(token, secure).maxAge(ttl).build();
+	}
+
+	/** 같은 이름, 같은 경로로 수명 0을 보내면 브라우저가 지운다. */
+	static ResponseCookie expire(boolean secure) {
+		return base("", secure).maxAge(Duration.ZERO).build();
+	}
+
+	private static ResponseCookie.ResponseCookieBuilder base(String value, boolean secure) {
+		return ResponseCookie.from(NAME, value)
+				.httpOnly(true)
+				.secure(secure)
+				.sameSite("Lax")
+				.path("/");
+	}
+}
