@@ -24,9 +24,10 @@ import com.if1997.contract.model.RumorEvent;
 import com.if1997.contract.model.Scenario;
 
 /**
- * 모듈 5 주가 엔진. seed 하나로 시나리오와 10년치(520주) 주가 경로를 결정론적으로 만든다 (F5-1, F5-2).
+ * 모듈 5 주가 엔진. seed 하나로 시나리오와 10년치(520주) 주가 경로를 결정론적으로 만든다
+ * (F5-1, F5-2), 검증·재생성(F5-3)과 부도 판정(F5-4)도 한다.
  * Spring에 의존하지 않는 순수 알고리즘이라 서버 없이 단위 테스트로 검증할 수 있다.
- * 검증·재생성(F5-3)과 부도 판정(F5-4), 돌발 사건(P2), 문구 매칭은 이 클래스의 범위가 아니다.
+ * 돌발 사건(P2)과 뉴스/소문 문구 매칭은 이 클래스의 범위가 아니다.
  *
  * 주가 식 내부 계산은 double을 쓰고 최종 가격만 long으로 반올림한다 — AGENTS.md의
  * "비율은 BigDecimal" 규칙의 의도적 예외다. exp()·표준정규분포 샘플링은 BigDecimal로
@@ -35,6 +36,10 @@ import com.if1997.contract.model.Scenario;
  * {@code spring.profiles.default=fake}라 아무 설정 없이 앱을 띄우면 fake 프로파일이 켜진다.
  * {@link com.if1997.contract.fake.FixedGameScriptGenerator}와 동시에 등록되면
  * {@code GameScriptGenerator} 빈이 2개가 돼 기동이 실패하므로, 이 구현은 fake가 아닐 때만 켠다.
+ *
+ * 검증(F5-3)·부도 판정(F5-4)·변동폭 상한(S10)도 여기서 한다. {@link #generate}는 먼저
+ * {@link #generateOnce}로 한 번 만들고, {@link ScenarioValidator}로 검증해 실패하면 seed+1로
+ * 다시 만든다 — 호출하는 쪽은 재시도를 모른다.
  */
 @Component
 @Profile("!fake")
@@ -53,18 +58,53 @@ public class StockPriceEngine implements GameScriptGenerator {
 	private static final Company[] COMPANIES = Company.values();
 	private static final BoomSector[] BOOM_SECTORS = BoomSector.values();
 
+	/**
+	 * 부도 기준선(기준가의 1%)과 주당 변동폭 상한·하한(±10%)은 Python으로 현재 공식을 재현해
+	 * 18가지 시나리오 전부를 시뮬레이션해 고른 값이다 (PR 설명 참고) — 원래 추정치(5%, ±30%)로는
+	 * 최악 시나리오 기준 회사 2개 이상이 부도나는 확률이 96%로 나와 "부도 최대 1개" 규칙이
+	 * 사실상 항상 걸렸다. 변동폭을 좁히는 쪽이 기준선을 낮추는 것보다 훨씬 효과적이었다.
+	 * 플레이테스트 후 조정 가능한 placeholder다.
+	 */
+	private static final double DEFAULT_FLOOR_RATIO = 0.01;
+	private static final double MAX_WEEKLY_SWING = 0.10;
+	private static final double MAX_LOG_RETURN = StrictMath.log(1 + MAX_WEEKLY_SWING);
+	private static final double MIN_LOG_RETURN = StrictMath.log(1 - MAX_WEEKLY_SWING);
+	/** 기대 재시도 횟수는 약 4회(시뮬레이션 확인)라 100이면 압도적으로 여유 있다 — 무한 루프 방지용. */
+	private static final int MAX_GENERATION_ATTEMPTS = 100;
+
 	private final ScenarioConfig scenarioConfig;
+	private final ScenarioValidator scenarioValidator;
 
 	public StockPriceEngine() {
-		this(new ScenarioConfig());
+		this(new ScenarioConfig(), new ScenarioValidator());
 	}
 
 	StockPriceEngine(ScenarioConfig scenarioConfig) {
+		this(scenarioConfig, new ScenarioValidator());
+	}
+
+	StockPriceEngine(ScenarioConfig scenarioConfig, ScenarioValidator scenarioValidator) {
 		this.scenarioConfig = scenarioConfig;
+		this.scenarioValidator = scenarioValidator;
 	}
 
 	@Override
 	public GameScript generate(long seed, int seatCount) {
+		List<String> lastViolations = List.of();
+		for (int attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
+			GameScript candidate = generateOnce(seed + attempt, seatCount);
+			List<String> violations = scenarioValidator.validate(candidate);
+			if (violations.isEmpty()) {
+				return candidate;
+			}
+			lastViolations = violations;
+		}
+		throw new IllegalStateException(
+				"seed %d~%d 범위에서 %d번 재시도해도 유효한 시나리오를 만들지 못했습니다. 마지막 시도 위반 항목: %s"
+						.formatted(seed, seed + MAX_GENERATION_ATTEMPTS - 1, MAX_GENERATION_ATTEMPTS, lastViolations));
+	}
+
+	private GameScript generateOnce(long seed, int seatCount) {
 		// 시나리오·뉴스·캔들은 marketRng 하나로, 소문은 별도 rumorRng로 뽑는다. 소문 추첨 횟수는
 		// seatCount에 따라 달라지므로, 같은 스트림을 공유하면 인원수가 다를 때 그 뒤에 오는 뉴스와
 		// 가격까지 밀려서 달라진다. 스트림을 나누면 시나리오·뉴스는 인원수와 무관하게 항상 같아진다
@@ -83,11 +123,16 @@ public class StockPriceEngine implements GameScriptGenerator {
 		}
 
 		Map<String, List<Candle>> candles = new LinkedHashMap<>();
+		Map<String, Integer> defaults = new LinkedHashMap<>();
 		for (Company company : COMPANIES) {
-			candles.put(company.code(), generateCandles(marketRng, scenario, company, shocks.get(company)));
+			CandleResult result = generateCandles(marketRng, scenario, company, shocks.get(company));
+			candles.put(company.code(), result.candles());
+			if (result.defaultWeek() != null) {
+				defaults.put(company.code(), result.defaultWeek());
+			}
 		}
 
-		return new GameScript(scenario, candles, news, rumors);
+		return new GameScript(scenario, candles, news, rumors, defaults);
 	}
 
 	private Scenario drawScenario(RandomGenerator rng) {
@@ -207,33 +252,64 @@ public class StockPriceEngine implements GameScriptGenerator {
 		return List.copyOf(result);
 	}
 
-	private List<Candle> generateCandles(RandomGenerator rng, Scenario scenario, Company company, double[] shocks) {
+	private record CandleResult(List<Candle> candles, Integer defaultWeek) {
+	}
+
+	/**
+	 * 변동폭 캡(S10)을 먼저 적용해 그 주의 "정상" 종가를 구하고, 그 값이 부도 기준선 이하일
+	 * 때만 부도로 덮어쓴다 — 변동폭 캡과 부도 예외가 섞이지 않는다. 기준선이 모든 회사에서
+	 * 0보다 크므로(가장 싼 회사도 기준가의 1%는 0보다 큼), 종가가 정확히 0이 되는 경우는
+	 * 항상 이 부도 분기를 거친다 (반올림만으로 우연히 0이 되는 경우는 없다).
+	 * 부도 이후에도 매주 {@code rng.nextGaussian()}은 계속 뽑고 버린다 — 회사마다 순서대로
+	 * 같은 RNG를 공유하므로, 부도 시점에 따라 뽑는 횟수가 달라지면 다음 회사의 스트림 위치가
+	 * 밀려 "A가 언제 부도났는지가 B의 결과에 영향을 주는" 우연한 결합이 생기기 때문이다.
+	 */
+	private CandleResult generateCandles(RandomGenerator rng, Scenario scenario, Company company, double[] shocks) {
 		List<Candle> weeks = new ArrayList<>(TOTAL_WEEKS);
 		long price = company.basePrice();
+		long floor = Math.round(company.basePrice() * DEFAULT_FLOOR_RATIO);
+		boolean defaulted = false;
+		Integer defaultWeek = null;
+
 		for (int week = 1; week <= TOTAL_WEEKS; week++) {
-			int year = ((week - 1) / WEEKS_PER_YEAR) + 1;
-			double m = scenarioConfig.marketGrowth(scenario, year);
-			double f = scenarioConfig.fxChange(scenario, year);
-			double boomBonus = company.boomSector() == scenario.boomSector()
-					? scenarioConfig.boomBonus(scenario, year)
-					: 0.0;
-			double debtDrag = company.debtSensitivity() * Math.min(m, 0.0);
-			double e = shocks[week - 1];
 			double epsilon = rng.nextGaussian();
-
-			double r = (m + company.exportRatio() * f + boomBonus + debtDrag) / WEEKS_PER_YEAR
-					+ e
-					+ company.volatility() * epsilon;
-
 			long open = price;
-			// StrictMath.exp는 JVM·플랫폼에 상관없이 같은 결과를 보장한다 (Math.exp는 최하위
-			// 비트가 플랫폼마다 달라질 수 있어 "같은 seed, 다른 서버 → 다른 결과" 위험이 있다, S4).
-			long close = Math.round(open * StrictMath.exp(r));
+			long close;
+
+			if (defaulted) {
+				close = 0L;
+			} else {
+				int year = ((week - 1) / WEEKS_PER_YEAR) + 1;
+				double m = scenarioConfig.marketGrowth(scenario, year);
+				double f = scenarioConfig.fxChange(scenario, year);
+				double boomBonus = company.boomSector() == scenario.boomSector()
+						? scenarioConfig.boomBonus(scenario, year)
+						: 0.0;
+				double debtDrag = company.debtSensitivity() * Math.min(m, 0.0);
+				double e = shocks[week - 1];
+
+				double r = (m + company.exportRatio() * f + boomBonus + debtDrag) / WEEKS_PER_YEAR
+						+ e
+						+ company.volatility() * epsilon;
+				double cappedR = Math.max(MIN_LOG_RETURN, Math.min(MAX_LOG_RETURN, r));
+
+				// StrictMath.exp는 JVM·플랫폼에 상관없이 같은 결과를 보장한다 (Math.exp는 최하위
+				// 비트가 플랫폼마다 달라질 수 있어 "같은 seed, 다른 서버 → 다른 결과" 위험이 있다, S4).
+				long cappedClose = Math.round(open * StrictMath.exp(cappedR));
+				if (cappedClose <= floor) {
+					close = 0L;
+					defaulted = true;
+					defaultWeek = week;
+				} else {
+					close = cappedClose;
+				}
+			}
+
 			long high = Math.max(open, close);
 			long low = Math.min(open, close);
 			weeks.add(new Candle(week, open, high, low, close));
 			price = close;
 		}
-		return weeks;
+		return new CandleResult(weeks, defaultWeek);
 	}
 }
