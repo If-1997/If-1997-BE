@@ -621,20 +621,46 @@ class RoomServiceTest {
 	}
 
 	@Test
-	void 방장이_나갈_때_알림_전송이_실패해도_자리와_배정과_방장_이어받기는_모두_끝나_있다() {
+	void 방장이_나갈_때_알림_전송이_실패해도_나가기는_성공하고_자리와_배정과_방장_이어받기가_끝나_있다() {
 		RoomService service = serviceWith(codesInOrder("ABC234", "DEF567"));
 		Principal host = guest("host");
 		Room room = service.createRoom(host, GameMode.MULTI);
 		service.joinByInviteCode(guest("b"), "ABC234");
-		RoomService failingService = new RoomService(registry, codesInOrder("DEF567"), new FailingRoomBroadcaster(),
-				FIXED_CLOCK);
+		RoomService failingService = serviceFailingOn(RoomEvents.PLAYER_LEFT, RoomEvents.HOST_CHANGED);
 
-		assertThatThrownBy(() -> failingService.leave(host, room.roomId()))
-				.isInstanceOf(IllegalStateException.class);
+		failingService.leave(host, room.roomId());
 
 		assertThat(room.seats()).extracting(Seat::seat).containsExactly(1);
 		assertThat(room.hostSeat()).isEqualTo(1);
 		assertThat(service.createRoom(host, GameMode.MULTI).inviteCode()).isEqualTo("DEF567");
+	}
+
+	@Test
+	void PLAYER_LEFT_전송이_실패해도_HOST_CHANGED는_보낸다() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Principal host = guest("host");
+		Room room = service.createRoom(host, GameMode.MULTI);
+		service.joinByInviteCode(guest("b"), "ABC234");
+		FailingRoomBroadcaster failing = new FailingRoomBroadcaster(Set.of(RoomEvents.PLAYER_LEFT));
+		RoomService failingService = new RoomService(registry, codesInOrder(), failing, FIXED_CLOCK);
+
+		failingService.leave(host, room.roomId());
+
+		assertThat(failing.delivered()).containsExactly(
+				new Sent(room.roomId(), null, RoomEvents.HOST_CHANGED, new HostChangedPayload(1)));
+	}
+
+	@Test
+	void 들어올_때_알림_전송이_실패해도_들어오기는_성공하고_자리가_생겨_있다() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		RoomService failingService = serviceFailingOn(RoomEvents.PLAYER_JOINED);
+		Principal joiner = guest("b");
+
+		JoinResult result = failingService.joinByInviteCode(joiner, "ABC234");
+
+		assertThat(result).isEqualTo(new JoinResult(room.roomId(), 1));
+		assertThat(room.seatOf(joiner)).map(Seat::seat).hasValue(1);
 	}
 
 	// ---- 초대 링크 미리보기 ----
@@ -729,17 +755,40 @@ class RoomServiceTest {
 		}
 	}
 
-	/** 실제 전송이 실패하는 상황을 흉내 낸다. */
+	private RoomService serviceFailingOn(String... failingTypes) {
+		return new RoomService(registry, codesInOrder(), new FailingRoomBroadcaster(Set.of(failingTypes)),
+				FIXED_CLOCK);
+	}
+
+	/** 정한 종류의 알림만 전송에 실패하는 상황을 흉내 낸다. 성공한 알림은 쌓아 둔다. */
 	private static final class FailingRoomBroadcaster implements RoomBroadcaster {
+
+		private final Set<String> failingTypes;
+		private final List<Sent> delivered = new ArrayList<>();
+
+		FailingRoomBroadcaster(Set<String> failingTypes) {
+			this.failingTypes = failingTypes;
+		}
 
 		@Override
 		public void toRoom(String roomId, String type, Object payload) {
-			throw new IllegalStateException("전송 실패");
+			send(new Sent(roomId, null, type, payload));
 		}
 
 		@Override
 		public void toSeat(String roomId, int seat, String type, Object payload) {
-			throw new IllegalStateException("전송 실패");
+			send(new Sent(roomId, seat, type, payload));
+		}
+
+		private void send(Sent sent) {
+			if (failingTypes.contains(sent.type())) {
+				throw new IllegalStateException("전송 실패: " + sent.type());
+			}
+			delivered.add(sent);
+		}
+
+		List<Sent> delivered() {
+			return List.copyOf(delivered);
 		}
 	}
 }

@@ -5,6 +5,8 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.if1997.common.error.ApiException;
@@ -19,6 +21,8 @@ import com.if1997.room.dto.RoomPreviewResponse;
 
 @Service
 public class RoomService {
+
+	private static final Logger log = LoggerFactory.getLogger(RoomService.class);
 
 	/** 31^6 ≈ 8.9억 가지라 겹칠 일은 드물다. 이만큼 연달아 겹치면 생성기 쪽 문제로 본다. */
 	static final int MAX_INVITE_CODE_ATTEMPTS = 10;
@@ -74,7 +78,7 @@ public class RoomService {
 				return new JoinResult(room.roomId(), existing.get().seat());
 			}
 			Seat seat = takeSeat(room, principal);
-			roomBroadcaster.toRoom(room.roomId(), RoomEvents.PLAYER_JOINED, PlayerEventPayload.from(seat));
+			notifyRoom(room.roomId(), RoomEvents.PLAYER_JOINED, PlayerEventPayload.from(seat));
 			return new JoinResult(room.roomId(), seat.seat());
 		});
 	}
@@ -97,7 +101,7 @@ public class RoomService {
 	 * 방에서 나간다 (F3-2). 참가자가 아니면 NOT_IN_ROOM.
 	 * 방장이 나가면 남은 사람 중 가장 먼저 들어온 사람이 이어받는다 (F3-3).
 	 * 자리 비우기, 방 배정 풀기, 방장 이어받기를 모두 끝낸 뒤에 PLAYER_LEFT와 HOST_CHANGED를 보낸다.
-	 * 알림 전송이 실패하면 예외는 그대로 올라가지만, 방 상태는 이미 나간 뒤의 모습이다.
+	 * 알림 전송이 실패해도 나가기는 성공으로 끝난다 (notifyRoom 참고).
 	 * 대기실에서만 자리를 비운다. 게임 중에는 자리를 지우면 자리 번호로 묶인 장부와 순위가 깨지므로
 	 * 지금은 자리를 그대로 둔다. 게임 중 나가기를 어떻게 보여줄지는 F4·F12 담당과 정한다.
 	 */
@@ -117,11 +121,25 @@ public class RoomService {
 			OptionalInt newHostSeat = wasHost ? room.passHostToEarliest() : OptionalInt.empty();
 			// TODO F3-4: 아무도 남지 않으면 방을 지우고 초대 코드를 반납한다.
 
-			roomBroadcaster.toRoom(room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat));
-			newHostSeat.ifPresent(hostSeat -> roomBroadcaster.toRoom(
+			notifyRoom(room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat));
+			newHostSeat.ifPresent(hostSeat -> notifyRoom(
 					room.roomId(), RoomEvents.HOST_CHANGED, new HostChangedPayload(hostSeat)));
 			return null;
 		});
+	}
+
+	/**
+	 * 방 전체에 알림을 보낸다. 전송이 실패해도 예외를 밖으로 내보내지 않고 로그만 남긴다.
+	 * 방 상태가 기준이고 알림은 최선을 다해 보내는 것이라, 이미 끝난 상태 변경을 실패로 만들지 않기 위해서다.
+	 * 놓친 알림은 클라이언트가 seq 빈칸 감지(F2-2)나 재접속 스냅샷(F12)으로 따라잡는다.
+	 * 알림마다 따로 잡으므로, 앞의 알림이 실패해도 뒤의 알림은 보낸다.
+	 */
+	private void notifyRoom(String roomId, String type, Object payload) {
+		try {
+			roomBroadcaster.toRoom(roomId, type, payload);
+		} catch (RuntimeException e) {
+			log.warn("방 알림 전송 실패: roomId={}, type={}", roomId, type, e);
+		}
 	}
 
 	/** 이 사람을 방에 배정하고 자리에 앉힌다. 앉지 못하면 배정을 풀어 다른 방에 들어갈 수 있게 한다. */
