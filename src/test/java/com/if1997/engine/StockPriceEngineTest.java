@@ -118,4 +118,22 @@ class StockPriceEngineTest {
 		assertThat(sawGenuine).isTrue();
 		assertThat(sawFake).isTrue();
 	}
+
+	@Test
+	void 같은_seed는_인원수와_무관하게_시나리오와_뉴스가_같다() {
+		GameScript twoSeats = engine.generate(99L, 2);
+		GameScript fourSeats = engine.generate(99L, 4);
+
+		assertThat(fourSeats.scenario()).isEqualTo(twoSeats.scenario());
+		assertThat(fourSeats.news()).isEqualTo(twoSeats.news());
+	}
+
+	@Test
+	void seatCount가_0이어도_예외없이_빈_소문_리스트를_반환한다() {
+		GameScript script = engine.generate(1L, 0);
+
+		for (int year = 1; year <= 10; year++) {
+			assertThat(script.rumors().get(year)).isEmpty();
+		}
+	}
 }

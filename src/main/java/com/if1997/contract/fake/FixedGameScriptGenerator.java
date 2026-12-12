@@ -26,7 +26,8 @@ public class FixedGameScriptGenerator implements GameScriptGenerator {
 
 	public static final long FIXED_PRICE = 10_000L;
 	private static final int TOTAL_WEEKS = 520;
-	private static final List<String> COMPANY_CODES = List.of("ELEC", "AUTO", "CONST", "BANK", "TELECOM", "RETAIL");
+	private static final List<String> COMPANY_CODES =
+			List.of("NEULBOM", "BYEOLBIT", "TAESAN", "DAON", "ONNURI", "PUREUN");
 
 	@Override
 	public GameScript generate(long seed, int seatCount) {
