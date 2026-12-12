@@ -1,0 +1,55 @@
+package com.if1997.auth;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+/**
+ * 쿠키의 JWT를 읽어 이 요청의 로그인 정보로 넣는다. 쿠키가 없거나 읽을 수 없으면 아무것도 하지 않고 넘긴다.
+ * 로그인이 필요한 요청을 막는 일은 SecurityConfig의 규칙이 맡는다.
+ * 빈으로 등록하지 않는다. 빈이면 Spring Boot가 필터를 한 번 더 등록한다.
+ */
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+	private final JwtService jwtService;
+
+	public JwtAuthenticationFilter(JwtService jwtService) {
+		this.jwtService = jwtService;
+	}
+
+	@Override
+	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+			throws ServletException, IOException {
+		tokenOf(request).flatMap(jwtService::parse).ifPresent(principal -> {
+			SecurityContext context = SecurityContextHolder.createEmptyContext();
+			context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+					principal, null, List.of(new SimpleGrantedAuthority("ROLE_" + principal.type().name()))));
+			SecurityContextHolder.setContext(context);
+		});
+		chain.doFilter(request, response);
+	}
+
+	private static Optional<String> tokenOf(HttpServletRequest request) {
+		Cookie[] cookies = request.getCookies();
+		if (cookies == null) {
+			return Optional.empty();
+		}
+		return Arrays.stream(cookies)
+				.filter(cookie -> AuthCookie.NAME.equals(cookie.getName()))
+				.map(Cookie::getValue)
+				.findFirst();
+	}
+}

@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 /** PRD "오류 코드" 표. 응답은 { code, message } 모양이다. */
 public enum ErrorCode {
 	INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 값이 없거나 형식이 잘못되었습니다."),
+	UNAUTHENTICATED(HttpStatus.UNAUTHORIZED, "로그인 정보가 없거나 만료되었습니다."),
 	ALREADY_IN_ROOM(HttpStatus.CONFLICT, "이미 다른 방에 있습니다."),
 	ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "방을 찾을 수 없습니다."),
 	ROOM_FULL(HttpStatus.CONFLICT, "방이 가득 찼습니다."),
