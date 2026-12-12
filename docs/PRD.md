@@ -82,6 +82,7 @@
 | WS 받기 | ERROR | 나 | code, message | 2 |
 | WS 받기 | PLAYER\_JOINED, PLAYER\_LEFT | 방 전체 | seat, nickname | 3 |
 | WS 받기 | HOST\_CHANGED | 방 전체 | hostSeat | 3 |
+| WS 받기 | ROOM\_CLOSED | 방 전체 | reason (IDLE: 혼자 하기 30분 방치로 정리됨) | 3 |
 | WS 받기 | GAME\_STARTED | 방 전체 | gameId, seats | 4 |
 | WS 받기 | PHASE\_CHANGED | 방 전체 | turn, phase, endsAt | 4 |
 | WS 받기 | READY\_UPDATED | 방 전체 | readySeats | 4 |
@@ -362,7 +363,7 @@ public interface SnapshotPart {
 | Ranking | 9 순위·결과 | turn, \[seat, asset, rank\] | 턴마다 갱신 |
 | ChatBuffer | 11 채팅 | 최근 50개, 자리별 전송 시각 | 전송 속도 제한에도 씀 |
 
-방장 이어받기는 `Seat.joinedAt`이 가장 이른 사람으로 정하고, 같으면 자리 번호가 작은 사람으로 정합니다. 새로 들어온 사람은 비어 있는 가장 작은 자리 번호(0\~3)에 앉습니다. 방에 아무도 없으면 Room을 지우고, 게임 중이었다면 games.status를 ABORTED로 바꿉니다.
+방장 이어받기는 `Seat.joinedAt`이 가장 이른 사람으로 정하고, 같으면 자리 번호가 작은 사람으로 정합니다. 새로 들어온 사람은 비어 있는 가장 작은 자리 번호(0\~3)에 앉습니다. 방에 아무도 없으면 Room을 지우고, 게임 중이었다면 games.status를 ABORTED로 바꿉니다. 혼자 하기를 30분 방치로 정리할 때는 ROOM\_CLOSED를 보내고, 그 판은 games에 기록하지 않습니다.
 
 ## 주가 엔진
 
@@ -553,7 +554,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 | 부도 종목 | 0원이 된 뒤 사고팔 수 있는지 기획서에 없음 | 부도 이후 거래 정지, 차트에는 0원으로 표시 |
 | 현금만 들고 있기 | 위기 동안 현금이 가장 안전해서 이길 수 있음 | 검증 규칙으로 회복기를 보장하고, 플레이 테스트로 현금 전략이 이기는지 확인 |
 | 나간 사람의 준비 상태 | 끊긴 사람을 기다리면 게임이 멈춤 | 준비 완료는 접속 중인 사람만 셈 |
-| 혼자 하기의 방치 | 시간 제한이 없어 방이 영원히 남음 | 마지막 입력(주문, 준비 완료) 후 30분이 지나면 방을 정리. 입력을 받는 모듈(4, 8)이 `RoomContext.recordActivity`를 부름 |
+| 혼자 하기의 방치 | 시간 제한이 없어 방이 영원히 남음 | 마지막 입력(주문, 준비 완료) 후 30분이 지나면 방을 정리하고 ROOM\_CLOSED(reason=IDLE)를 보냄. 입력을 받는 모듈(4, 8)이 `RoomContext.recordActivity`를 부름. 정리된 판은 기록 없이 사라지며 games에 저장하지 않음(ABORTED도 남기지 않음) |
 | 동점 | 자산이 같으면 순위가 정해지지 않음 | 공동 순위로 처리 |
 
 ### 콘텐츠와 일정
