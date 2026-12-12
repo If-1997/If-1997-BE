@@ -106,10 +106,17 @@ public class StockPriceEngine implements GameScriptGenerator {
 	}
 
 	/**
-	 * 뉴스 2개를 뽑는다. target별로 영향받는 회사와 targetId가 다르다 (PRD "대상(시장, 업종 3개,
-	 * 회사 6개)", "산업 상황: 같은 업종의 기업(모두)"):
-	 * MARKET은 전체 회사, SECTOR는 뜨는 업종(BoomSector)이 같은 회사 전부(여러 개일 수 있음),
-	 * COMPANY는 회사 1개만 영향을 받는다.
+	 * target별로 영향받는 회사와 targetId (PRD "대상(시장, 업종 3개, 회사 6개)", "산업 상황:
+	 * 같은 업종의 기업(모두)"): MARKET은 전체 회사, SECTOR는 뜨는 업종(BoomSector)이 같은 회사
+	 * 전부(여러 개일 수 있음), COMPANY는 회사 1개만 영향을 받는다.
+	 */
+	private record NewsEffect(String targetId, Direction direction, List<Company> affected) {
+	}
+
+	/**
+	 * 뉴스 2개를 뽑는다. {@code newsEffectFor}가 switch 식(expression)이라 NewsTarget에
+	 * 값이 추가되면 이 메서드가 컴파일되지 않는다 — switch 문(statement)과 달리 식은 전수
+	 * 커버를 컴파일 타임에 강제한다.
 	 */
 	private List<NewsEvent> drawNews(RandomGenerator rng, Scenario scenario, int year, Map<Company, double[]> shocks) {
 		List<NewsEvent> yearNews = new ArrayList<>(NEWS_PER_YEAR);
@@ -118,33 +125,34 @@ public class StockPriceEngine implements GameScriptGenerator {
 			int strength = 1 + rng.nextInt(3);
 			int localWeek = 1 + rng.nextInt(WEEKS_PER_YEAR);
 
-			String targetId;
-			Direction direction;
-			List<Company> affected;
-			switch (target) {
-				case MARKET -> {
-					targetId = null;
-					direction = directionFor(rng, scenarioConfig.marketGrowth(scenario, year));
-					affected = List.of(COMPANIES);
-				}
-				case SECTOR -> {
-					BoomSector boomSector = BOOM_SECTORS[rng.nextInt(BOOM_SECTORS.length)];
-					targetId = boomSector.name();
-					direction = directionFor(rng, boomSector == scenario.boomSector() ? 1.0 : -1.0);
-					affected = companiesInBoomSector(boomSector);
-				}
-				default -> {
-					Company company = randomCompany(rng);
-					targetId = company.code();
-					direction = directionFor(rng, company.boomSector() == scenario.boomSector() ? 1.0 : -1.0);
-					affected = List.of(company);
-				}
-			}
-
-			applyShock(shocks, affected, direction, strength, year, localWeek);
-			yearNews.add(new NewsEvent(target, targetId, direction, strength));
+			NewsEffect effect = newsEffectFor(rng, target, scenario, year);
+			applyShock(shocks, effect.affected(), effect.direction(), strength, year, localWeek);
+			yearNews.add(new NewsEvent(target, effect.targetId(), effect.direction(), strength));
 		}
 		return yearNews;
+	}
+
+	private NewsEffect newsEffectFor(RandomGenerator rng, NewsTarget target, Scenario scenario, int year) {
+		return switch (target) {
+			case MARKET -> new NewsEffect(
+					null,
+					directionFor(rng, scenarioConfig.marketGrowth(scenario, year)),
+					List.of(COMPANIES));
+			case SECTOR -> {
+				BoomSector boomSector = BOOM_SECTORS[rng.nextInt(BOOM_SECTORS.length)];
+				yield new NewsEffect(
+						boomSector.name(),
+						directionFor(rng, boomSector == scenario.boomSector() ? 1.0 : -1.0),
+						companiesInBoomSector(boomSector));
+			}
+			case COMPANY -> {
+				Company company = randomCompany(rng);
+				yield new NewsEffect(
+						company.code(),
+						directionFor(rng, company.boomSector() == scenario.boomSector() ? 1.0 : -1.0),
+						List.of(company));
+			}
+		};
 	}
 
 	private List<RumorEvent> drawRumors(RandomGenerator rng, int seatCount, int year, Map<Company, double[]> shocks) {
@@ -196,7 +204,7 @@ public class StockPriceEngine implements GameScriptGenerator {
 				result.add(company);
 			}
 		}
-		return result;
+		return List.copyOf(result);
 	}
 
 	private List<Candle> generateCandles(RandomGenerator rng, Scenario scenario, Company company, double[] shocks) {
