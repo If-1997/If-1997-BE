@@ -1,10 +1,14 @@
 package com.if1997.market;
 
+import static com.if1997.common.broadcast.RoomNotifications.notifyRoom;
+
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -113,7 +117,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 			log.warn("시작하지 않은 게임의 주봉 공개 요청: roomId={}, turn={}, week={}", room.roomId(), turn, week);
 			return;
 		}
-		notifyRoom(room.roomId(), MarketEvents.CANDLE, candlePayload(state.script(), turn, week));
+		notifyRoom(roomBroadcaster, room.roomId(), MarketEvents.CANDLE, candlePayload(state.script(), turn, week));
 		state.markRevealed(turn, week);
 	}
 
@@ -122,20 +126,29 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		// 아무것도 안 함 — MarketState는 reveal() 조회를 위해 남겨둔다 (클래스 Javadoc 참고).
 	}
 
+	/**
+	 * 같은 턴의 뉴스 2개가 대상·방향·세기까지 똑같이 뽑히면(엔진 기준 턴당 약 1/18) pick() 키가
+	 * 같아져 같은 문구가 두 번 나갈 수 있었다(리뷰에서 지적됨) — 이미 고른 문구 id는 그 턴 안에서
+	 * 제외하고 고른다. ContentService가 조합마다 문구를 최소 3개 보장하므로(뉴스는 한 턴에 2개뿐),
+	 * 하나를 제외해도 항상 고를 후보가 남는다.
+	 */
 	private void publishNews(String roomId, MarketState state, int turn) {
 		GameScript script = state.script();
 		List<NewsEvent> events = script.news().get(turn);
 		List<NewsItem> items = new ArrayList<>(events.size());
+		Set<String> usedTemplateIds = new HashSet<>();
 		for (NewsEvent event : events) {
 			List<NewsTemplate> templates = contentService.findNewsTemplates(
 					event.target(), event.targetId(), event.direction(), event.strength());
-			NewsTemplate template = pick(
-					templates, turn, event.target().name(), event.targetId(), event.direction().name(), event.strength());
+			NewsTemplate template = pickUnused(templates, usedTemplateIds,
+					turn, event.target().name(), event.targetId(), event.direction().name(), event.strength());
+			usedTemplateIds.add(template.id());
 			items.add(new NewsItem(
 					event.target(), event.targetId(), event.direction(), event.strength(),
 					template.headline(), template.body()));
 		}
-		notifyRoom(roomId, MarketEvents.NEWS_PUBLISHED, new NewsPublishedPayload(turn, items, turnStartPrices(script, turn)));
+		notifyRoom(roomBroadcaster, roomId, MarketEvents.NEWS_PUBLISHED,
+				new NewsPublishedPayload(turn, items, turnStartPrices(script, turn)));
 	}
 
 	/** 좌석 번호는 onGameStart 때 찍어 둔 스냅샷(state.seatNumbers())을 쓴다 — reveal()과 같은 소스로 통일해서
@@ -180,6 +193,16 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 	static <T> T pick(List<T> candidates, Object... keyParts) {
 		int index = Math.floorMod(Objects.hash(keyParts), candidates.size());
 		return candidates.get(index);
+	}
+
+	/**
+	 * usedIds에 없는 것들 중에서 고른다 — 전부 이미 썼으면(이론상으로만 가능) 원래 후보 전체에서 고른다.
+	 * 패키지 전용 — 테스트에서 "같은 턴 안 중복 방지" 자체를 직접 확인한다.
+	 */
+	static NewsTemplate pickUnused(List<NewsTemplate> candidates, Set<String> usedIds, Object... keyParts) {
+		List<NewsTemplate> unused = candidates.stream().filter(t -> !usedIds.contains(t.id())).toList();
+		List<NewsTemplate> pool = unused.isEmpty() ? candidates : unused;
+		return pick(pool, keyParts);
 	}
 
 	// ----- MarketView -----
@@ -240,15 +263,8 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		}
 	}
 
-	/** 방 전체에 알린다. 실패해도 이미 반영한 상태를 되돌리지 않고 로그만 남긴다 (RankingService와 같은 이유). */
-	private void notifyRoom(String roomId, String type, Object payload) {
-		try {
-			roomBroadcaster.toRoom(roomId, type, payload);
-		} catch (RuntimeException e) {
-			log.warn("방 알림 전송 실패: roomId={}, type={}", roomId, type, e);
-		}
-	}
-
+	/** 방 전체 알림은 공용 {@link com.if1997.common.broadcast.RoomNotifications#notifyRoom}을 쓴다(#46). 자리별
+	 * 알림은 아직 공용 헬퍼가 없어 직접 구현한다. */
 	private void notifySeat(String roomId, int seat, String type, Object payload) {
 		try {
 			roomBroadcaster.toSeat(roomId, seat, type, payload);

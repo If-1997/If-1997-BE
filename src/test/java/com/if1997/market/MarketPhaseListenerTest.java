@@ -4,19 +4,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.RecordComponent;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import tools.jackson.databind.ObjectMapper;
 
 import com.if1997.content.ContentService;
+import com.if1997.content.NewsTemplate;
+import com.if1997.contract.GameScriptGenerator;
 import com.if1997.contract.fake.FixedRoomContext;
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.fake.RecordingRoomBroadcaster.Sent;
 import com.if1997.contract.model.Direction;
+import com.if1997.contract.model.GameScript;
+import com.if1997.contract.model.NewsTarget;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Reveal;
 import com.if1997.engine.StockPriceEngine;
@@ -26,18 +33,32 @@ import com.if1997.market.dto.RumorReceivedPayload;
 
 class MarketPhaseListenerTest {
 
+	/** 테스트를 재현 가능하게 만드는 고정 seed. 엔진 자체는 그대로 쓰되, 바깥에서 받은 seed를 무시하고 이 값으로 고정한다. */
+	private static final long FIXED_SEED = 42L;
+	private static final int WEEKS_PER_TURN = 52;
+
 	private final RecordingRoomBroadcaster broadcaster = new RecordingRoomBroadcaster();
 	private final ContentService contentService =
 			new ContentService(new ObjectMapper(), new CompanyService(new ObjectMapper()));
-	private final MarketPhaseListener listener =
-			new MarketPhaseListener(new StockPriceEngine(), contentService, broadcaster);
+
+	private MarketPhaseListener listenerWithSeed(long seed) {
+		StockPriceEngine engine = new StockPriceEngine();
+		GameScriptGenerator fixedSeedGenerator = (ignoredSeed, seatCount) -> engine.generate(seed, seatCount);
+		return new MarketPhaseListener(fixedSeedGenerator, contentService, broadcaster);
+	}
+
+	private MarketPhaseListener listener() {
+		return listenerWithSeed(FIXED_SEED);
+	}
 
 	private List<Sent> sentOfType(String type) {
 		return broadcaster.sent().stream().filter(sent -> sent.type().equals(type)).toList();
 	}
 
 	@Test
-	void NEWS_단계가_시작되면_뉴스_2개가_방_전체에_정확히_1번_간다() {
+	@DisplayName("NEWS 단계가 시작되면 뉴스 2개가 방 전체에 정확히 1번 간다")
+	void publishesExactlyOneNewsEventWithTwoItems() {
+		MarketPhaseListener listener = listener();
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
 
@@ -56,7 +77,26 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
-	void 각_자리는_자기_소문_1개만_자기_seat_번호로만_받는다() {
+	@DisplayName("턴 시작 가격과 tradePrice는 1턴뿐 아니라 2턴에서도 같은 값을 가리킨다")
+	void turnStartPriceAndTradePriceAgreeOnTurnTwo() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		listener.onPhaseStart(room, 2, Phase.NEWS);
+
+		NewsPublishedPayload payload = (NewsPublishedPayload) sentOfType(MarketEvents.NEWS_PUBLISHED).get(0).payload();
+		assertThat(payload.turn()).isEqualTo(2);
+		for (Map.Entry<String, Long> entry : payload.startPrices().entrySet()) {
+			long tradePrice = listener.tradePrice(FixedRoomContext.ROOM_ID, entry.getKey(), 2);
+			assertThat(tradePrice).isEqualTo(entry.getValue());
+		}
+	}
+
+	@Test
+	@DisplayName("각 자리는 자기 소문 1개만 자기 seat 번호로만 받는다")
+	void deliversExactlyOneRumorPerSeatToThatSeatOnly() {
+		MarketPhaseListener listener = listener();
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
 
@@ -74,24 +114,27 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
-	void RumorReceivedPayload는_turn과_text_필드만_가진다() {
+	@DisplayName("RumorReceivedPayload는 turn과 text 필드만 가진다")
+	void rumorReceivedPayloadOnlyHasTurnAndText() {
 		RecordComponent[] components = RumorReceivedPayload.class.getRecordComponents();
 
 		assertThat(components).extracting(RecordComponent::getName).containsExactlyInAnyOrder("turn", "text");
 	}
 
 	@Test
-	void onPlaybackTick이_호출될_때마다_CANDLE이_정확히_1개_전송되고_52번_호출되면_그_턴_전체가_공개된다() {
+	@DisplayName("onPlaybackTick이 호출될 때마다 CANDLE이 정확히 1개 전송되고 52번 호출되면 그 턴 전체가 공개된다")
+	void publishesOneCandlePerTickAndFiftyTwoRevealsTheWholeTurn() {
+		MarketPhaseListener listener = listener();
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
 
-		for (int week = 1; week <= 52; week++) {
+		for (int week = 1; week <= WEEKS_PER_TURN; week++) {
 			listener.onPlaybackTick(room, 1, week);
 		}
 
 		List<Sent> sent = sentOfType(MarketEvents.CANDLE);
-		assertThat(sent).hasSize(52);
-		for (int week = 1; week <= 52; week++) {
+		assertThat(sent).hasSize(WEEKS_PER_TURN);
+		for (int week = 1; week <= WEEKS_PER_TURN; week++) {
 			CandlePayload payload = (CandlePayload) sent.get(week - 1).payload();
 			assertThat(payload.turn()).isEqualTo(1);
 			assertThat(payload.week()).isEqualTo(week);
@@ -100,7 +143,9 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
-	void 아직_공개되지_않은_주차를_조회하면_예외가_나고_방금_공개된_주차는_정상적으로_나온다() {
+	@DisplayName("아직 공개되지 않은 주차를 조회하면 예외가 나고 방금 공개된 주차는 정상적으로 나온다")
+	void blocksUnrevealedWeekAndAllowsJustRevealedWeek() {
+		MarketPhaseListener listener = listener();
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
 
@@ -115,7 +160,9 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
-	void 부도_여부도_아직_공개되지_않은_주차를_조회하면_예외가_나고_방금_공개된_주차는_정상적으로_나온다() {
+	@DisplayName("부도 여부도 아직 공개되지 않은 주차를 조회하면 예외가 나고 방금 공개된 주차는 정상적으로 나온다")
+	void blocksUnrevealedWeekForDefaultCheckToo() {
+		MarketPhaseListener listener = listener();
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
 
@@ -130,7 +177,61 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
-	void pick은_같은_키면_항상_같은_값을_고른다() {
+	@DisplayName("실제로 부도난 회사는 부도 전엔 false, 부도난 주부터는 true를 돌려준다")
+	void isDefaultedTurnsTrueExactlyFromTheDefaultWeek() {
+		long seedWithDefault = -1;
+		String defaultedCompany = null;
+		int defaultWeek = -1;
+		for (long seed = 0; seed < 500; seed++) {
+			GameScript script = new StockPriceEngine().generate(seed, 2);
+			if (!script.defaults().isEmpty()) {
+				seedWithDefault = seed;
+				Map.Entry<String, Integer> entry = script.defaults().entrySet().iterator().next();
+				defaultedCompany = entry.getKey();
+				defaultWeek = entry.getValue();
+				break;
+			}
+		}
+		assertThat(seedWithDefault).as("500개 seed 안에서 부도가 한 번도 안 나서 검증 못 함").isNotEqualTo(-1);
+
+		MarketPhaseListener listener = listenerWithSeed(seedWithDefault);
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		int turn = ((defaultWeek - 1) / WEEKS_PER_TURN) + 1;
+		int localWeek = ((defaultWeek - 1) % WEEKS_PER_TURN) + 1;
+		int globalWeek = 0;
+		for (int t = 1; t <= turn; t++) {
+			int upTo = (t == turn) ? localWeek : WEEKS_PER_TURN;
+			for (int week = 1; week <= upTo; week++) {
+				globalWeek++;
+				listener.onPlaybackTick(room, t, week);
+				boolean expectedDefaulted = globalWeek >= defaultWeek;
+				assertThat(listener.isDefaulted(FixedRoomContext.ROOM_ID, defaultedCompany, t, week))
+						.as("globalWeek=%d, defaultWeek=%d", globalWeek, defaultWeek)
+						.isEqualTo(expectedDefaulted);
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("같은 턴 안에서 같은 조합(대상·방향·세기)의 뉴스가 겹쳐도 이미 쓴 문구 id는 다시 안 고른다")
+	void doesNotPickTheSameNewsTemplateTwiceInTheSameTurn() {
+		NewsTemplate first = new NewsTemplate("n1", NewsTarget.MARKET, null, Direction.UP, 1, "첫 번째 문구", "본문1");
+		NewsTemplate second = new NewsTemplate("n2", NewsTarget.MARKET, null, Direction.UP, 1, "두 번째 문구", "본문2");
+		List<NewsTemplate> candidates = List.of(first, second);
+		Set<String> usedIds = new HashSet<>();
+
+		NewsTemplate pickedFirst = MarketPhaseListener.pickUnused(candidates, usedIds, 1, "같은 키", "같은 키");
+		usedIds.add(pickedFirst.id());
+		NewsTemplate pickedSecond = MarketPhaseListener.pickUnused(candidates, usedIds, 1, "같은 키", "같은 키");
+
+		assertThat(pickedSecond.id()).isNotEqualTo(pickedFirst.id());
+	}
+
+	@Test
+	@DisplayName("pick은 같은 키면 항상 같은 값을 고른다")
+	void pickIsDeterministicForTheSameKey() {
 		List<String> candidates = List.of("a", "b", "c", "d", "e");
 
 		String first = MarketPhaseListener.pick(candidates, 3, "TAESAN", Direction.UP);
@@ -140,7 +241,9 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
-	void reveal은_시나리오와_모든_턴_모든_자리의_소문_진위를_정확히_돌려준다() {
+	@DisplayName("reveal은 시나리오와 모든 턴·모든 자리의 소문 진위를 정확히 돌려준다")
+	void revealReturnsScenarioAndEveryRumorsTruth() {
+		MarketPhaseListener listener = listener();
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
 
@@ -156,7 +259,9 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
-	void onGameEnd_이후에도_revealedClose와_reveal이_계속_동작한다() {
+	@DisplayName("onGameEnd 이후에도 revealedClose와 reveal이 계속 동작한다")
+	void keepsAnsweringQueriesAfterOnGameEnd() {
+		MarketPhaseListener listener = listener();
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
 		listener.onPlaybackTick(room, 1, 1);
