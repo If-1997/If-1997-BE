@@ -7,15 +7,20 @@ import static org.assertj.core.data.Offset.offset;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.if1997.contract.model.BoomSector;
 import com.if1997.contract.model.Candle;
+import com.if1997.contract.model.CrisisSeverity;
+import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.GameScript;
 import com.if1997.contract.model.NewsEvent;
 import com.if1997.contract.model.NewsTarget;
+import com.if1997.contract.model.RecoverySpeed;
 import com.if1997.contract.model.RumorEvent;
 import com.if1997.contract.model.Scenario;
 
@@ -262,6 +267,109 @@ class StockPriceEngineTest {
 			assertThat(engine.weeklyVolatility(company)).isCloseTo(expected, offset(1e-12));
 			assertThat(engine.weeklyVolatility(company)).isLessThan(company.volatility());
 		}
+	}
+
+	@Test
+	@DisplayName("emptyShocks는 회사마다 연 단위 길이의 배열을 만든다")
+	void emptyShocksCreatesYearLengthArrayPerCompany() {
+		Map<Company, double[]> shocks = engine.emptyShocks();
+
+		for (Company company : Company.values()) {
+			assertThat(shocks.get(company)).hasSize(10);
+		}
+	}
+
+	@Test
+	@DisplayName("applyShock은 같은 해에 여러 번 적용하면 누적된다")
+	void applyShockAccumulatesWithinSameYear() {
+		Map<Company, double[]> shocks = engine.emptyShocks();
+		Company company = Company.values()[0];
+
+		engine.applyShock(shocks, List.of(company), Direction.UP, 2, 3);
+		engine.applyShock(shocks, List.of(company), Direction.UP, 1, 3);
+
+		assertThat(shocks.get(company)[2]).isCloseTo(0.03, offset(1e-12));
+	}
+
+	@Test
+	@DisplayName("applyShock은 해가 다르면 서로 영향을 주지 않는다")
+	void applyShockIsIndependentAcrossYears() {
+		Map<Company, double[]> shocks = engine.emptyShocks();
+		Company company = Company.values()[0];
+
+		engine.applyShock(shocks, List.of(company), Direction.UP, 3, 1);
+		engine.applyShock(shocks, List.of(company), Direction.DOWN, 2, 2);
+
+		assertThat(shocks.get(company)[0]).isCloseTo(0.03, offset(1e-12));
+		assertThat(shocks.get(company)[1]).isCloseTo(-0.02, offset(1e-12));
+		for (int year = 3; year <= 10; year++) {
+			assertThat(shocks.get(company)[year - 1]).isZero();
+		}
+	}
+
+	@Test
+	@DisplayName("applyShock은 영향받는 회사가 여럿이면 모두에게 같은 크기로 적용된다")
+	void applyShockAppliesSameMagnitudeToAllAffectedCompanies() {
+		Map<Company, double[]> shocks = engine.emptyShocks();
+		List<Company> affected = engine.companiesInBoomSector(BoomSector.DOMESTIC);
+
+		engine.applyShock(shocks, affected, Direction.DOWN, 3, 5);
+
+		for (Company company : affected) {
+			assertThat(shocks.get(company)[4]).isCloseTo(-0.03, offset(1e-12));
+		}
+	}
+
+	@Test
+	@DisplayName("연간 충격은 52주에 고르게 나뉘어 반영된다")
+	void annualShockIsSpreadEvenlyAcross52Weeks() {
+		// generateCandles를 같은 RNG 시드로 두 번 불러 macro·변동성 항을 완전히 동일하게 고정하고,
+		// shocks 배열만 바꿔서 그 해(3년차) 52주 전체에 걸쳐 매주 정확히 e_{c,y}/52만큼만 로그
+		// 수익률이 달라지는지(한 주에만 몰리지 않는지) 직접 확인한다.
+		Scenario scenario = new Scenario(CrisisSeverity.NORMAL, RecoverySpeed.FAST, BoomSector.EXPORT);
+		Company company = Company.values()[0];
+		int shockedYear = 3;
+		double annualShock = 0.52; // 52로 나누면 주당 0.01 — 변동폭 캡(±30%)에 걸리지 않는 작은 값
+		double expectedWeeklyE = annualShock / 52;
+
+		double[] baseline = new double[10];
+		double[] withShock = new double[10];
+		withShock[shockedYear - 1] = annualShock;
+
+		StockPriceEngine.CandleResult baselineResult =
+				engine.generateCandles(new Random(123L), scenario, company, baseline);
+		StockPriceEngine.CandleResult shockedResult =
+				engine.generateCandles(new Random(123L), scenario, company, withShock);
+
+		List<Candle> baselineCandles = baselineResult.candles();
+		List<Candle> shockedCandles = shockedResult.candles();
+		boolean checkedAtLeastOneShockedWeek = false;
+
+		// shockedYear가 끝나는 주까지만 비교한다 — 그 이후로는 두 트랙의 가격 수준 자체가
+		// 갈라져서(충격이 가격에 반영돼 복리로 쌓임) 반올림 오차가 누적되므로, "다른 해는
+		// delta 0"이라는 비교는 shockedYear 이전·당해에만 의미가 있다.
+		int lastWeekToCheck = shockedYear * 52;
+		for (int week = 1; week <= lastWeekToCheck; week++) {
+			int year = ((week - 1) / 52) + 1;
+			Candle base = baselineCandles.get(week - 1);
+			Candle shocked = shockedCandles.get(week - 1);
+			if (base.open() == 0 || base.close() == 0 || shocked.open() == 0 || shocked.close() == 0) {
+				continue; // 부도 이후 비교 불가 (작은 shock값이라 실제로는 거의 발생하지 않음)
+			}
+
+			double baseReturn = Math.log((double) base.close() / base.open());
+			double shockedReturn = Math.log((double) shocked.close() / shocked.open());
+			double delta = shockedReturn - baseReturn;
+
+			if (year == shockedYear) {
+				assertThat(delta).isCloseTo(expectedWeeklyE, offset(1e-3));
+				checkedAtLeastOneShockedWeek = true;
+			} else {
+				assertThat(delta).isCloseTo(0.0, offset(1e-9));
+			}
+		}
+
+		assertThat(checkedAtLeastOneShockedWeek).isTrue();
 	}
 
 	@Test
