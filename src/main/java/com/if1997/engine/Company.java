@@ -55,7 +55,11 @@ public enum Company {
 		return basePrice;
 	}
 
-	/** 변동성 σ_c. */
+	/**
+	 * 변동성 σ_c — companies.json의 관행대로 **연 단위(annualized)** 값이다. 주 단위 표준편차로
+	 * 쓰려면 {@code / Math.sqrt(52)}로 환산해야 한다 ({@link StockPriceEngine} 참고). 이 값을
+	 * 바로 주 단위 표준편차로 썼다가 연 환산 변동성이 58~159%가 되는 버그가 있었다.
+	 */
 	public double volatility() {
 		return volatility;
 	}

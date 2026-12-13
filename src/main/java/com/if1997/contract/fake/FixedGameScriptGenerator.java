@@ -38,7 +38,7 @@ public class FixedGameScriptGenerator implements GameScriptGenerator {
 			candles.put(code, fixedCandles());
 		}
 
-		return new GameScript(scenario, candles, Map.of(), Map.of());
+		return new GameScript(scenario, candles, Map.of(), Map.of(), Map.of());
 	}
 
 	private List<Candle> fixedCandles() {

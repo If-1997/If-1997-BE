@@ -3,12 +3,16 @@ package com.if1997.room;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.if1997.common.error.ApiException;
@@ -36,13 +40,29 @@ public class RoomService {
 	private final InviteCodeGenerator inviteCodeGenerator;
 	private final RoomBroadcaster roomBroadcaster;
 	private final Clock clock;
+	/** 방을 정리할 때 부를 대상. 게임 루프가 RoomService에 기대므로, 빈을 만들 때가 아니라 부를 때 찾는다. */
+	private final Supplier<List<RoomCloseListener>> closeListeners;
 
+	/** 방 정리를 받을 대상이 없는 구성. 방 모듈만 따로 테스트할 때 쓴다. */
 	public RoomService(RoomRegistry roomRegistry, InviteCodeGenerator inviteCodeGenerator,
 			RoomBroadcaster roomBroadcaster, Clock clock) {
+		this(roomRegistry, inviteCodeGenerator, roomBroadcaster, clock, List::of);
+	}
+
+	@Autowired
+	public RoomService(RoomRegistry roomRegistry, InviteCodeGenerator inviteCodeGenerator,
+			RoomBroadcaster roomBroadcaster, Clock clock, ObjectProvider<RoomCloseListener> closeListeners) {
+		this(roomRegistry, inviteCodeGenerator, roomBroadcaster, clock,
+				() -> closeListeners.orderedStream().toList());
+	}
+
+	public RoomService(RoomRegistry roomRegistry, InviteCodeGenerator inviteCodeGenerator,
+			RoomBroadcaster roomBroadcaster, Clock clock, Supplier<List<RoomCloseListener>> closeListeners) {
 		this.roomRegistry = roomRegistry;
 		this.inviteCodeGenerator = inviteCodeGenerator;
 		this.roomBroadcaster = roomBroadcaster;
 		this.clock = clock;
+		this.closeListeners = closeListeners;
 	}
 
 	/**
@@ -139,6 +159,23 @@ public class RoomService {
 		});
 	}
 
+	/** 게임을 시작한 방으로 표시한다 (F4-1). 시작 조건 확인은 게임 루프가 하고, withLock 안에서 부른다. */
+	public void markPlaying(Room room) {
+		room.markPlaying();
+	}
+
+	/**
+	 * 게임이 끝난 방으로 표시하고 참가자 모두의 방 배정을 푼다 (F4-2). withLock 안에서 부른다.
+	 * 게임 중에는 나가기가 자리를 비우지 않으므로, 여기서 풀지 않으면 끝난 뒤에도 새 방을 만들거나 들어갈 수 없다.
+	 * 자리는 그대로 두어 끝난 방에서도 누가 몇 번 자리였는지 알 수 있게 한다. 끝난 방의 나가기는 아무것도 바꾸지 않는다.
+	 */
+	public void finishGame(Room room) {
+		room.markFinished();
+		for (Seat seat : room.seats()) {
+			roomRegistry.releaseMember(seat.principal().identityKey(), room.roomId());
+		}
+	}
+
 	/**
 	 * 마지막 입력 뒤 30분이 지난 혼자 하기 방을 정리하고, 정리한 방 수를 돌려준다 (F3-4).
 	 * 방마다 락 안에서 조건을 다시 확인하므로, 훑는 사이에 들어온 입력이 있으면 그 방은 남긴다.
@@ -173,7 +210,8 @@ public class RoomService {
 	 * 방을 닫고, 아직 앉아 있는 사람의 방 배정을 풀고, 레지스트리에서 지운다.
 	 * 닫기를 먼저 해서, 락을 기다리던 요청이 지워진 방을 바꾸지 못하게 한다.
 	 * 지금 이 경로를 타는 것은 대기실의 마지막 퇴장과 혼자 하기 방치 정리뿐이고, 둘 다 games를 저장하지 않는다.
-	 * TODO F4: 게임 중인 혼자 하기 방이면 게임 루프 타이머를 멈춘다. 그쪽 모듈이 생기면 연결한다.
+	 * 마지막으로 RoomCloseListener(게임 루프)에 알려, 게임 중인 방이면 타이머를 멈추고 게임을 끝내게 한다.
+	 * 받는 쪽이 실패해도 방은 이미 정리됐으므로 로그만 남긴다.
 	 */
 	private void closeRoom(Room room) {
 		room.close();
@@ -181,6 +219,13 @@ public class RoomService {
 			roomRegistry.releaseMember(seat.principal().identityKey(), room.roomId());
 		}
 		roomRegistry.remove(room);
+		for (RoomCloseListener listener : closeListeners.get()) {
+			try {
+				listener.onRoomClosed(room);
+			} catch (RuntimeException e) {
+				log.warn("방 정리 알림 처리 실패: roomId={}, listener={}", room.roomId(), listener.getClass().getName(), e);
+			}
+		}
 	}
 
 	/** 정리된 방이면 ROOM_NOT_FOUND. 방을 찾은 뒤 락을 기다리는 사이에 정리됐을 수 있어서 락 안에서 확인한다. */

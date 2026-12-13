@@ -126,10 +126,16 @@ public class Room implements RoomContext {
 		return OptionalInt.of(hostSeat);
 	}
 
-	/** 게임이 시작된 방으로 표시한다. 게임 시작(F4-1)이 생기면 그쪽에서 부른다. */
+	/** 게임이 시작된 방으로 표시한다. 게임 시작(F4-1)이 RoomService.markPlaying으로 부른다. */
 	void markPlaying() {
 		requireLocked();
 		status = RoomStatus.PLAYING;
+	}
+
+	/** 게임이 끝난 방으로 표시한다 (F4-2). 자리는 결과를 볼 수 있게 그대로 둔다. */
+	void markFinished() {
+		requireLocked();
+		status = RoomStatus.FINISHED;
 	}
 
 	/** 플레이어가 입력한 시각을 남긴다. 혼자 하기 방치 정리(F3-4)의 기준이다. withLock 밖에서 부르면 실패한다. */
