@@ -117,8 +117,11 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 			log.warn("시작하지 않은 게임의 주봉 공개 요청: roomId={}, turn={}, week={}", room.roomId(), turn, week);
 			return;
 		}
-		notifyRoom(roomBroadcaster, room.roomId(), MarketEvents.CANDLE, candlePayload(state.script(), turn, week));
+		// 상태를 먼저 갱신하고 나서 알린다 — 반대 순서면, 알림을 받은 클라이언트(혹은 다른 스레드의
+		// REST 요청)가 그 즉시 조회했을 때 아직 revealedGlobalWeek가 안 올라가 있어 "공개 안 됨"으로
+		// 잘못 걸릴 수 있다(리뷰에서 지적됨).
 		state.markRevealed(turn, week);
+		notifyRoom(roomBroadcaster, room.roomId(), MarketEvents.CANDLE, candlePayload(state.script(), turn, week));
 	}
 
 	@Override
@@ -209,9 +212,14 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 
 	@Override
 	public long tradePrice(String roomId, String companyCode, int turn) {
-		GameScript script = requireState(roomId).script();
+		MarketState state = requireState(roomId);
+		// 턴 n의 매매 가격(=n-1턴 마지막 종가)은 n-1턴이 다 지나야 아는 값이다. turn을 미리(아직
+		// 지켜보기가 안 끝난 턴으로) 넘기면 아직 공개 안 된 주차가 새어나갈 수 있어 revealedClose와
+		// 똑같이 막는다(리뷰에서 지적됨). turn=1이면 n-1=0턴 52주 공개 여부를 묻는 셈인데,
+		// revealedGlobalWeek가 항상 0에서 시작해 이 경우는 항상 통과한다(게임 시작 가격은 항상 앎).
+		requireRevealed(state, turn - 1, GameLoopService.WEEKS_PER_TURN);
 		int listIndex = (turn - 1) * GameLoopService.WEEKS_PER_TURN;
-		return script.candles().get(companyCode).get(listIndex).open();
+		return state.script().candles().get(companyCode).get(listIndex).open();
 	}
 
 	@Override

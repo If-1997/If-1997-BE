@@ -82,6 +82,9 @@ class MarketPhaseListenerTest {
 		MarketPhaseListener listener = listener();
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
+		for (int week = 1; week <= WEEKS_PER_TURN; week++) {
+			listener.onPlaybackTick(room, 1, week); // 2턴 시작 가격은 1턴이 다 지나야 공개된다
+		}
 
 		listener.onPhaseStart(room, 2, Phase.NEWS);
 
@@ -91,6 +94,24 @@ class MarketPhaseListenerTest {
 			long tradePrice = listener.tradePrice(FixedRoomContext.ROOM_ID, entry.getKey(), 2);
 			assertThat(tradePrice).isEqualTo(entry.getValue());
 		}
+	}
+
+	@Test
+	@DisplayName("tradePrice도 아직 안 지난 턴을 조회하면 예외가 나고, 1턴은 처음부터 바로 조회된다")
+	void tradePriceBlocksAFutureTurnButTurnOneIsAlwaysAvailable() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		assertThat(listener.tradePrice(FixedRoomContext.ROOM_ID, "NEULBOM", 1)).isGreaterThan(0L);
+
+		assertThatThrownBy(() -> listener.tradePrice(FixedRoomContext.ROOM_ID, "NEULBOM", 2))
+				.isInstanceOf(IllegalStateException.class);
+
+		for (int week = 1; week <= WEEKS_PER_TURN; week++) {
+			listener.onPlaybackTick(room, 1, week);
+		}
+		assertThat(listener.tradePrice(FixedRoomContext.ROOM_ID, "NEULBOM", 2)).isGreaterThanOrEqualTo(0L);
 	}
 
 	@Test
@@ -211,6 +232,15 @@ class MarketPhaseListenerTest {
 						.as("globalWeek=%d, defaultWeek=%d", globalWeek, defaultWeek)
 						.isEqualTo(expectedDefaulted);
 			}
+		}
+
+		if (turn < 10) {
+			// 부도 다음 턴의 매매 가격이 0인지 확인하려면, 부도난 턴의 나머지 주차도 끝까지 틱해야
+			// 그 턴이 "공개 완료"로 넘어가서 다음 턴 tradePrice가 막히지 않는다.
+			for (int week = localWeek + 1; week <= WEEKS_PER_TURN; week++) {
+				listener.onPlaybackTick(room, turn, week);
+			}
+			assertThat(listener.tradePrice(FixedRoomContext.ROOM_ID, defaultedCompany, turn + 1)).isZero();
 		}
 	}
 
