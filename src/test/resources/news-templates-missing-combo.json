@@ -1,0 +1,29 @@
+[
+  {
+    "id": "news-missing-001",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 1,
+    "headline": "증시 전반 소폭 상승 1",
+    "body": "본문 1"
+  },
+  {
+    "id": "news-missing-002",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 1,
+    "headline": "증시 전반 소폭 상승 2",
+    "body": "본문 2"
+  },
+  {
+    "id": "news-missing-003",
+    "target": "MARKET",
+    "targetId": null,
+    "direction": "UP",
+    "strength": 1,
+    "headline": "증시 전반 소폭 상승 3",
+    "body": "본문 3"
+  }
+]

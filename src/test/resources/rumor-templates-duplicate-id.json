@@ -1,0 +1,14 @@
+[
+  {
+    "id": "rumor-dup-001",
+    "companyCode": "NEULBOM",
+    "direction": "UP",
+    "text": "삐삐로 좋은 소식이 돈다더라."
+  },
+  {
+    "id": "rumor-dup-001",
+    "companyCode": "NEULBOM",
+    "direction": "DOWN",
+    "text": "삐삐로 안 좋은 소식이 돈다더라."
+  }
+]

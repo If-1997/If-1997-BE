@@ -1,0 +1,11 @@
+[
+  {
+    "id": "news-unknown-company-001",
+    "target": "COMPANY",
+    "targetId": "FAKECO",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "모르는 회사, 소폭 상승",
+    "body": "테스트용으로 존재하지 않는 회사 코드다."
+  }
+]
