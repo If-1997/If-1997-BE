@@ -23,7 +23,10 @@ class GameScriptTest {
 		Map<Integer, List<RumorEvent>> rumors = new LinkedHashMap<>();
 		rumors.put(1, new java.util.ArrayList<>());
 
-		return new GameScript(scenario, candles, news, rumors);
+		Map<String, Integer> defaults = new LinkedHashMap<>();
+		defaults.put("TAESAN", 300);
+
+		return new GameScript(scenario, candles, news, rumors, defaults);
 	}
 
 	@Test
@@ -54,10 +57,35 @@ class GameScriptTest {
 				new Scenario(CrisisSeverity.NORMAL, RecoverySpeed.FAST, BoomSector.EXPORT),
 				candles,
 				Map.of(),
+				Map.of(),
 				Map.of());
 
 		original.add(new Candle(2, 1, 1, 1, 1));
 
 		assertThat(script.candles().get("NEULBOM")).hasSize(1);
+	}
+
+	@Test
+	void defaults_맵은_수정할_수_없다() {
+		GameScript script = sample();
+
+		assertThatThrownBy(() -> script.defaults().put("X", 1)).isInstanceOf(UnsupportedOperationException.class);
+	}
+
+	@Test
+	void 생성자에_넘긴_원본_defaults_맵을_나중에_바꿔도_GameScript는_영향받지_않는다() {
+		Map<String, Integer> originalDefaults = new LinkedHashMap<>();
+		originalDefaults.put("TAESAN", 300);
+
+		GameScript script = new GameScript(
+				new Scenario(CrisisSeverity.NORMAL, RecoverySpeed.FAST, BoomSector.EXPORT),
+				Map.of(),
+				Map.of(),
+				Map.of(),
+				originalDefaults);
+
+		originalDefaults.put("DAON", 400);
+
+		assertThat(script.defaults()).hasSize(1);
 	}
 }
