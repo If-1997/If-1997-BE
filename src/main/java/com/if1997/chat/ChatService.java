@@ -24,9 +24,9 @@ import com.if1997.room.RoomRegistry;
 import com.if1997.room.RoomStatus;
 
 /**
- * 채팅 (모듈 11, F11-1): 같이 하기의 대기실과 게임 중에 200자까지, 자리마다 초당 2개까지 보낸다.
+ * 채팅 (모듈 11, F11-1): 같이 하기의 대기실과 게임 중에 200자까지, 한 사람이 초당 2개까지 보낸다.
  *
- * 검사와 기록과 알림을 한 방 락 안에서 한다. 그래서 같은 자리가 동시에 보내도 속도 제한이 지켜지고,
+ * 검사와 기록과 알림을 한 방 락 안에서 한다. 그래서 같은 사람이 동시에 보내도 속도 제한이 지켜지고,
  * 방 전체가 받는 CHAT 순서가 버퍼 순서와 같다. 방 정리(F3-4)도 같은 락 안에서 닫힘 표시를 하므로,
  * 정리된 방에 버퍼가 다시 생기지 않는다.
  *
@@ -76,11 +76,12 @@ public class ChatService implements SnapshotPart, RoomCloseListener {
 
 			ChatBuffer buffer = buffersByRoomId.computeIfAbsent(roomId, id -> new ChatBuffer());
 			Instant now = clock.instant();
-			if (!buffer.canSend(seat.seat(), now)) {
+			String senderKey = principal.identityKey();
+			if (!buffer.canSend(senderKey, now)) {
 				throw new ApiException(ErrorCode.CHAT_RATE_LIMITED);
 			}
 			ChatPayload message = new ChatPayload(seat.seat(), seat.nickname(), stripped, now.toEpochMilli());
-			buffer.append(message, now);
+			buffer.append(senderKey, message, now);
 			notifyRoom(roomBroadcaster, roomId, ChatEvents.CHAT, message);
 			return message;
 		});

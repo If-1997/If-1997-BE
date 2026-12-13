@@ -161,7 +161,7 @@ class ChatServiceTest {
 	}
 
 	@Test
-	void 속도_제한은_자리마다_따로_센다() {
+	void 속도_제한은_사람마다_따로_센다() {
 		Room room = multiRoom(2);
 
 		chatService.send(guest("0"), room.roomId(), "하나");
@@ -169,6 +169,35 @@ class ChatServiceTest {
 		chatService.send(guest("1"), room.roomId(), "나도");
 
 		assertThat(chats()).hasSize(3);
+	}
+
+	@Test
+	void 나간_자리에_새로_앉은_사람은_앞사람의_전송_기록을_물려받지_않는다() {
+		Room room = multiRoom(3);
+		chatService.send(guest("1"), room.roomId(), "하나");
+		chatService.send(guest("1"), room.roomId(), "둘");
+		roomService.leave(guest("1"), room.roomId());
+
+		roomService.joinByInviteCode(guest("7"), room.inviteCode());
+		assertThat(room.seatOf(guest("7")).orElseThrow().seat()).isEqualTo(1);
+		chatService.send(guest("7"), room.roomId(), "처음 왔어요");
+
+		assertThat(chats()).extracting(sent -> ((ChatPayload) sent.payload()).text())
+				.containsExactly("하나", "둘", "처음 왔어요");
+	}
+
+	@Test
+	void 나갔다가_다른_자리로_다시_들어와도_속도_제한은_이어진다() {
+		Room room = multiRoom(3);
+		chatService.send(guest("1"), room.roomId(), "하나");
+		chatService.send(guest("1"), room.roomId(), "둘");
+		roomService.leave(guest("1"), room.roomId());
+		roomService.joinByInviteCode(guest("7"), room.inviteCode());
+
+		roomService.joinByInviteCode(guest("1"), room.inviteCode());
+		assertThat(room.seatOf(guest("1")).orElseThrow().seat()).isEqualTo(3);
+
+		assertRejected(() -> chatService.send(guest("1"), room.roomId(), "셋"), ErrorCode.CHAT_RATE_LIMITED);
 	}
 
 	@Test
