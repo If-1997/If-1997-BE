@@ -9,6 +9,8 @@ import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import static com.if1997.common.broadcast.RoomNotifications.notifyRoom;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -104,7 +106,7 @@ public class RoomService {
 				return new JoinResult(room.roomId(), existing.get().seat());
 			}
 			Seat seat = takeSeat(room, principal);
-			notifyRoom(room.roomId(), RoomEvents.PLAYER_JOINED, PlayerEventPayload.from(seat));
+			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_JOINED, PlayerEventPayload.from(seat));
 			return new JoinResult(room.roomId(), seat.seat());
 		});
 	}
@@ -129,7 +131,7 @@ public class RoomService {
 	 * 방장이 나가면 남은 사람 중 가장 먼저 들어온 사람이 이어받는다 (F3-3).
 	 * 마지막 사람이 나가면 방을 정리해 roomId와 초대 코드로 더 찾을 수 없게 한다 (F3-4).
 	 * 자리 비우기, 방 배정 풀기, 방장 이어받기를 모두 끝낸 뒤에 PLAYER_LEFT와 HOST_CHANGED를 보낸다.
-	 * 알림 전송이 실패해도 나가기는 성공으로 끝난다 (notifyRoom 참고).
+	 * 알림 전송이 실패해도 나가기는 성공으로 끝난다 (RoomNotifications 참고).
 	 * 대기실에서만 자리를 비운다. 게임 중에는 자리를 지우면 자리 번호로 묶인 장부와 순위가 깨지므로
 	 * 지금은 자리를 그대로 둔다. 게임 중 나가기를 어떻게 보여줄지는 F4·F12 담당과 정한다.
 	 */
@@ -152,8 +154,8 @@ public class RoomService {
 				closeRoom(room);
 			}
 
-			notifyRoom(room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat));
-			newHostSeat.ifPresent(hostSeat -> notifyRoom(
+			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat));
+			newHostSeat.ifPresent(hostSeat -> notifyRoom(roomBroadcaster,
 					room.roomId(), RoomEvents.HOST_CHANGED, new HostChangedPayload(hostSeat)));
 			return null;
 		});
@@ -193,7 +195,7 @@ public class RoomService {
 						return false;
 					}
 					closeRoom(room);
-					notifyRoom(room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.idle());
+					notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.idle());
 					return true;
 				});
 				if (closedNow) {
@@ -232,20 +234,6 @@ public class RoomService {
 	private static void requireOpen(Room room) {
 		if (room.isClosed()) {
 			throw new ApiException(ErrorCode.ROOM_NOT_FOUND);
-		}
-	}
-
-	/**
-	 * 방 전체에 알림을 보낸다. 전송이 실패해도 예외를 밖으로 내보내지 않고 로그만 남긴다.
-	 * 방 상태가 기준이고 알림은 최선을 다해 보내는 것이라, 이미 끝난 상태 변경을 실패로 만들지 않기 위해서다.
-	 * 놓친 알림은 클라이언트가 seq 빈칸 감지(F2-2)나 재접속 스냅샷(F12)으로 따라잡는다.
-	 * 알림마다 따로 잡으므로, 앞의 알림이 실패해도 뒤의 알림은 보낸다.
-	 */
-	private void notifyRoom(String roomId, String type, Object payload) {
-		try {
-			roomBroadcaster.toRoom(roomId, type, payload);
-		} catch (RuntimeException e) {
-			log.warn("방 알림 전송 실패: roomId={}, type={}", roomId, type, e);
 		}
 	}
 

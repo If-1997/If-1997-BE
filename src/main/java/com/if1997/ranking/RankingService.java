@@ -8,6 +8,8 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static com.if1997.common.broadcast.RoomNotifications.notifyRoom;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
@@ -90,7 +92,7 @@ public class RankingService implements PhaseListener {
 		room.withLock(() -> {
 			Ranking ranking = rankAt(room, turn);
 			state.latest = ranking;
-			notifyRoom(room.roomId(), RankingEvents.RANKING_UPDATED, RankingUpdatedPayload.from(ranking));
+			notifyRoom(roomBroadcaster, room.roomId(), RankingEvents.RANKING_UPDATED, RankingUpdatedPayload.from(ranking));
 			return null;
 		});
 	}
@@ -110,7 +112,7 @@ public class RankingService implements PhaseListener {
 				GameResult result = finalResult(room, state.gameId, rankAt(room, FINAL_TURN));
 				// 결과를 먼저 남긴 뒤에 알린다. GAME_FINISHED를 받은 클라이언트가 바로 /result를 불러도 결과가 있게 하려는 것이다.
 				gameResultStore.save(result);
-				notifyRoom(room.roomId(), RankingEvents.GAME_FINISHED, new GameFinishedPayload(state.gameId));
+				notifyRoom(roomBroadcaster, room.roomId(), RankingEvents.GAME_FINISHED, new GameFinishedPayload(state.gameId));
 				return null;
 			});
 		} finally {
@@ -156,15 +158,6 @@ public class RankingService implements PhaseListener {
 				})
 				.toList();
 		return new GameResult(gameId, room.roomId(), room.mode(), marketView.reveal(room.roomId()), players);
-	}
-
-	/** 방 전체에 알린다. 실패해도 계산한 순위·결과를 되돌리지 않고 로그만 남긴다 (RoomService.notifyRoom과 같은 이유). */
-	private void notifyRoom(String roomId, String type, Object payload) {
-		try {
-			roomBroadcaster.toRoom(roomId, type, payload);
-		} catch (RuntimeException e) {
-			log.warn("방 알림 전송 실패: roomId={}, type={}", roomId, type, e);
-		}
 	}
 
 	/** 방 하나의 순위 상태. latest는 방 락 안에서만 바꾸고, 스냅샷(SnapshotPart "ranking", 후속)에서 읽는다. */
