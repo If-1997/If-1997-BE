@@ -9,6 +9,8 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import static com.if1997.common.broadcast.RoomNotifications.notifyRoom;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -118,7 +120,7 @@ public class GameLoopService implements RoomCloseListener {
 			ActiveGame game = new ActiveGame(room, new GameLoopState(UUID.randomUUID().toString()));
 			gameRegistry.save(game);
 
-			notifyRoom(room, GameEvents.GAME_STARTED, GameStartedPayload.of(game.gameId(), seats));
+			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.GAME_STARTED, GameStartedPayload.of(game.gameId(), seats));
 			callListeners("onGameStart", listener -> listener.onGameStart(room, game.gameId()));
 			enterPhase(game, 1, Phase.NEWS);
 			return game.gameId();
@@ -151,7 +153,7 @@ public class GameLoopService implements RoomCloseListener {
 			state.markReadyRequestProcessed(seat, requestId);
 			room.recordActivity(clock.instant());
 			if (state.setReady(seat, ready)) {
-				notifyRoom(room, GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()));
+				notifyRoom(roomBroadcaster, room.roomId(), GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()));
 			}
 			// TODO F12: 지금은 준비 완료 요청이 올 때만 다시 판단한다. 접속이 끊겨 남은 사람이 모두 준비한 상태가 되면
 			// 끊김 처리 쪽에서도 이 판단을 다시 해야 한다. 혼자 하기에서 유일한 자리가 끊기면 사고팔기가 끝나지 않는다.
@@ -192,7 +194,7 @@ public class GameLoopService implements RoomCloseListener {
 		Instant endsAt = duration == null ? null : now.plus(duration);
 		long version = state.enter(turn, phase, now, endsAt);
 
-		notifyRoom(room, GameEvents.PHASE_CHANGED,
+		notifyRoom(roomBroadcaster, room.roomId(), GameEvents.PHASE_CHANGED,
 				new PhaseChangedPayload(turn, phase, endsAt == null ? null : endsAt.toEpochMilli()));
 		callListeners("onPhaseStart", listener -> listener.onPhaseStart(room, turn, phase));
 
@@ -315,15 +317,6 @@ public class GameLoopService implements RoomCloseListener {
 			} catch (RuntimeException e) {
 				log.error("PhaseListener 실패: listener={}, event={}", listener.getClass().getName(), event, e);
 			}
-		}
-	}
-
-	/** 방 전체에 알린다. 실패해도 상태 변경을 되돌리지 않고 로그만 남긴다 (RoomService.notifyRoom과 같은 이유). */
-	private void notifyRoom(Room room, String type, Object payload) {
-		try {
-			roomBroadcaster.toRoom(room.roomId(), type, payload);
-		} catch (RuntimeException e) {
-			log.warn("방 알림 전송 실패: roomId={}, type={}", room.roomId(), type, e);
 		}
 	}
 
