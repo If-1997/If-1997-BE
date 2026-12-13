@@ -8,7 +8,11 @@ import com.if1997.contract.model.Reveal;
  */
 public interface MarketView {
 
-	/** 턴 n의 매매 가격. n-1년의 마지막 종가다. */
+	/**
+	 * 턴 n의 매매 가격. n-1년의 마지막 종가다. 회사가 이미 부도났으면 0을 돌려준다 — 0원에 사고팔거나
+	 * 이 값으로 나누면 안 되므로, 호출하는 쪽(8)은 주문을 처리하기 전에 {@link #isDefaulted}로
+	 * 먼저 부도 여부를 확인해야 한다.
+	 */
 	long tradePrice(String roomId, String companyCode, int turn);
 
 	/** 공개된 주까지만 돌려준다. */

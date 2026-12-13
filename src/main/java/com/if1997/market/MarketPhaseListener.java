@@ -1,0 +1,290 @@
+package com.if1997.market;
+
+import static com.if1997.common.broadcast.RoomNotifications.notifyRoom;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ThreadLocalRandom;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Service;
+
+import com.if1997.content.ContentService;
+import com.if1997.content.NewsTemplate;
+import com.if1997.content.RumorTemplate;
+import com.if1997.contract.GameScriptGenerator;
+import com.if1997.contract.MarketView;
+import com.if1997.contract.PhaseListener;
+import com.if1997.contract.RoomBroadcaster;
+import com.if1997.contract.RoomContext;
+import com.if1997.contract.model.Candle;
+import com.if1997.contract.model.GameScript;
+import com.if1997.contract.model.NewsEvent;
+import com.if1997.contract.model.Phase;
+import com.if1997.contract.model.Reveal;
+import com.if1997.contract.model.RevealedRumor;
+import com.if1997.contract.model.RumorEvent;
+import com.if1997.contract.model.Seat;
+import com.if1997.game.GameLoopService;
+import com.if1997.game.PhaseListenerOrder;
+import com.if1997.market.dto.CandlePayload;
+import com.if1997.market.dto.CandlePayload.CandleDto;
+import com.if1997.market.dto.NewsPublishedPayload;
+import com.if1997.market.dto.NewsPublishedPayload.NewsItem;
+import com.if1997.market.dto.RumorReceivedPayload;
+
+/**
+ * 시장 공개 (모듈 6, F6-2~F6-4). 게임 루프(4)가 방 락 안에서 PhaseListener로 부른다.
+ *
+ * <p>onGameStart에서 이 판의 seed를 하나 뽑는다 — 이게 유일한 난수 지점이고, 이후 모든 값은 이
+ * seed에서 결정론적으로 파생된 GameScript를 그대로 읽기만 한다 (AGENTS.md 절대 규칙 5). NEWS
+ * 단계마다 뉴스 2개와 자리별 소문 1개를 배포하고(F6-2, F6-3), 지켜보기 틱마다 주봉을 하나씩
+ * 공개한다(F6-4). 공개된 주차는 {@link MarketState}에 기록해 MarketView로 조회할 때 아직 안
+ * 지난 주차가 새어나가지 않게 막는다 (S2, S3).
+ *
+ * <p>뉴스·소문 문구는 7(콘텐츠 데이터) {@link ContentService}에서 고르는데, 조합마다 후보가 여럿이라
+ * 고르는 기준이 필요하다 — 이미 결정론적인 값들(턴·회사 코드·방향 등)만으로 해시 인덱스를 뽑아서,
+ * 같은 GameScript면 항상 같은 문구가 나오게 한다(새 난수 소스를 추가하지 않는다).
+ *
+ * <p>{@link #reveal}은 원래 F6-6(결과 공개) 몫이지만, 9(RankingService.onGameEnd)가 게임이
+ * 끝나자마자 바로 호출해 이미 실제로 쓰이고 있어 여기서 동작하는 구현을 같이 넣는다 — 그렇지
+ * 않으면 {@code !fake} 프로파일에서 MarketView 빈이 없어 기동 자체가 실패한다. 게임 진행 중
+ * 호출을 막는 안전장치(S2 방어 코드)는 아직 넣지 않았다 — #27에서 다룬다.
+ *
+ * <p>{@link #onGameEnd}에서 {@link MarketState}를 지우지 않는다 — reveal()은 실제로는 딱 한
+ * 번, RankingService.onGameEnd가 끝날 때만 불리고(결과는 그 뒤 GameResultStore에 캐시돼 /result는
+ * reveal()을 다시 안 부른다) 그 호출 순서(6→8→9→10a)가 이 클래스의 onGameEnd "뒤"에 온다 — 같은
+ * 종료 처리 묶음 안에서 나보다 늦게 불리는 리스너가 아직 쓸 데이터를, 내 onGameEnd에서 먼저
+ * 지워버릴 수는 없다는 뜻이다. 모든 리스너가 끝난 뒤에 정리할 훅이 PhaseListener엔 없어서, 결국
+ * 방이 끝난 뒤에도 MarketState가 서버가 떠 있는 동안 계속 남는다(메모리 정리는 10a/12에서 다룰 문제).
+ */
+@Service
+@Profile("!fake")
+@Order(PhaseListenerOrder.MARKET)
+public class MarketPhaseListener implements PhaseListener, MarketView {
+
+	private static final Logger log = LoggerFactory.getLogger(MarketPhaseListener.class);
+
+	private final GameScriptGenerator gameScriptGenerator;
+	private final ContentService contentService;
+	private final RoomBroadcaster roomBroadcaster;
+	private final ConcurrentMap<String, MarketState> statesByRoomId = new ConcurrentHashMap<>();
+
+	public MarketPhaseListener(
+			GameScriptGenerator gameScriptGenerator, ContentService contentService, RoomBroadcaster roomBroadcaster) {
+		this.gameScriptGenerator = gameScriptGenerator;
+		this.contentService = contentService;
+		this.roomBroadcaster = roomBroadcaster;
+	}
+
+	@Override
+	public void onGameStart(RoomContext room, String gameId) {
+		List<Seat> seats = room.seats();
+		long seed = ThreadLocalRandom.current().nextLong();
+		GameScript script = gameScriptGenerator.generate(seed, seats.size());
+		List<Integer> seatNumbers = seats.stream().map(Seat::seat).toList();
+		statesByRoomId.put(room.roomId(), new MarketState(seed, script, seatNumbers));
+	}
+
+	@Override
+	public void onPhaseStart(RoomContext room, int turn, Phase phase) {
+		if (phase != Phase.NEWS) {
+			return;
+		}
+		MarketState state = statesByRoomId.get(room.roomId());
+		if (state == null) {
+			log.warn("시작하지 않은 게임의 뉴스·소문 배포 요청: roomId={}, turn={}", room.roomId(), turn);
+			return;
+		}
+		publishNews(room.roomId(), state, turn);
+		publishRumors(room, state, turn);
+	}
+
+	@Override
+	public void onPlaybackTick(RoomContext room, int turn, int week) {
+		MarketState state = statesByRoomId.get(room.roomId());
+		if (state == null) {
+			log.warn("시작하지 않은 게임의 주봉 공개 요청: roomId={}, turn={}, week={}", room.roomId(), turn, week);
+			return;
+		}
+		// 상태를 먼저 갱신하고 나서 알린다 — 반대 순서면, 알림을 받은 클라이언트(혹은 다른 스레드의
+		// REST 요청)가 그 즉시 조회했을 때 아직 revealedGlobalWeek가 안 올라가 있어 "공개 안 됨"으로
+		// 잘못 걸릴 수 있다(리뷰에서 지적됨).
+		state.markRevealed(turn, week);
+		notifyRoom(roomBroadcaster, room.roomId(), MarketEvents.CANDLE, candlePayload(state.script(), turn, week));
+	}
+
+	@Override
+	public void onGameEnd(RoomContext room, boolean aborted) {
+		// 아무것도 안 함 — MarketState는 reveal() 조회를 위해 남겨둔다 (클래스 Javadoc 참고).
+	}
+
+	/**
+	 * 같은 턴의 뉴스 2개가 대상·방향·세기까지 똑같이 뽑히면(엔진 기준 턴당 약 1/18) pick() 키가
+	 * 같아져 같은 문구가 두 번 나갈 수 있었다(리뷰에서 지적됨) — 이미 고른 문구 id는 그 턴 안에서
+	 * 제외하고 고른다. ContentService가 조합마다 문구를 최소 3개 보장하므로(뉴스는 한 턴에 2개뿐),
+	 * 하나를 제외해도 항상 고를 후보가 남는다.
+	 */
+	private void publishNews(String roomId, MarketState state, int turn) {
+		GameScript script = state.script();
+		List<NewsEvent> events = script.news().get(turn);
+		Map<String, Long> startPrices = turnStartPrices(state, turn); // 미공개 주차 가드 포함 — tradePrice와 같은 값
+		List<NewsItem> items = new ArrayList<>(events.size());
+		Set<String> usedTemplateIds = new HashSet<>();
+		for (NewsEvent event : events) {
+			List<NewsTemplate> templates = contentService.findNewsTemplates(
+					event.target(), event.targetId(), event.direction(), event.strength());
+			NewsTemplate template = pickUnused(templates, usedTemplateIds,
+					turn, event.target().name(), event.targetId(), event.direction().name(), event.strength());
+			usedTemplateIds.add(template.id());
+			items.add(new NewsItem(
+					event.target(), event.targetId(), event.direction(), event.strength(),
+					template.headline(), template.body()));
+		}
+		notifyRoom(roomBroadcaster, roomId, MarketEvents.NEWS_PUBLISHED,
+				new NewsPublishedPayload(turn, items, startPrices));
+	}
+
+	/** 좌석 번호는 onGameStart 때 찍어 둔 스냅샷(state.seatNumbers())을 쓴다 — reveal()과 같은 소스로 통일해서
+	 * "소문이 실제로 간 자리"와 "결과 공개 때 보여주는 자리"가 항상 같은 기준으로 매겨지게 한다. */
+	private void publishRumors(RoomContext room, MarketState state, int turn) {
+		List<RumorEvent> rumors = state.script().rumors().get(turn);
+		List<Integer> seatNumbers = state.seatNumbers();
+		int count = Math.min(rumors.size(), seatNumbers.size());
+		for (int i = 0; i < count; i++) {
+			RumorEvent rumor = rumors.get(i);
+			List<RumorTemplate> templates = contentService.findRumorTemplates(rumor.companyCode(), rumor.direction());
+			RumorTemplate template = pick(templates, turn, i, rumor.companyCode(), rumor.direction().name());
+			notifySeat(room.roomId(), seatNumbers.get(i), MarketEvents.RUMOR_RECEIVED,
+					new RumorReceivedPayload(turn, template.text()));
+		}
+	}
+
+	/**
+	 * 그 턴 1주차 시가 = n-1턴 마지막 종가 (1턴이면 basePrice) — {@link #tradePrice}와 같은 값이다.
+	 * tradePrice/revealedClose/isDefaulted와 똑같이 미공개 주차 가드를 거친다 — 가드 없이 방 전체에
+	 * 뿌리는 경로였다면, 이전 턴이 다 안 지난 채로 NEWS가 잘못 불려도 조용히 미래 정보가 샐 수
+	 * 있었다(리뷰에서 지적됨).
+	 */
+	private Map<String, Long> turnStartPrices(MarketState state, int turn) {
+		requireRevealed(state, turn - 1, GameLoopService.WEEKS_PER_TURN);
+		Map<String, Long> prices = new LinkedHashMap<>();
+		int listIndex = (turn - 1) * GameLoopService.WEEKS_PER_TURN;
+		for (Map.Entry<String, List<Candle>> entry : state.script().candles().entrySet()) {
+			prices.put(entry.getKey(), entry.getValue().get(listIndex).open());
+		}
+		return prices;
+	}
+
+	private CandlePayload candlePayload(GameScript script, int turn, int week) {
+		int listIndex = (turn - 1) * GameLoopService.WEEKS_PER_TURN + (week - 1);
+		Map<String, CandleDto> companies = new LinkedHashMap<>();
+		for (Map.Entry<String, List<Candle>> entry : script.candles().entrySet()) {
+			Candle candle = entry.getValue().get(listIndex);
+			companies.put(entry.getKey(), new CandleDto(candle.open(), candle.high(), candle.low(), candle.close()));
+		}
+		return new CandlePayload(turn, week, companies);
+	}
+
+	/**
+	 * keyParts가 전부 이미 결정론적인 값들이라, 같은 GameScript에 대해서는 항상 같은 인덱스가 나온다.
+	 * 패키지 전용 — 테스트에서 이 결정론적 선택 자체를 직접 확인한다.
+	 */
+	static <T> T pick(List<T> candidates, Object... keyParts) {
+		int index = Math.floorMod(Objects.hash(keyParts), candidates.size());
+		return candidates.get(index);
+	}
+
+	/**
+	 * usedIds에 없는 것들 중에서 고른다 — 전부 이미 썼으면(이론상으로만 가능) 원래 후보 전체에서 고른다.
+	 * 패키지 전용 — 테스트에서 "같은 턴 안 중복 방지" 자체를 직접 확인한다.
+	 */
+	static NewsTemplate pickUnused(List<NewsTemplate> candidates, Set<String> usedIds, Object... keyParts) {
+		List<NewsTemplate> unused = candidates.stream().filter(t -> !usedIds.contains(t.id())).toList();
+		List<NewsTemplate> pool = unused.isEmpty() ? candidates : unused;
+		return pick(pool, keyParts);
+	}
+
+	// ----- MarketView -----
+
+	@Override
+	public long tradePrice(String roomId, String companyCode, int turn) {
+		MarketState state = requireState(roomId);
+		// 턴 n의 매매 가격(=n-1턴 마지막 종가)은 n-1턴이 다 지나야 아는 값이다. turn을 미리(아직
+		// 지켜보기가 안 끝난 턴으로) 넘기면 아직 공개 안 된 주차가 새어나갈 수 있어 revealedClose와
+		// 똑같이 막는다(리뷰에서 지적됨). turn=1이면 n-1=0턴 52주 공개 여부를 묻는 셈인데,
+		// revealedGlobalWeek가 항상 0에서 시작해 이 경우는 항상 통과한다(게임 시작 가격은 항상 앎).
+		requireRevealed(state, turn - 1, GameLoopService.WEEKS_PER_TURN);
+		int listIndex = (turn - 1) * GameLoopService.WEEKS_PER_TURN;
+		return state.script().candles().get(companyCode).get(listIndex).open();
+	}
+
+	@Override
+	public long revealedClose(String roomId, String companyCode, int turn, int week) {
+		MarketState state = requireState(roomId);
+		requireRevealed(state, turn, week);
+		int listIndex = (turn - 1) * GameLoopService.WEEKS_PER_TURN + (week - 1);
+		return state.script().candles().get(companyCode).get(listIndex).close();
+	}
+
+	@Override
+	public boolean isDefaulted(String roomId, String companyCode, int turn, int week) {
+		MarketState state = requireState(roomId);
+		requireRevealed(state, turn, week);
+		Integer defaultWeek = state.script().defaults().get(companyCode);
+		int globalWeek = (turn - 1) * GameLoopService.WEEKS_PER_TURN + week;
+		return defaultWeek != null && globalWeek >= defaultWeek;
+	}
+
+	@Override
+	public Reveal reveal(String roomId) {
+		MarketState state = requireState(roomId);
+		GameScript script = state.script();
+		List<Integer> seatNumbers = state.seatNumbers();
+		List<RevealedRumor> revealed = new ArrayList<>();
+		for (Map.Entry<Integer, List<RumorEvent>> entry : script.rumors().entrySet()) {
+			int turn = entry.getKey();
+			List<RumorEvent> rumors = entry.getValue();
+			int count = Math.min(rumors.size(), seatNumbers.size());
+			for (int i = 0; i < count; i++) {
+				RumorEvent rumor = rumors.get(i);
+				revealed.add(new RevealedRumor(turn, seatNumbers.get(i), rumor.companyCode(), rumor.direction(), rumor.genuine()));
+			}
+		}
+		return new Reveal(script.scenario(), revealed);
+	}
+
+	private MarketState requireState(String roomId) {
+		MarketState state = statesByRoomId.get(roomId);
+		if (state == null) {
+			throw new IllegalStateException("시작하지 않은 게임의 시장 조회: roomId=" + roomId);
+		}
+		return state;
+	}
+
+	private void requireRevealed(MarketState state, int turn, int week) {
+		if (!state.isRevealed(turn, week)) {
+			throw new IllegalStateException("아직 공개되지 않은 주차 조회: turn=" + turn + ", week=" + week);
+		}
+	}
+
+	/** 방 전체 알림은 공용 {@link com.if1997.common.broadcast.RoomNotifications#notifyRoom}을 쓴다(#46). 자리별
+	 * 알림은 아직 공용 헬퍼가 없어 직접 구현한다. */
+	private void notifySeat(String roomId, int seat, String type, Object payload) {
+		try {
+			roomBroadcaster.toSeat(roomId, seat, type, payload);
+		} catch (RuntimeException e) {
+			log.warn("자리 알림 전송 실패: roomId={}, seat={}, type={}", roomId, seat, type, e);
+		}
+	}
+}

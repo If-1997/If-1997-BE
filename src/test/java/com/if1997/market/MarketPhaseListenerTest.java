@@ -1,0 +1,315 @@
+package com.if1997.market;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.lang.reflect.RecordComponent;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import tools.jackson.databind.ObjectMapper;
+
+import com.if1997.content.ContentService;
+import com.if1997.content.NewsTemplate;
+import com.if1997.contract.GameScriptGenerator;
+import com.if1997.contract.fake.FixedRoomContext;
+import com.if1997.contract.fake.RecordingRoomBroadcaster;
+import com.if1997.contract.fake.RecordingRoomBroadcaster.Sent;
+import com.if1997.contract.model.Direction;
+import com.if1997.contract.model.GameScript;
+import com.if1997.contract.model.NewsTarget;
+import com.if1997.contract.model.Phase;
+import com.if1997.contract.model.Reveal;
+import com.if1997.engine.StockPriceEngine;
+import com.if1997.market.dto.CandlePayload;
+import com.if1997.market.dto.NewsPublishedPayload;
+import com.if1997.market.dto.RumorReceivedPayload;
+
+class MarketPhaseListenerTest {
+
+	/** 테스트를 재현 가능하게 만드는 고정 seed. 엔진 자체는 그대로 쓰되, 바깥에서 받은 seed를 무시하고 이 값으로 고정한다. */
+	private static final long FIXED_SEED = 42L;
+	private static final int WEEKS_PER_TURN = 52;
+
+	private final RecordingRoomBroadcaster broadcaster = new RecordingRoomBroadcaster();
+	private final ContentService contentService =
+			new ContentService(new ObjectMapper(), new CompanyService(new ObjectMapper()));
+
+	private MarketPhaseListener listenerWithSeed(long seed) {
+		StockPriceEngine engine = new StockPriceEngine();
+		GameScriptGenerator fixedSeedGenerator = (ignoredSeed, seatCount) -> engine.generate(seed, seatCount);
+		return new MarketPhaseListener(fixedSeedGenerator, contentService, broadcaster);
+	}
+
+	private MarketPhaseListener listener() {
+		return listenerWithSeed(FIXED_SEED);
+	}
+
+	private List<Sent> sentOfType(String type) {
+		return broadcaster.sent().stream().filter(sent -> sent.type().equals(type)).toList();
+	}
+
+	@Test
+	@DisplayName("NEWS 단계가 시작되면 뉴스 2개가 방 전체에 정확히 1번 간다")
+	void publishesExactlyOneNewsEventWithTwoItems() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		listener.onPhaseStart(room, 1, Phase.NEWS);
+
+		List<Sent> sent = sentOfType(MarketEvents.NEWS_PUBLISHED);
+		assertThat(sent).hasSize(1);
+		Sent newsSent = sent.get(0);
+		assertThat(newsSent.seat()).isNull();
+		assertThat(newsSent.roomId()).isEqualTo(FixedRoomContext.ROOM_ID);
+		NewsPublishedPayload payload = (NewsPublishedPayload) newsSent.payload();
+		assertThat(payload.turn()).isEqualTo(1);
+		assertThat(payload.news()).hasSize(2);
+		assertThat(payload.startPrices()).hasSize(6);
+		payload.startPrices().values().forEach(price -> assertThat(price).isGreaterThan(0L));
+	}
+
+	@Test
+	@DisplayName("1턴이 다 지나기 전에 2턴 NEWS를 부르면 턴 시작 가격 조회가 막힌다")
+	void newsPublishingBlocksTurnStartPricesIfPreviousTurnNotFullyRevealed() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		assertThatThrownBy(() -> listener.onPhaseStart(room, 2, Phase.NEWS))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	@DisplayName("턴 시작 가격과 tradePrice는 1턴뿐 아니라 2턴에서도 같은 값을 가리킨다")
+	void turnStartPriceAndTradePriceAgreeOnTurnTwo() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+		for (int week = 1; week <= WEEKS_PER_TURN; week++) {
+			listener.onPlaybackTick(room, 1, week); // 2턴 시작 가격은 1턴이 다 지나야 공개된다
+		}
+
+		listener.onPhaseStart(room, 2, Phase.NEWS);
+
+		NewsPublishedPayload payload = (NewsPublishedPayload) sentOfType(MarketEvents.NEWS_PUBLISHED).get(0).payload();
+		assertThat(payload.turn()).isEqualTo(2);
+		for (Map.Entry<String, Long> entry : payload.startPrices().entrySet()) {
+			long tradePrice = listener.tradePrice(FixedRoomContext.ROOM_ID, entry.getKey(), 2);
+			assertThat(tradePrice).isEqualTo(entry.getValue());
+		}
+	}
+
+	@Test
+	@DisplayName("tradePrice도 아직 안 지난 턴을 조회하면 예외가 나고, 1턴은 처음부터 바로 조회된다")
+	void tradePriceBlocksAFutureTurnButTurnOneIsAlwaysAvailable() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		assertThat(listener.tradePrice(FixedRoomContext.ROOM_ID, "NEULBOM", 1)).isGreaterThan(0L);
+
+		assertThatThrownBy(() -> listener.tradePrice(FixedRoomContext.ROOM_ID, "NEULBOM", 2))
+				.isInstanceOf(IllegalStateException.class);
+
+		for (int week = 1; week <= WEEKS_PER_TURN; week++) {
+			listener.onPlaybackTick(room, 1, week);
+		}
+		assertThat(listener.tradePrice(FixedRoomContext.ROOM_ID, "NEULBOM", 2)).isGreaterThanOrEqualTo(0L);
+	}
+
+	@Test
+	@DisplayName("각 자리는 자기 소문 1개만 자기 seat 번호로만 받는다")
+	void deliversExactlyOneRumorPerSeatToThatSeatOnly() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		listener.onPhaseStart(room, 1, Phase.NEWS);
+
+		List<Sent> sent = sentOfType(MarketEvents.RUMOR_RECEIVED);
+		assertThat(sent).hasSize(2);
+		Set<Integer> seats = sent.stream().map(Sent::seat).collect(Collectors.toSet());
+		assertThat(seats).containsExactlyInAnyOrder(0, 1);
+		for (Sent s : sent) {
+			RumorReceivedPayload payload = (RumorReceivedPayload) s.payload();
+			assertThat(payload.turn()).isEqualTo(1);
+			assertThat(payload.text()).isNotBlank();
+		}
+	}
+
+	@Test
+	@DisplayName("RumorReceivedPayload는 turn과 text 필드만 가진다")
+	void rumorReceivedPayloadOnlyHasTurnAndText() {
+		RecordComponent[] components = RumorReceivedPayload.class.getRecordComponents();
+
+		assertThat(components).extracting(RecordComponent::getName).containsExactlyInAnyOrder("turn", "text");
+	}
+
+	@Test
+	@DisplayName("onPlaybackTick이 호출될 때마다 CANDLE이 정확히 1개 전송되고 52번 호출되면 그 턴 전체가 공개된다")
+	void publishesOneCandlePerTickAndFiftyTwoRevealsTheWholeTurn() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		for (int week = 1; week <= WEEKS_PER_TURN; week++) {
+			listener.onPlaybackTick(room, 1, week);
+		}
+
+		List<Sent> sent = sentOfType(MarketEvents.CANDLE);
+		assertThat(sent).hasSize(WEEKS_PER_TURN);
+		for (int week = 1; week <= WEEKS_PER_TURN; week++) {
+			CandlePayload payload = (CandlePayload) sent.get(week - 1).payload();
+			assertThat(payload.turn()).isEqualTo(1);
+			assertThat(payload.week()).isEqualTo(week);
+			assertThat(payload.companies()).hasSize(6);
+		}
+	}
+
+	@Test
+	@DisplayName("아직 공개되지 않은 주차를 조회하면 예외가 나고 방금 공개된 주차는 정상적으로 나온다")
+	void blocksUnrevealedWeekAndAllowsJustRevealedWeek() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		assertThatThrownBy(() -> listener.revealedClose(FixedRoomContext.ROOM_ID, "NEULBOM", 1, 1))
+				.isInstanceOf(IllegalStateException.class);
+
+		listener.onPlaybackTick(room, 1, 1);
+		assertThat(listener.revealedClose(FixedRoomContext.ROOM_ID, "NEULBOM", 1, 1)).isGreaterThanOrEqualTo(0L);
+
+		assertThatThrownBy(() -> listener.revealedClose(FixedRoomContext.ROOM_ID, "NEULBOM", 1, 2))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	@DisplayName("부도 여부도 아직 공개되지 않은 주차를 조회하면 예외가 나고 방금 공개된 주차는 정상적으로 나온다")
+	void blocksUnrevealedWeekForDefaultCheckToo() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		assertThatThrownBy(() -> listener.isDefaulted(FixedRoomContext.ROOM_ID, "NEULBOM", 1, 1))
+				.isInstanceOf(IllegalStateException.class);
+
+		listener.onPlaybackTick(room, 1, 1);
+		assertThat(listener.isDefaulted(FixedRoomContext.ROOM_ID, "NEULBOM", 1, 1)).isFalse();
+
+		assertThatThrownBy(() -> listener.isDefaulted(FixedRoomContext.ROOM_ID, "NEULBOM", 1, 2))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	@DisplayName("실제로 부도난 회사는 부도 전엔 false, 부도난 주부터는 true를 돌려준다")
+	void isDefaultedTurnsTrueExactlyFromTheDefaultWeek() {
+		long seedWithDefault = -1;
+		String defaultedCompany = null;
+		int defaultWeek = -1;
+		for (long seed = 0; seed < 500; seed++) {
+			GameScript script = new StockPriceEngine().generate(seed, 2);
+			if (!script.defaults().isEmpty()) {
+				seedWithDefault = seed;
+				Map.Entry<String, Integer> entry = script.defaults().entrySet().iterator().next();
+				defaultedCompany = entry.getKey();
+				defaultWeek = entry.getValue();
+				break;
+			}
+		}
+		assertThat(seedWithDefault).as("500개 seed 안에서 부도가 한 번도 안 나서 검증 못 함").isNotEqualTo(-1);
+
+		MarketPhaseListener listener = listenerWithSeed(seedWithDefault);
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		int turn = ((defaultWeek - 1) / WEEKS_PER_TURN) + 1;
+		int localWeek = ((defaultWeek - 1) % WEEKS_PER_TURN) + 1;
+		int globalWeek = 0;
+		for (int t = 1; t <= turn; t++) {
+			int upTo = (t == turn) ? localWeek : WEEKS_PER_TURN;
+			for (int week = 1; week <= upTo; week++) {
+				globalWeek++;
+				listener.onPlaybackTick(room, t, week);
+				boolean expectedDefaulted = globalWeek >= defaultWeek;
+				assertThat(listener.isDefaulted(FixedRoomContext.ROOM_ID, defaultedCompany, t, week))
+						.as("globalWeek=%d, defaultWeek=%d", globalWeek, defaultWeek)
+						.isEqualTo(expectedDefaulted);
+			}
+		}
+
+		if (turn < 10) {
+			// 부도 다음 턴의 매매 가격이 0인지 확인하려면, 부도난 턴의 나머지 주차도 끝까지 틱해야
+			// 그 턴이 "공개 완료"로 넘어가서 다음 턴 tradePrice가 막히지 않는다.
+			for (int week = localWeek + 1; week <= WEEKS_PER_TURN; week++) {
+				listener.onPlaybackTick(room, turn, week);
+			}
+			assertThat(listener.tradePrice(FixedRoomContext.ROOM_ID, defaultedCompany, turn + 1)).isZero();
+		}
+	}
+
+	@Test
+	@DisplayName("같은 턴 안에서 같은 조합(대상·방향·세기)의 뉴스가 겹쳐도 이미 쓴 문구 id는 다시 안 고른다")
+	void doesNotPickTheSameNewsTemplateTwiceInTheSameTurn() {
+		NewsTemplate first = new NewsTemplate("n1", NewsTarget.MARKET, null, Direction.UP, 1, "첫 번째 문구", "본문1");
+		NewsTemplate second = new NewsTemplate("n2", NewsTarget.MARKET, null, Direction.UP, 1, "두 번째 문구", "본문2");
+		List<NewsTemplate> candidates = List.of(first, second);
+		Set<String> usedIds = new HashSet<>();
+
+		NewsTemplate pickedFirst = MarketPhaseListener.pickUnused(candidates, usedIds, 1, "같은 키", "같은 키");
+		usedIds.add(pickedFirst.id());
+		NewsTemplate pickedSecond = MarketPhaseListener.pickUnused(candidates, usedIds, 1, "같은 키", "같은 키");
+
+		assertThat(pickedSecond.id()).isNotEqualTo(pickedFirst.id());
+	}
+
+	@Test
+	@DisplayName("pick은 같은 키면 항상 같은 값을 고른다")
+	void pickIsDeterministicForTheSameKey() {
+		List<String> candidates = List.of("a", "b", "c", "d", "e");
+
+		String first = MarketPhaseListener.pick(candidates, 3, "TAESAN", Direction.UP);
+		String second = MarketPhaseListener.pick(candidates, 3, "TAESAN", Direction.UP);
+
+		assertThat(first).isEqualTo(second);
+	}
+
+	@Test
+	@DisplayName("reveal은 시나리오와 모든 턴·모든 자리의 소문 진위를 정확히 돌려준다")
+	void revealReturnsScenarioAndEveryRumorsTruth() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		Reveal reveal = listener.reveal(FixedRoomContext.ROOM_ID);
+
+		assertThat(reveal.scenario()).isNotNull();
+		assertThat(reveal.rumors()).hasSize(10 * 2);
+		Set<String> turnSeatPairs = reveal.rumors().stream()
+				.map(r -> r.turn() + ":" + r.seat())
+				.collect(Collectors.toSet());
+		assertThat(turnSeatPairs).hasSize(20);
+		reveal.rumors().forEach(r -> assertThat(r.seat()).isIn(0, 1));
+	}
+
+	@Test
+	@DisplayName("onGameEnd 이후에도 revealedClose와 reveal이 계속 동작한다")
+	void keepsAnsweringQueriesAfterOnGameEnd() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+		listener.onPlaybackTick(room, 1, 1);
+
+		listener.onGameEnd(room, false);
+
+		assertThat(listener.revealedClose(FixedRoomContext.ROOM_ID, "NEULBOM", 1, 1)).isGreaterThanOrEqualTo(0L);
+		assertThat(listener.reveal(FixedRoomContext.ROOM_ID)).isNotNull();
+	}
+}
