@@ -16,8 +16,13 @@ import com.if1997.room.Room;
 import com.if1997.room.RoomRegistry;
 
 /**
- * 구독 요청(SUBSCRIBE)을 허용 목록으로 검사한다 (F2-1).
- * 허용되는 목적지는 두 가지뿐이고, 나머지는 모두 거절한다.
+ * 클라이언트가 보내는 STOMP 명령 중 구독(SUBSCRIBE)과 발행(SEND)을 허용 목록으로 검사한다 (F2-1).
+ *
+ * 발행: 클라이언트는 /app/ 아래로만 보낼 수 있다. 스프링의 단순 브로커는 클라이언트가 /topic이나 /user로 직접 보낸
+ * 메시지를 그대로 구독자에게 전달하므로, 막지 않으면 누구나 방 전체에 가짜 이벤트(CHAT, PHASE_CHANGED 등)를
+ * 뿌릴 수 있다. 서버 이벤트는 서버 코드(SimpMessagingTemplate)만 보낸다.
+ *
+ * 구독: 허용되는 목적지는 두 가지뿐이고, 나머지는 모두 거절한다.
  * - /topic/rooms/{roomId}: 그 방에 자리가 있는 사람만
  * - /user/queue/events: 연결된 사람 누구나 (서버가 이 사람 몫으로만 보낸다)
  *
@@ -27,6 +32,7 @@ import com.if1997.room.RoomRegistry;
  */
 public class SubscriptionAuthorizationInterceptor implements ChannelInterceptor {
 
+	static final String CLIENT_SEND_PREFIX = "/app/";
 	static final String USER_EVENTS_DESTINATION = "/user/queue/events";
 	private static final Pattern ROOM_TOPIC = Pattern.compile("^/topic/rooms/([^/]+)$");
 
@@ -41,6 +47,11 @@ public class SubscriptionAuthorizationInterceptor implements ChannelInterceptor 
 		StompHeaderAccessor accessor = StompHeaderAccessor.wrap(message);
 		if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
 			authorize(accessor);
+		} else if (StompCommand.SEND.equals(accessor.getCommand())) {
+			String destination = accessor.getDestination();
+			if (destination == null || !destination.startsWith(CLIENT_SEND_PREFIX)) {
+				throw new MessagingException("이 목적지로는 보낼 수 없습니다.");
+			}
 		}
 		return message;
 	}
