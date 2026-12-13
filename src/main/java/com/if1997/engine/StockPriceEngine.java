@@ -164,10 +164,14 @@ public class StockPriceEngine implements GameScriptGenerator {
 		return new Scenario(crisis, recovery, boomSector);
 	}
 
-	private Map<Company, double[]> emptyShocks() {
+	/**
+	 * 회사마다 연 단위(10칸) 누적 충격 배열을 만든다. 패키지 전용 — 테스트에서 배열 길이가
+	 * 주 단위(520)가 아니라 연 단위(10)로 바뀌었음을 직접 확인한다.
+	 */
+	Map<Company, double[]> emptyShocks() {
 		Map<Company, double[]> shocks = new EnumMap<>(Company.class);
 		for (Company company : COMPANIES) {
-			shocks.put(company, new double[TOTAL_WEEKS]);
+			shocks.put(company, new double[YEARS]);
 		}
 		return shocks;
 	}
@@ -190,10 +194,9 @@ public class StockPriceEngine implements GameScriptGenerator {
 		for (int i = 0; i < NEWS_PER_YEAR; i++) {
 			NewsTarget target = NewsTarget.values()[rng.nextInt(NewsTarget.values().length)];
 			int strength = 1 + rng.nextInt(3);
-			int localWeek = 1 + rng.nextInt(WEEKS_PER_YEAR);
 
 			NewsEffect effect = newsEffectFor(rng, target, scenario, year);
-			applyShock(shocks, effect.affected(), effect.direction(), strength, year, localWeek);
+			applyShock(shocks, effect.affected(), effect.direction(), strength, year);
 			yearNews.add(new NewsEvent(target, effect.targetId(), effect.direction(), strength));
 		}
 		return yearNews;
@@ -231,8 +234,7 @@ public class StockPriceEngine implements GameScriptGenerator {
 			Direction direction = rng.nextBoolean() ? Direction.UP : Direction.DOWN;
 			boolean genuine = rng.nextDouble() < RUMOR_GENUINE_PROBABILITY;
 			if (genuine) {
-				int localWeek = 1 + rng.nextInt(WEEKS_PER_YEAR);
-				applyShock(shocks, List.of(company), direction, RUMOR_SHOCK_STRENGTH, year, localWeek);
+				applyShock(shocks, List.of(company), direction, RUMOR_SHOCK_STRENGTH, year);
 			}
 			yearRumors.add(new RumorEvent(company.code(), direction, genuine));
 		}
@@ -250,12 +252,16 @@ public class StockPriceEngine implements GameScriptGenerator {
 		return drift > 0 ? Direction.UP : Direction.DOWN;
 	}
 
-	private void applyShock(Map<Company, double[]> shocks, List<Company> affected, Direction direction,
-			int strength, int year, int localWeek) {
+	/**
+	 * 뉴스·소문 충격을 특정 주가 아니라 그 회사의 그 해 누적치에 더한다. {@link #generateCandles}가
+	 * 이 연간 누적치를 52로 나눠 매주 고르게 반영한다(PRD "주가 식"의 e_{c,y}, 거시 요인과 같은
+	 * "연간 값 ÷ 52" 방식). 패키지 전용 — 테스트에서 같은 해 누적과 다른 해 독립을 직접 확인한다.
+	 */
+	void applyShock(Map<Company, double[]> shocks, List<Company> affected, Direction direction,
+			int strength, int year) {
 		double magnitude = (direction == Direction.UP ? 1 : -1) * strength * SHOCK_UNIT;
-		int week = (year - 1) * WEEKS_PER_YEAR + localWeek;
 		for (Company company : affected) {
-			shocks.get(company)[week - 1] += magnitude;
+			shocks.get(company)[year - 1] += magnitude;
 		}
 	}
 
@@ -290,7 +296,8 @@ public class StockPriceEngine implements GameScriptGenerator {
 		return Math.max(1L, Math.round(basePrice * DEFAULT_FLOOR_RATIO));
 	}
 
-	private record CandleResult(List<Candle> candles, Integer defaultWeek) {
+	/** 패키지 전용 — 테스트에서 {@link #generateCandles}를 직접 호출해 결과를 들여다본다. */
+	record CandleResult(List<Candle> candles, Integer defaultWeek) {
 	}
 
 	/**
@@ -301,8 +308,9 @@ public class StockPriceEngine implements GameScriptGenerator {
 	 * 부도 이후에도 매주 {@code rng.nextGaussian()}은 계속 뽑고 버린다 — 회사마다 순서대로
 	 * 같은 RNG를 공유하므로, 부도 시점에 따라 뽑는 횟수가 달라지면 다음 회사의 스트림 위치가
 	 * 밀려 "A가 언제 부도났는지가 B의 결과에 영향을 주는" 우연한 결합이 생기기 때문이다.
+	 * 패키지 전용 — 테스트에서 연간 충격이 52주에 고르게 나뉘어 반영되는지 직접 확인한다.
 	 */
-	private CandleResult generateCandles(RandomGenerator rng, Scenario scenario, Company company, double[] shocks) {
+	CandleResult generateCandles(RandomGenerator rng, Scenario scenario, Company company, double[] shocks) {
 		List<Candle> weeks = new ArrayList<>(TOTAL_WEEKS);
 		long price = company.basePrice();
 		long floor = defaultFloor(company.basePrice());
@@ -324,7 +332,7 @@ public class StockPriceEngine implements GameScriptGenerator {
 						? scenarioConfig.boomBonus(scenario, year)
 						: 0.0;
 				double debtDrag = company.debtSensitivity() * Math.min(m, 0.0);
-				double e = shocks[week - 1];
+				double e = shocks[year - 1] / WEEKS_PER_YEAR;
 
 				double r = (m + company.exportRatio() * f + boomBonus + debtDrag) / WEEKS_PER_YEAR
 						+ e
