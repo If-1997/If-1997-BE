@@ -386,5 +386,13 @@ class MarketPhaseListenerTest {
 				}
 			}
 		}
+
+		// 부도 틱 "이후"에도 다시 안 보내는지 확인 (AI 리뷰어 — 부도 틱까지만 확인하고 그 뒤는 확인
+		// 안 한다는 지적 반영). notifyJustDefaulted가 globalWeek==defaultWeek일 때만 쏘게
+		// 돼 있어 설계상 한 번만 발화해야 한다.
+		for (int week = localWeek + 1; week <= WEEKS_PER_TURN; week++) {
+			listener.onPlaybackTick(room, turn, week);
+		}
+		assertThat(sentOfType(MarketEvents.COMPANY_DEFAULTED)).hasSize(1);
 	}
 }
