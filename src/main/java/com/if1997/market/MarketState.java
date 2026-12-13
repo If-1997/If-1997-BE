@@ -3,19 +3,22 @@ package com.if1997.market;
 import java.util.List;
 
 import com.if1997.contract.model.GameScript;
+import com.if1997.game.GameLoopService;
 
 /**
  * 방 하나의 시장 상태. seatNumbers는 onGameStart 시점 좌석 스냅샷(리스트 인덱스 → 실제 좌석 번호,
- * GameScript.rumors()의 자리 순서와 맞춰 쓴다). revealedTurn/revealedWeek는 onPlaybackTick에서만
- * 바꾸고, 그 호출은 항상 방 락 안에서 일어난다.
+ * GameScript.rumors()의 자리 순서와 맞춰 쓴다). revealedGlobalWeek는 onPlaybackTick에서만 바꾸고
+ * (그 호출은 항상 방 락 안에서 일어난다), (turn, week) 한 쌍을 전역 주차 하나로 합쳐 원자적으로
+ * 갱신한다 — turn·week를 volatile 필드 두 개로 따로 갱신하면, 턴이 바뀌는 순간 "새 turn은 반영됐는데
+ * week는 아직 이전 턴 값"인 찰나에 락 밖에서 읽는 호출자가 아직 공개 안 된 주차를 공개된 걸로
+ * 잘못 판단할 수 있다(지금은 같은 스레드에서 순차 호출돼 안 터지지만, 미래의 락 밖 호출자를 대비).
  */
 class MarketState {
 
 	private final long seed;
 	private final GameScript script;
 	private final List<Integer> seatNumbers;
-	private volatile int revealedTurn;
-	private volatile int revealedWeek;
+	private volatile int revealedGlobalWeek;
 
 	MarketState(long seed, GameScript script, List<Integer> seatNumbers) {
 		this.seed = seed;
@@ -36,11 +39,14 @@ class MarketState {
 	}
 
 	void markRevealed(int turn, int week) {
-		this.revealedTurn = turn;
-		this.revealedWeek = week;
+		this.revealedGlobalWeek = globalWeek(turn, week);
 	}
 
 	boolean isRevealed(int turn, int week) {
-		return turn < revealedTurn || (turn == revealedTurn && week <= revealedWeek);
+		return globalWeek(turn, week) <= revealedGlobalWeek;
+	}
+
+	private static int globalWeek(int turn, int week) {
+		return (turn - 1) * GameLoopService.WEEKS_PER_TURN + week;
 	}
 }

@@ -55,9 +55,14 @@ import com.if1997.market.dto.RumorReceivedPayload;
  * <p>{@link #reveal}은 원래 F6-6(결과 공개) 몫이지만, 9(RankingService.onGameEnd)가 게임이
  * 끝나자마자 바로 호출해 이미 실제로 쓰이고 있어 여기서 동작하는 구현을 같이 넣는다 — 그렇지
  * 않으면 {@code !fake} 프로파일에서 MarketView 빈이 없어 기동 자체가 실패한다. 게임 진행 중
- * 호출을 막는 안전장치(S2 방어 코드)는 아직 넣지 않았다 — #27에서 다룬다. 같은 이유로
- * {@link #onGameEnd}에서 {@link MarketState}를 지우지 않는다 — reveal()이 게임이 끝난 한참
- * 뒤(GET /result)에도 불릴 수 있기 때문이다(메모리 정리는 10a/12에서 다룰 문제).
+ * 호출을 막는 안전장치(S2 방어 코드)는 아직 넣지 않았다 — #27에서 다룬다.
+ *
+ * <p>{@link #onGameEnd}에서 {@link MarketState}를 지우지 않는다 — reveal()은 실제로는 딱 한
+ * 번, RankingService.onGameEnd가 끝날 때만 불리고(결과는 그 뒤 GameResultStore에 캐시돼 /result는
+ * reveal()을 다시 안 부른다) 그 호출 순서(6→8→9→10a)가 이 클래스의 onGameEnd "뒤"에 온다 — 같은
+ * 종료 처리 묶음 안에서 나보다 늦게 불리는 리스너가 아직 쓸 데이터를, 내 onGameEnd에서 먼저
+ * 지워버릴 수는 없다는 뜻이다. 모든 리스너가 끝난 뒤에 정리할 훅이 PhaseListener엔 없어서, 결국
+ * 방이 끝난 뒤에도 MarketState가 서버가 떠 있는 동안 계속 남는다(메모리 정리는 10a/12에서 다룰 문제).
  */
 @Service
 @Profile("!fake")
@@ -124,7 +129,8 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		for (NewsEvent event : events) {
 			List<NewsTemplate> templates = contentService.findNewsTemplates(
 					event.target(), event.targetId(), event.direction(), event.strength());
-			NewsTemplate template = pick(templates, turn, event.target(), event.targetId(), event.direction(), event.strength());
+			NewsTemplate template = pick(
+					templates, turn, event.target().name(), event.targetId(), event.direction().name(), event.strength());
 			items.add(new NewsItem(
 					event.target(), event.targetId(), event.direction(), event.strength(),
 					template.headline(), template.body()));
@@ -132,15 +138,17 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		notifyRoom(roomId, MarketEvents.NEWS_PUBLISHED, new NewsPublishedPayload(turn, items, turnStartPrices(script, turn)));
 	}
 
+	/** 좌석 번호는 onGameStart 때 찍어 둔 스냅샷(state.seatNumbers())을 쓴다 — reveal()과 같은 소스로 통일해서
+	 * "소문이 실제로 간 자리"와 "결과 공개 때 보여주는 자리"가 항상 같은 기준으로 매겨지게 한다. */
 	private void publishRumors(RoomContext room, MarketState state, int turn) {
 		List<RumorEvent> rumors = state.script().rumors().get(turn);
-		List<Seat> seats = room.seats();
-		int count = Math.min(rumors.size(), seats.size());
+		List<Integer> seatNumbers = state.seatNumbers();
+		int count = Math.min(rumors.size(), seatNumbers.size());
 		for (int i = 0; i < count; i++) {
 			RumorEvent rumor = rumors.get(i);
 			List<RumorTemplate> templates = contentService.findRumorTemplates(rumor.companyCode(), rumor.direction());
-			RumorTemplate template = pick(templates, turn, i, rumor.companyCode(), rumor.direction());
-			notifySeat(room.roomId(), seats.get(i).seat(), MarketEvents.RUMOR_RECEIVED,
+			RumorTemplate template = pick(templates, turn, i, rumor.companyCode(), rumor.direction().name());
+			notifySeat(room.roomId(), seatNumbers.get(i), MarketEvents.RUMOR_RECEIVED,
 					new RumorReceivedPayload(turn, template.text()));
 		}
 	}

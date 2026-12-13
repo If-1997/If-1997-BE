@@ -115,6 +115,21 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
+	void 부도_여부도_아직_공개되지_않은_주차를_조회하면_예외가_나고_방금_공개된_주차는_정상적으로_나온다() {
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		assertThatThrownBy(() -> listener.isDefaulted(FixedRoomContext.ROOM_ID, "NEULBOM", 1, 1))
+				.isInstanceOf(IllegalStateException.class);
+
+		listener.onPlaybackTick(room, 1, 1);
+		assertThat(listener.isDefaulted(FixedRoomContext.ROOM_ID, "NEULBOM", 1, 1)).isFalse();
+
+		assertThatThrownBy(() -> listener.isDefaulted(FixedRoomContext.ROOM_ID, "NEULBOM", 1, 2))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
 	void pick은_같은_키면_항상_같은_값을_고른다() {
 		List<String> candidates = List.of("a", "b", "c", "d", "e");
 
