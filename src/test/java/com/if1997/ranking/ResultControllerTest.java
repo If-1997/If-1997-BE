@@ -36,7 +36,7 @@ class ResultControllerTest {
 	}
 
 	@Test
-	void 참가자는_최종_순위와_outcome과_시나리오와_소문_진위를_받는다() throws Exception {
+	void 참가자는_최종_순위와_outcome과_시나리오와_자기_소문_진위를_받는다() throws Exception {
 		GameResult sample = SampleGameResults.sample();
 		store.save(sample);
 		current = sample.players().get(1).principal();
@@ -55,12 +55,26 @@ class ResultControllerTest {
 				.andExpect(jsonPath("$.scenario.crisis").value("NORMAL"))
 				.andExpect(jsonPath("$.scenario.recovery").value("FAST"))
 				.andExpect(jsonPath("$.scenario.boomSector").value("EXPORT"))
+				.andExpect(jsonPath("$.rumors.length()").value(1))
 				.andExpect(jsonPath("$.rumors[0].turn").value(1))
+				.andExpect(jsonPath("$.rumors[0].seat").value(1))
+				.andExpect(jsonPath("$.rumors[0].companyCode").value("DAON"))
+				.andExpect(jsonPath("$.rumors[0].direction").value("DOWN"))
+				.andExpect(jsonPath("$.rumors[0].genuine").value(false));
+	}
+
+	@Test
+	void 소문_진위는_요청한_사람이_받은_소문만_돌려주고_다른_사람의_소문은_보여_주지_않는다() throws Exception {
+		GameResult sample = SampleGameResults.sample();
+		store.save(sample);
+		current = sample.players().getFirst().principal();
+
+		getResult(SampleGameResults.GAME_ID)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.rumors.length()").value(1))
 				.andExpect(jsonPath("$.rumors[0].seat").value(0))
 				.andExpect(jsonPath("$.rumors[0].companyCode").value("TAESAN"))
-				.andExpect(jsonPath("$.rumors[0].direction").value("UP"))
-				.andExpect(jsonPath("$.rumors[0].genuine").value(true))
-				.andExpect(jsonPath("$.rumors[1].genuine").value(false));
+				.andExpect(jsonPath("$.rumors[0].genuine").value(true));
 	}
 
 	@Test

@@ -23,6 +23,8 @@ import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.PlayerResult;
 import com.if1997.contract.model.Portfolio;
 import com.if1997.contract.model.Seat;
+import com.if1997.game.GameLoopService;
+import com.if1997.game.PhaseListenerOrder;
 import com.if1997.ranking.dto.GameFinishedPayload;
 import com.if1997.ranking.dto.RankingUpdatedPayload;
 
@@ -32,21 +34,24 @@ import com.if1997.ranking.dto.RankingUpdatedPayload;
  * <ul>
  * <li>매 턴 지켜보기의 52번째 틱(onPlaybackTick(turn, 52))에서 그 해 마지막 종가로 자산과 순위를 계산하고
  * RANKING_UPDATED를 보낸다. 게임 루프는 52번째 틱을 부른 뒤에 다음 단계로 넘기거나 onGameEnd를 부른다.</li>
- * <li>정상 종료(onGameEnd(false))에서는 마지막 턴의 순위를 다시 계산해 outcome과 결과 공개를 붙여 결과로 남기고
- * GAME_FINISHED를 보낸다. 마지막 틱 뒤에 바뀐 장부가 있어도(예: 긴급 매도, P2) 최종 결과에 반영하기 위해서다.</li>
- * <li>중단(onGameEnd(true))이면 결과를 남기지 않는다.</li>
+ * <li>정상 종료(onGameEnd(false))에서는 마지막 턴(10턴)의 순위를 장부에서 다시 계산해 outcome과 결과 공개를 붙여
+ * 결과로 남기고 GAME_FINISHED를 보낸다. 52번째 틱에서 계산한 순위에 기대지 않으므로, 틱이 먼저 오지 않았거나
+ * 그때 계산이 실패했어도 결과가 생긴다.</li>
+ * <li>중단(onGameEnd(true))이면 결과를 남기지 않는다. 어느 쪽이든 끝나면 방의 순위 상태를 지운다.</li>
  * </ul>
  *
- * 호출 순서는 6 → 8 → 9 → 10a다. 900은 게임 루프의 PhaseListenerOrder.RANKING과 같은 값이다 (#40이 머지되면 그 상수로 바꾼다).
+ * 호출 순서 6 → 8 → 9 → 10a는 게임 루프가 @Order(PhaseListenerOrder)로 정렬해 지킨다.
  */
 @Service
-@Order(900)
+@Order(PhaseListenerOrder.RANKING)
 public class RankingService implements PhaseListener {
 
 	private static final Logger log = LoggerFactory.getLogger(RankingService.class);
 
 	/** 1턴 = 주봉 52개 (G4). 이 주의 종가가 그 해 종가다. */
-	static final int LAST_WEEK_OF_YEAR = 52;
+	static final int LAST_WEEK_OF_YEAR = GameLoopService.WEEKS_PER_TURN;
+	/** 게임은 10턴이다 (G4). 이 턴의 순위가 최종 순위다. */
+	static final int FINAL_TURN = GameLoopService.TURNS;
 
 	private final MarketView marketView;
 	private final LedgerView ledgerView;
@@ -92,22 +97,31 @@ public class RankingService implements PhaseListener {
 
 	@Override
 	public void onGameEnd(RoomContext room, boolean aborted) {
-		RankingState state = statesByRoomId.remove(room.roomId());
-		if (aborted || state == null) {
+		RankingState state = statesByRoomId.get(room.roomId());
+		if (state == null) {
+			log.warn("시작하지 않은 게임의 종료 요청: roomId={}, aborted={}", room.roomId(), aborted);
 			return;
 		}
-		Ranking last = state.latest;
-		if (last == null) {
-			log.error("순위가 한 번도 계산되지 않은 채 게임이 끝났습니다: roomId={}, gameId={}", room.roomId(), state.gameId);
-			return;
+		try {
+			if (aborted) {
+				return;
+			}
+			room.withLock(() -> {
+				GameResult result = finalResult(room, state.gameId, rankAt(room, FINAL_TURN));
+				// 결과를 먼저 남긴 뒤에 알린다. GAME_FINISHED를 받은 클라이언트가 바로 /result를 불러도 결과가 있게 하려는 것이다.
+				gameResultStore.save(result);
+				notifyRoom(room.roomId(), RankingEvents.GAME_FINISHED, new GameFinishedPayload(state.gameId));
+				return null;
+			});
+		} finally {
+			// 계산이 실패해도 끝난 게임의 상태는 남기지 않는다. 그 사이 같은 방에서 새 게임이 시작됐으면 지우지 않는다.
+			statesByRoomId.remove(room.roomId(), state);
 		}
-		room.withLock(() -> {
-			GameResult result = finalResult(room, state.gameId, rankAt(room, last.turn()));
-			// 결과를 먼저 남긴 뒤에 알린다. GAME_FINISHED를 받은 클라이언트가 바로 /result를 불러도 결과가 있게 하려는 것이다.
-			gameResultStore.save(result);
-			notifyRoom(room.roomId(), RankingEvents.GAME_FINISHED, new GameFinishedPayload(state.gameId));
-			return null;
-		});
+	}
+
+	/** 이 방의 순위 상태가 남아 있는지. 게임이 끝난 뒤 지워졌는지 테스트에서 확인한다. */
+	boolean hasState(String roomId) {
+		return statesByRoomId.containsKey(roomId);
 	}
 
 	/** 그 해 마지막 종가로 모든 자리의 자산을 계산하고 순위를 매긴다. */
@@ -153,7 +167,7 @@ public class RankingService implements PhaseListener {
 		}
 	}
 
-	/** 방 하나의 순위 상태. latest는 방 락 안에서만 바꾼다. */
+	/** 방 하나의 순위 상태. latest는 방 락 안에서만 바꾸고, 스냅샷(SnapshotPart "ranking", 후속)에서 읽는다. */
 	private static final class RankingState {
 
 		private final String gameId;

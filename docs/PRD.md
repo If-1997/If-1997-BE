@@ -144,7 +144,7 @@
 | REST | POST /games/{gameId}/orders | 참가자 | body: clientOrderId, companyCode, side, quantity. 응답: price, fee, portfolio | 8 |
 | REST | GET /games/{gameId}/portfolio | 참가자 | 내 현금, 보유 주식, 평가 금액, 긴급 매도 남은 횟수 | 8 |
 | REST | POST /games/{gameId}/emergency-sell | 참가자 | body: clientOrderId, companyCode | 8 |
-| REST | GET /games/{gameId}/result | 참가자 | 최종 순위, outcome, 시나리오, 소문 진위. 응답: gameId, rankings\[{seat, nickname, asset, rank, outcome}\], scenario{crisis, recovery, boomSector}, rumors\[{turn, seat, companyCode, direction, genuine}\]. 10턴을 끝까지 마친 게임만 결과가 있고, 없거나 진행 중이거나 중단됐으면 GAME\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_GAME | 9 |
+| REST | GET /games/{gameId}/result | 참가자 | 최종 순위, outcome, 시나리오, 소문 진위. 응답: gameId, rankings\[{seat, nickname, asset, rank, outcome}\], scenario{crisis, recovery, boomSector}, rumors\[{turn, seat, companyCode, direction, genuine}\](요청한 사람이 받은 소문만. 다른 사람의 소문은 끝난 뒤에도 공개하지 않음). 10턴을 끝까지 마친 게임만 결과가 있고, 없거나 진행 중이거나 중단됐으면 GAME\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_GAME | 9 |
 | WS 받기 | RANKING\_UPDATED | 방 전체 | turn, rankings\[{seat, nickname, asset, rank}\]. 매 턴 지켜보기의 52번째 주에서 그 해 종가로 계산 | 9 |
 | WS 받기 | GAME\_FINISHED | 방 전체 | gameId (자세한 결과는 /result로) | 9 |
 | REST | GET /me/stats?mode= | 회원 | plays, wins, bestAsset, recent\[10\] | 10b |

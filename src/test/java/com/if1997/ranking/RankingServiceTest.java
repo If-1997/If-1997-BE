@@ -1,6 +1,7 @@
 package com.if1997.ranking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import java.util.ArrayList;
@@ -12,6 +13,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.AnnotationUtils;
+import org.springframework.core.annotation.Order;
 
 import com.if1997.contract.LedgerView;
 import com.if1997.contract.MarketView;
@@ -32,6 +35,7 @@ import com.if1997.contract.model.Reveal;
 import com.if1997.contract.model.RevealedRumor;
 import com.if1997.contract.model.Scenario;
 import com.if1997.contract.model.Trade;
+import com.if1997.game.PhaseListenerOrder;
 import com.if1997.ranking.dto.GameFinishedPayload;
 import com.if1997.ranking.dto.RankingEntry;
 import com.if1997.ranking.dto.RankingUpdatedPayload;
@@ -262,6 +266,67 @@ class RankingServiceTest {
 		service.onGameEnd(room, false);
 
 		assertThat(lockedWhenSent).hasSize(2).containsOnly(true);
+	}
+
+	@Test
+	void 순위_순서는_게임_루프의_RANKING_순서로_장부_뒤_결과_저장_앞이다() {
+		Order order = AnnotationUtils.findAnnotation(RankingService.class, Order.class);
+
+		assertThat(order).isNotNull();
+		assertThat(order.value()).isEqualTo(PhaseListenerOrder.RANKING)
+				.isGreaterThan(PhaseListenerOrder.LEDGER)
+				.isLessThan(PhaseListenerOrder.RESULT_STORE);
+	}
+
+	@Test
+	void 마지막_틱이_먼저_오지_않아도_정상_종료하면_10턴_종가로_결과를_남긴다() {
+		TestRoom room = TestRoom.withSeats(0);
+		ledger.put(0, new Portfolio(1_000_000L, Map.of("TAESAN", 100), 3));
+		market.close("TAESAN", 20_000L);
+		service.onGameStart(room, GAME_ID);
+
+		service.onGameEnd(room, false);
+
+		PlayerResult player = store.result(GAME_ID).orElseThrow().players().getFirst();
+		assertThat(player.finalAsset()).isEqualTo(3_000_000L);
+		assertThat(market.askedTurnWeeks).containsOnly(List.of(10, 52));
+		assertThat(sentOfType("GAME_FINISHED")).hasSize(1);
+	}
+
+	@Test
+	void 정상_종료하면_방의_순위_상태를_지운다() {
+		TestRoom room = TestRoom.withSeats(0);
+		service.onGameStart(room, GAME_ID);
+		playTurn(room, 10);
+
+		service.onGameEnd(room, false);
+
+		assertThat(service.hasState(TestRoom.ROOM_ID)).isFalse();
+	}
+
+	@Test
+	void 중단되면_방의_순위_상태를_지워_뒤늦은_틱에도_순위를_보내지_않는다() {
+		TestRoom room = TestRoom.withSeats(0);
+		service.onGameStart(room, GAME_ID);
+
+		service.onGameEnd(room, true);
+		service.onPlaybackTick(room, 1, 52);
+
+		assertThat(service.hasState(TestRoom.ROOM_ID)).isFalse();
+		assertThat(broadcaster.sent()).isEmpty();
+	}
+
+	@Test
+	void 최종_계산이_실패해도_방의_순위_상태는_지운다() {
+		TestRoom room = TestRoom.withSeats(0);
+		ledger.put(0, new Portfolio(Long.MAX_VALUE, Map.of("TAESAN", 1), 3));
+		market.close("TAESAN", 1L);
+		service.onGameStart(room, GAME_ID);
+
+		assertThatThrownBy(() -> service.onGameEnd(room, false)).isInstanceOf(ArithmeticException.class);
+
+		assertThat(service.hasState(TestRoom.ROOM_ID)).isFalse();
+		assertThat(store.result(GAME_ID)).isEmpty();
 	}
 
 	/** 회사별 종가와 부도를 정할 수 있는 시장. 물어본 (turn, week)를 남긴다. */

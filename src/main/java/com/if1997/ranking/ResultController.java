@@ -10,6 +10,7 @@ import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.CurrentPrincipalProvider;
 import com.if1997.contract.GameResultView;
 import com.if1997.contract.model.GameResult;
+import com.if1997.contract.model.PlayerResult;
 import com.if1997.ranking.dto.GameResultResponse;
 
 @RestController
@@ -27,19 +28,17 @@ public class ResultController {
 	/**
 	 * 최종 결과 (F9-2). 10턴을 끝까지 마친 게임만 결과가 있다.
 	 * 게임이 없거나, 아직 진행 중이거나, 중단됐으면 GAME_NOT_FOUND라서 끝나기 전에는 시나리오와 소문 진위가 나가지 않는다.
-	 * 그 판의 참가자가 아니면 NOT_IN_GAME.
+	 * 그 판의 참가자가 아니면 NOT_IN_GAME. 소문 진위는 요청한 사람이 받은 소문만 돌려준다.
 	 */
 	@GetMapping("/{gameId}/result")
 	public GameResultResponse result(@PathVariable("gameId") String gameId) {
 		GameResult result = gameResultView.result(gameId)
 				.orElseThrow(() -> new ApiException(ErrorCode.GAME_NOT_FOUND));
 		String requester = currentPrincipalProvider.current().identityKey();
-		boolean participant = result.players().stream()
-				.map(player -> player.principal().identityKey())
-				.anyMatch(requester::equals);
-		if (!participant) {
-			throw new ApiException(ErrorCode.NOT_IN_GAME);
-		}
-		return GameResultResponse.from(result);
+		PlayerResult me = result.players().stream()
+				.filter(player -> player.principal().identityKey().equals(requester))
+				.findFirst()
+				.orElseThrow(() -> new ApiException(ErrorCode.NOT_IN_GAME));
+		return GameResultResponse.from(result, me.seat());
 	}
 }
