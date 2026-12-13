@@ -20,7 +20,8 @@ public enum ErrorCode {
 	INSUFFICIENT_CASH(HttpStatus.UNPROCESSABLE_ENTITY, "현금이 부족합니다."),
 	INSUFFICIENT_SHARES(HttpStatus.UNPROCESSABLE_ENTITY, "가진 주식이 부족합니다."),
 	COMPANY_DEFAULTED(HttpStatus.UNPROCESSABLE_ENTITY, "부도난 회사입니다."),
-	NO_EMERGENCY_SELL_LEFT(HttpStatus.UNPROCESSABLE_ENTITY, "긴급 매도를 모두 사용했습니다.");
+	NO_EMERGENCY_SELL_LEFT(HttpStatus.UNPROCESSABLE_ENTITY, "긴급 매도를 모두 사용했습니다."),
+	CHAT_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "채팅을 너무 빨리 보내고 있습니다.");
 
 	private final HttpStatus status;
 	private final String defaultMessage;

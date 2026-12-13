@@ -86,7 +86,7 @@
 | WS 받기 | GAME\_STARTED | 방 전체 | gameId, seats\[{seat, nickname}\] | 4 |
 | WS 받기 | PHASE\_CHANGED | 방 전체 | turn, phase, endsAt (혼자 하기의 TRADING은 시간 제한이 없어 null) | 4 |
 | WS 받기 | READY\_UPDATED | 방 전체 | readySeats | 4 |
-| WS 보내기 | /app/rooms/{roomId}/chat | 방 참가자 | body: text | 11 |
+| WS 보내기 | /app/rooms/{roomId}/chat | 방 참가자 | body: text. 같이 하기의 대기실과 게임 중에만 보낼 수 있고, 혼자 하기나 끝난 방이면 INVALID\_REQUEST | 11 |
 | WS 받기 | CHAT | 방 전체 | seat, nickname, text, sentAt | 11 |
 | WS 받기 | PLAYER\_CONNECTION | 방 전체 | seat, connected | 12 |
 
@@ -470,6 +470,7 @@ POST /api/games/{gameId}/orders
 | INSUFFICIENT\_SHARES | 422 | 가진 주식보다 많이 팖 |
 | COMPANY\_DEFAULTED | 422 | 부도난 회사 주문 |
 | NO\_EMERGENCY\_SELL\_LEFT | 422 | 긴급 매도 3번 다 씀 |
+| CHAT\_RATE\_LIMITED | 429 | 같은 자리에서 1초 안에 채팅을 3개 이상 보냄 |
 
 ## WebSocket 프로토콜
 
