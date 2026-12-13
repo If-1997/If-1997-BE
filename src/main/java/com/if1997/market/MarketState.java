@@ -19,6 +19,7 @@ class MarketState {
 	private final GameScript script;
 	private final List<Integer> seatNumbers;
 	private volatile int revealedGlobalWeek;
+	private volatile boolean ended;
 
 	MarketState(long seed, GameScript script, List<Integer> seatNumbers) {
 		this.seed = seed;
@@ -44,6 +45,15 @@ class MarketState {
 
 	boolean isRevealed(int turn, int week) {
 		return globalWeek(turn, week) <= revealedGlobalWeek;
+	}
+
+	/** 게임이 끝났다는 표시. onGameStart마다 새 MarketState가 만들어지므로 다음 판에는 자동으로 false부터 다시 시작한다. */
+	void markEnded() {
+		this.ended = true;
+	}
+
+	boolean isEnded() {
+		return ended;
 	}
 
 	private static int globalWeek(int turn, int week) {
