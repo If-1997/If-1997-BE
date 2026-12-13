@@ -66,12 +66,15 @@ import com.if1997.market.dto.RumorReceivedPayload;
  * 먼저 불린다"는 순서에 기댄다 — {@link PhaseListenerOrder}의 MARKET&lt;RANKING 상수 값이 그 순서를
  * 고정하고 있으니, 나중에 그 상수를 바꿀 때는 이 의존성을 꼭 염두에 둬야 한다(리뷰에서 지적됨).
  *
- * <p>{@link #onGameEnd}에서 {@link MarketState}를 지우지 않는다 — reveal()은 실제로는 딱 한
- * 번, RankingService.onGameEnd가 끝날 때만 불리고(결과는 그 뒤 GameResultStore에 캐시돼 /result는
- * reveal()을 다시 안 부른다) 그 호출 순서(6→8→9→10a)가 이 클래스의 onGameEnd "뒤"에 온다 — 같은
- * 종료 처리 묶음 안에서 나보다 늦게 불리는 리스너가 아직 쓸 데이터를, 내 onGameEnd에서 먼저
- * 지워버릴 수는 없다는 뜻이다. 모든 리스너가 끝난 뒤에 정리할 훅이 PhaseListener엔 없어서, 결국
- * 방이 끝난 뒤에도 MarketState가 서버가 떠 있는 동안 계속 남는다(메모리 정리는 10a/12에서 다룰 문제).
+ * <p>{@link #onGameEnd}에서 {@link MarketState}를 정상 종료(aborted=false)면 지우지 않는다 —
+ * reveal()은 실제로는 딱 한 번, RankingService.onGameEnd가 끝날 때만 불리고(결과는 그 뒤
+ * GameResultStore에 캐시돼 /result는 reveal()을 다시 안 부른다) 그 호출 순서(6→8→9→10a)가 이
+ * 클래스의 onGameEnd "뒤"에 온다 — 같은 종료 처리 묶음 안에서 나보다 늦게 불리는 리스너가 아직 쓸
+ * 데이터를, 내 onGameEnd에서 먼저 지워버릴 수는 없다는 뜻이다. 모든 리스너가 끝난 뒤에 정리할
+ * 훅이 PhaseListener엔 없어서, 결국 정상 종료된 방은 서버가 떠 있는 동안 MarketState가 계속 남는다
+ * (메모리 정리는 10a/12에서 다룰 문제). 중단(aborted=true)은 다르다 — RankingService가 그 경우
+ * reveal()을 아예 안 부르므로, 늦게 불리는 리스너가 쓸 데이터가 없어 바로 지워도 안전하다(리뷰에서
+ * 제안받음) — {@link #onGameEnd} 구현 참고.
  */
 @Service
 @Profile("!fake")
