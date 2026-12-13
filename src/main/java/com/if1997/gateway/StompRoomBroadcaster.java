@@ -39,8 +39,6 @@ import com.if1997.room.RoomRegistry;
 @Profile("!fake")
 public class StompRoomBroadcaster implements RoomBroadcaster, RoomSequence, RoomCloseListener {
 
-	static final String ROOM_TOPIC_PREFIX = "/topic/rooms/";
-	static final String USER_EVENTS_QUEUE = "/queue/events";
 	/** 정리된 방의 번호를 이만큼 두었다가 지운다. 정리 직후의 마지막 알림이 모두 나가기에 충분한 시간이다. */
 	static final Duration CLOSED_STATE_RETENTION = Duration.ofMinutes(1);
 
@@ -62,7 +60,7 @@ public class StompRoomBroadcaster implements RoomBroadcaster, RoomSequence, Room
 		SequenceState state = states.computeIfAbsent(roomId, id -> new SequenceState());
 		synchronized (state) {
 			long seq = state.roomSeq + 1;
-			template.convertAndSend(ROOM_TOPIC_PREFIX + roomId, envelope(type, roomId, seq, payload));
+			template.convertAndSend(GatewayDestinations.ROOM_TOPIC_PREFIX + roomId, envelope(type, roomId, seq, payload));
 			state.roomSeq = seq;
 		}
 	}
@@ -78,7 +76,7 @@ public class StompRoomBroadcaster implements RoomBroadcaster, RoomSequence, Room
 		SequenceState state = states.computeIfAbsent(roomId, id -> new SequenceState());
 		synchronized (state) {
 			long seq = state.seatSeqs.getOrDefault(seat, 0L) + 1;
-			template.convertAndSendToUser(userName.get(), USER_EVENTS_QUEUE, envelope(type, roomId, seq, payload));
+			template.convertAndSendToUser(userName.get(), GatewayDestinations.USER_EVENTS_QUEUE, envelope(type, roomId, seq, payload));
 			state.seatSeqs.put(seat, seq);
 		}
 	}

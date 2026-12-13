@@ -18,7 +18,6 @@ import com.if1997.common.error.ErrorResponse;
 public class ErrorEventSender {
 
 	static final String ERROR_TYPE = "ERROR";
-	static final String USER_EVENTS_QUEUE = "/queue/events";
 
 	private final SimpMessagingTemplate template;
 	private final Clock clock;
@@ -30,6 +29,6 @@ public class ErrorEventSender {
 
 	public void send(GatewayUser user, String roomId, ErrorCode code, String message) {
 		EventEnvelope envelope = new EventEnvelope(ERROR_TYPE, roomId, 0, clock.millis(), ErrorResponse.of(code, message));
-		template.convertAndSendToUser(user.getName(), USER_EVENTS_QUEUE, envelope);
+		template.convertAndSendToUser(user.getName(), GatewayDestinations.USER_EVENTS_QUEUE, envelope);
 	}
 }
