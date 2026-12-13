@@ -4,6 +4,7 @@ import java.util.Arrays;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
@@ -12,6 +13,7 @@ import org.springframework.web.socket.config.annotation.StompWebSocketEndpointRe
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
 import com.if1997.auth.JwtService;
+import com.if1997.room.RoomRegistry;
 
 import jakarta.annotation.PreDestroy;
 
@@ -31,12 +33,14 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 	static final long HEARTBEAT_MILLIS = 10_000;
 
 	private final JwtService jwtService;
+	private final RoomRegistry roomRegistry;
 	private final String[] allowedOriginPatterns;
 	private final ThreadPoolTaskScheduler heartbeatScheduler = new ThreadPoolTaskScheduler();
 
-	public WebSocketConfig(JwtService jwtService,
+	public WebSocketConfig(JwtService jwtService, RoomRegistry roomRegistry,
 			@Value("${if1997.gateway.allowed-origin-patterns:}") String allowedOriginPatterns) {
 		this.jwtService = jwtService;
+		this.roomRegistry = roomRegistry;
 		this.allowedOriginPatterns = Arrays.stream(allowedOriginPatterns.split(","))
 				.map(String::trim)
 				.filter(pattern -> !pattern.isEmpty())
@@ -52,6 +56,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 		if (allowedOriginPatterns.length > 0) {
 			endpoint.setAllowedOriginPatterns(allowedOriginPatterns);
 		}
+	}
+
+	@Override
+	public void configureClientInboundChannel(ChannelRegistration registration) {
+		registration.interceptors(new SubscriptionAuthorizationInterceptor(roomRegistry));
 	}
 
 	@Override
