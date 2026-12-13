@@ -3,11 +3,16 @@ package com.if1997.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.RoomContext;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Portfolio;
 import com.if1997.contract.model.Principal;
@@ -24,10 +29,14 @@ class LedgerPhaseListenerTest {
 	private static final String DAON = "DAON";
 
 	private final StubMarketView marketView = new StubMarketView();
-	private final LedgerPhaseListener listener = new LedgerPhaseListener(marketView, new CompanyService(new ObjectMapper()));
+	/** GameRegistry 대신 테스트에서 gameId→RoomContext를 직접 채워 넣는 가짜 조회. */
+	private final Map<String, RoomContext> rooms = new HashMap<>();
+	private final LedgerPhaseListener listener = new LedgerPhaseListener(marketView,
+			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)));
 
 	private TestRoom startTrading(int turn, int... seatNumbers) {
 		TestRoom room = TestRoom.withSeats(seatNumbers);
+		rooms.put("game-1", room);
 		listener.onGameStart(room, "game-1");
 		listener.onPhaseStart(room, turn, Phase.TRADING);
 		return room;
@@ -143,6 +152,7 @@ class LedgerPhaseListenerTest {
 	@DisplayName("사고팔기 단계가 아니면 PHASE_CLOSED")
 	void orderingOutsideTradingPhaseFails() {
 		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
 		listener.onGameStart(room, "game-1");
 		listener.onPhaseStart(room, 1, Phase.NEWS);
 		marketView.setPrice(TAESAN, 10_000L);
@@ -268,6 +278,29 @@ class LedgerPhaseListenerTest {
 		PortfolioResponse response = listener.viewPortfolio(TestRoom.principal(0), "game-1");
 
 		assertThat(response.valuation()).isZero();
+	}
+
+	@Test
+	@DisplayName("가격 곱하기 수량이 long 범위를 넘으면 틀린 값 대신 예외로 멈춘다")
+	void orderOverflowingLongRangeThrowsInsteadOfWrappingSilently() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, Long.MAX_VALUE / 2);
+
+		assertThatThrownBy(() ->
+				listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.BUY, 3))
+				.isInstanceOf(ArithmeticException.class);
+	}
+
+	@Test
+	@DisplayName("포트폴리오 평가 금액이 long 범위를 넘으면 예외로 멈춘다")
+	void portfolioValuationOverflowingLongRangeThrows() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		marketView.setPrice(TAESAN, Long.MAX_VALUE / 2);
+
+		assertThatThrownBy(() -> listener.viewPortfolio(TestRoom.principal(0), "game-1"))
+				.isInstanceOf(ArithmeticException.class);
 	}
 
 	@Test

@@ -26,6 +26,7 @@ import com.if1997.contract.model.Seat;
 import com.if1997.contract.model.Side;
 import com.if1997.contract.model.Trade;
 import com.if1997.game.GameLoopService;
+import com.if1997.game.GameRoomLookup;
 import com.if1997.game.PhaseListenerOrder;
 import com.if1997.ledger.dto.OrderResponse;
 import com.if1997.ledger.dto.PortfolioResponse;
@@ -35,8 +36,10 @@ import com.if1997.market.CompanyService;
  * 주문·포트폴리오 (모듈 8, F8-1~F8-5). 게임 루프(4)가 방 락 안에서 PhaseListener로 부른다.
  *
  * <p>REST 요청은 gameId만 들고 오는데, gameId로 Room(RoomContext)을 찾는 공개 경로가 게임 루프·방
- * 모듈 바깥에는 없다. onGameStart가 유일하게 RoomContext와 gameId를 함께 받는 자리라, 여기서
- * gameId→RoomContext를 직접 캐싱해 두고(roomsByGameId) 주문·포트폴리오 조회가 그 캐시로 방 락을 얻는다.
+ * 모듈 바깥에는 없었다. 자체 캐시를 또 두면 {@link com.if1997.game.GameRegistry}가 이미 갖고 있는
+ * gameId→Room 매핑과 생명주기가 따로 노는 두 번째 캐시가 생기므로(한쪽만 정리되고 한쪽은 stale하게
+ * 남는 불일치 위험, 리뷰에서 지적됨), 대신 {@link GameRoomLookup}(GameRegistry가 구현)을 그대로
+ * 받아 쓴다 — gameId→RoomContext 조회의 진실은 늘 GameRegistry 하나뿐이다.
  *
  * <p>onGameEnd에서 LedgerState를 정상 종료(aborted=false)면 지우지 않는다 — 9(RankingService)의
  * onGameEnd가 이 리스너보다 늦게 불려({@link PhaseListenerOrder}의 LEDGER&lt;RANKING) 최종 순위를 계산할
@@ -60,17 +63,17 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 
 	private final MarketView marketView;
 	private final CompanyService companyService;
+	private final GameRoomLookup gameRoomLookup;
 	private final ConcurrentMap<String, LedgerState> statesByRoomId = new ConcurrentHashMap<>();
-	private final ConcurrentMap<String, RoomContext> roomsByGameId = new ConcurrentHashMap<>();
 
-	public LedgerPhaseListener(MarketView marketView, CompanyService companyService) {
+	public LedgerPhaseListener(MarketView marketView, CompanyService companyService, GameRoomLookup gameRoomLookup) {
 		this.marketView = marketView;
 		this.companyService = companyService;
+		this.gameRoomLookup = gameRoomLookup;
 	}
 
 	@Override
 	public void onGameStart(RoomContext room, String gameId) {
-		roomsByGameId.put(gameId, room);
 		Map<Integer, Portfolio> portfolios = new HashMap<>();
 		for (Seat seat : room.seats()) {
 			portfolios.put(seat.seat(), new Portfolio(STARTING_CASH, Map.of(), EMERGENCY_SELLS_PER_GAME));
@@ -102,7 +105,6 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 		}
 		if (aborted) {
 			statesByRoomId.remove(room.roomId(), state);
-			roomsByGameId.remove(state.gameId(), room);
 		}
 	}
 
@@ -132,7 +134,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 	 * 살 때 현금이 모자라면 INSUFFICIENT_CASH, 팔 때 보유가 모자라면 INSUFFICIENT_SHARES.
 	 */
 	public OrderResponse placeOrder(Principal requester, String gameId, String clientOrderId, String companyCode,
-			Side side, int quantity) {
+			Side side, long quantity) {
 		RoomContext room = roomOf(gameId);
 		return room.withLock(() -> {
 			LedgerState state = stateOf(room);
@@ -150,11 +152,11 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 				throw new ApiException(ErrorCode.COMPANY_DEFAULTED);
 			}
 			long price = marketView.tradePrice(room.roomId(), companyCode, turn);
-			long fee = Math.ceilDiv(price * quantity, FEE_DIVISOR);
+			long fee = Math.ceilDiv(Math.multiplyExact(price, quantity), FEE_DIVISOR);
 			Portfolio before = state.portfolioOf(seat);
 			Portfolio after = execute(before, companyCode, side, quantity, price, fee);
 			state.updatePortfolio(seat, after);
-			state.addTrade(new Trade(seat, turn, null, companyCode, side, quantity, price, fee, false));
+			state.addTrade(new Trade(seat, turn, null, companyCode, side, Math.toIntExact(quantity), price, fee, false));
 			room.recordActivity(Instant.now());
 
 			OrderResponse response = new OrderResponse(turn, price, fee, after);
@@ -172,11 +174,15 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 			Portfolio portfolio = state.portfolioOf(seat);
 			long valuation = valuationOf(room.roomId(), portfolio, state.currentTurn());
 			return new PortfolioResponse(portfolio.cash(), portfolio.holdings(), portfolio.emergencySellsLeft(),
-					valuation, portfolio.cash() + valuation);
+					valuation, Math.addExact(portfolio.cash(), valuation));
 		});
 	}
 
-	/** 부도난 회사의 보유분은 평가 금액에 넣지 않는다 (0원이라 더해도 안 바뀌지만, isDefaulted로 먼저 확인하는 관례를 그대로 따름). */
+	/**
+	 * 부도난 회사의 보유분은 평가 금액에 넣지 않는다 (0원이라 더해도 안 바뀌지만, isDefaulted로 먼저 확인하는
+	 * 관례를 그대로 따름). long 범위를 넘으면 조용히 틀린 평가액을 보여주지 않고 ArithmeticException으로
+	 * 멈춘다 ({@link com.if1997.ranking.AssetCalculator}와 같은 안전장치).
+	 */
 	private long valuationOf(String roomId, Portfolio portfolio, int turn) {
 		long total = 0L;
 		for (Map.Entry<String, Integer> holding : portfolio.holdings().entrySet()) {
@@ -184,32 +190,35 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 			if (marketView.isDefaulted(roomId, companyCode, turn - 1, GameLoopService.WEEKS_PER_TURN)) {
 				continue;
 			}
-			total += marketView.tradePrice(roomId, companyCode, turn) * holding.getValue();
+			long value = Math.multiplyExact(marketView.tradePrice(roomId, companyCode, turn), holding.getValue().longValue());
+			total = Math.addExact(total, value);
 		}
 		return total;
 	}
 
-	private Portfolio execute(Portfolio before, String companyCode, Side side, int quantity, long price, long fee) {
+	/** quantity는 placeOrder에서 이미 1~Integer.MAX_VALUE로 확인했으니 holdings·Trade의 int 수량으로 안전하게 좁혀진다. */
+	private Portfolio execute(Portfolio before, String companyCode, Side side, long quantity, long price, long fee) {
 		Map<String, Integer> holdings = new HashMap<>(before.holdings());
+		int intQuantity = Math.toIntExact(quantity);
 		if (side == Side.BUY) {
-			long cost = price * quantity + fee;
+			long cost = Math.addExact(Math.multiplyExact(price, quantity), fee);
 			if (cost > before.cash()) {
 				throw new ApiException(ErrorCode.INSUFFICIENT_CASH);
 			}
-			holdings.merge(companyCode, quantity, Integer::sum);
-			return new Portfolio(before.cash() - cost, holdings, before.emergencySellsLeft());
+			holdings.merge(companyCode, intQuantity, Integer::sum);
+			return new Portfolio(Math.subtractExact(before.cash(), cost), holdings, before.emergencySellsLeft());
 		}
 		int owned = holdings.getOrDefault(companyCode, 0);
-		if (quantity > owned) {
+		if (intQuantity > owned) {
 			throw new ApiException(ErrorCode.INSUFFICIENT_SHARES);
 		}
-		long proceeds = price * quantity - fee;
-		if (owned == quantity) {
+		long proceeds = Math.subtractExact(Math.multiplyExact(price, quantity), fee);
+		if (owned == intQuantity) {
 			holdings.remove(companyCode);
 		} else {
-			holdings.put(companyCode, owned - quantity);
+			holdings.put(companyCode, owned - intQuantity);
 		}
-		return new Portfolio(before.cash() + proceeds, holdings, before.emergencySellsLeft());
+		return new Portfolio(Math.addExact(before.cash(), proceeds), holdings, before.emergencySellsLeft());
 	}
 
 	private void requireKnownCompany(String companyCode) {
@@ -220,11 +229,8 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 	}
 
 	private RoomContext roomOf(String gameId) {
-		RoomContext room = roomsByGameId.get(gameId);
-		if (room == null) {
-			throw new ApiException(ErrorCode.GAME_NOT_FOUND);
-		}
-		return room;
+		return gameRoomLookup.roomOf(gameId)
+				.orElseThrow(() -> new ApiException(ErrorCode.GAME_NOT_FOUND));
 	}
 
 	private LedgerState stateOf(RoomContext room) {

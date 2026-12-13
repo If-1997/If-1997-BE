@@ -60,8 +60,8 @@ public class OrderController {
 		if (request.side() == null) {
 			throw new ApiException(ErrorCode.INVALID_REQUEST, "side가 필요합니다.");
 		}
-		if (request.quantity() == null || request.quantity() <= 0) {
-			throw new ApiException(ErrorCode.INVALID_REQUEST, "quantity는 1 이상이어야 합니다.");
+		if (request.quantity() == null || request.quantity() <= 0 || request.quantity() > Integer.MAX_VALUE) {
+			throw new ApiException(ErrorCode.INVALID_REQUEST, "quantity는 1~" + Integer.MAX_VALUE + " 사이여야 합니다.");
 		}
 	}
 }

@@ -5,6 +5,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +18,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.if1997.common.error.GlobalExceptionHandler;
+import com.if1997.contract.RoomContext;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Principal;
 import com.if1997.market.CompanyService;
@@ -25,8 +30,10 @@ class OrderControllerTest {
 	private static final String TAESAN = "TAESAN";
 
 	private final StubMarketView marketView = new StubMarketView();
-	private final LedgerPhaseListener ledgerPhaseListener =
-			new LedgerPhaseListener(marketView, new CompanyService(new ObjectMapper()));
+	/** GameRegistry 대신 테스트에서 gameId→RoomContext를 직접 채워 넣는 가짜 조회. */
+	private final Map<String, RoomContext> rooms = new HashMap<>();
+	private final LedgerPhaseListener ledgerPhaseListener = new LedgerPhaseListener(marketView,
+			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)));
 	private MockMvc mockMvc;
 	/** 지금 요청을 보낸 사람. */
 	private Principal current = TestRoom.principal(0);
@@ -41,6 +48,7 @@ class OrderControllerTest {
 
 	private void gameInTrading(int... seatNumbers) {
 		TestRoom room = TestRoom.withSeats(seatNumbers);
+		rooms.put("game-1", room);
 		ledgerPhaseListener.onGameStart(room, "game-1");
 		ledgerPhaseListener.onPhaseStart(room, 1, Phase.TRADING);
 	}
@@ -78,6 +86,7 @@ class OrderControllerTest {
 				"{\"clientOrderId\":\"o1\",\"side\":\"BUY\",\"quantity\":10}",
 				"{\"clientOrderId\":\"o1\",\"companyCode\":\"TAESAN\",\"quantity\":10}",
 				"{\"clientOrderId\":\"o1\",\"companyCode\":\"TAESAN\",\"side\":\"BUY\",\"quantity\":0}",
+				"{\"clientOrderId\":\"o1\",\"companyCode\":\"TAESAN\",\"side\":\"BUY\",\"quantity\":9999999999}",
 				"{\"clientOrderId\":\"o1\",\"companyCode\":\"TAESAN\",\"side\":\"BUY\"}",
 				""}) {
 			order("game-1", body)
