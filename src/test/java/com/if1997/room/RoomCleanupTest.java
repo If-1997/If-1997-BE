@@ -371,4 +371,40 @@ class RoomCleanupTest {
 			executor.shutdownNow();
 		}
 	}
+
+	// ---- 방 정리 알림 (RoomCloseListener) ----
+
+	@Test
+	void 방을_정리하면_RoomCloseListener를_방_락_안에서_한_번씩_부른다() {
+		List<String> closed = new ArrayList<>();
+		RoomService notifying = new RoomService(registry, codesInOrder("ABC234"), broadcaster, clock,
+				() -> List.of(room -> {
+					room.recordActivity(clock.instant()); // 락 밖이면 예외가 나서 아래 기록이 남지 않는다
+					closed.add(room.roomId() + ":" + room.isClosed() + ":" + registry.findById(room.roomId()).isEmpty());
+				}));
+		Room lobby = notifying.createRoom(guest("a"), GameMode.MULTI);
+		Room idle = notifying.createRoom(guest("b"), GameMode.SINGLE);
+
+		notifying.leave(guest("a"), lobby.roomId());
+		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
+		notifying.closeIdleSingleRooms();
+
+		assertThat(closed).containsExactly(lobby.roomId() + ":true:true", idle.roomId() + ":true:true");
+	}
+
+	@Test
+	void RoomCloseListener가_실패해도_방은_정리되고_ROOM_CLOSED를_보낸다() {
+		RoomService notifying = new RoomService(registry, codesInOrder(), broadcaster, clock,
+				() -> List.of(room -> {
+					throw new IllegalStateException("받는 쪽 실패");
+				}));
+		Room room = notifying.createRoom(guest("a"), GameMode.SINGLE);
+		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
+
+		assertThat(notifying.closeIdleSingleRooms()).isEqualTo(1);
+
+		assertThat(room.isClosed()).isTrue();
+		assertThat(registry.findById(room.roomId())).isEmpty();
+		assertThat(broadcaster.sent()).extracting(Sent::type).containsExactly(RoomEvents.ROOM_CLOSED);
+	}
 }

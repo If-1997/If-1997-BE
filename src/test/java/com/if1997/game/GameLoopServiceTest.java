@@ -507,29 +507,101 @@ class GameLoopServiceTest {
 
 	// ---- 방 정리 ----
 
-	@Test
-	void 방이_정리된_뒤에_울린_타이머는_아무것도_하지_않고_게임을_지운다() {
-		Room room = f.singleRoom();
-		String gameId = f.service.start(guest("0"), room.roomId());
-		f.clock.set(NOW.plus(Duration.ofMinutes(30)));
-		assertThat(f.roomService.closeIdleSingleRooms()).isEqualTo(1);
-
-		f.timer.advance(Duration.ZERO); // 15초에 걸어 둔 NEWS 타이머가 이제야 울린다
-
-		assertThat(phaseChanges()).extracting(PhaseChangedPayload::phase).containsExactly(Phase.NEWS);
-		assertThat(f.gameRegistry.findById(gameId)).isEmpty();
-		assertThat(f.timer.pending()).isEmpty();
+	/** 혼자 하기 게임을 10턴 끝까지 진행한다. 사고팔기마다 준비 완료를 누른다. */
+	private void playSingleToEnd(String gameId) {
+		for (int turn = 1; turn <= GameLoopService.TURNS; turn++) {
+			f.timer.advance(NEWS);
+			f.ready(gameId, 0, "r" + turn, true);
+			f.timer.advance(PLAYBACK);
+		}
 	}
 
 	@Test
-	void 정리된_방의_게임에_준비_완료를_보내면_GAME_NOT_FOUND() {
+	void 혼자_하기_사고팔기_중에_방치로_정리되면_바로_게임을_지우고_onGameEnd_true를_순서대로_부른다() {
 		Room room = f.singleRoom();
 		String gameId = f.service.start(guest("0"), room.roomId());
 		f.timer.advance(NEWS);
-		f.clock.set(NOW.plus(Duration.ofMinutes(31)));
-		f.roomService.closeIdleSingleRooms();
+		f.calls.clear();
+		f.clock.set(NOW.plus(Duration.ofMinutes(30)));
 
+		assertThat(f.roomService.closeIdleSingleRooms()).isEqualTo(1);
+
+		assertThat(f.calls).containsExactly("6:end:true", "8:end:true", "9:end:true", "10a:end:true");
+		assertThat(f.gameRegistry.findById(gameId)).isEmpty();
 		assertThatThrownBy(() -> f.service.ready(guest("0"), gameId, "r1", 1, true))
 				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.GAME_NOT_FOUND));
+	}
+
+	@Test
+	void 방치_정리는_onGameEnd를_ROOM_CLOSED보다_먼저_부른다() {
+		Room room = f.singleRoom();
+		f.service.start(guest("0"), room.roomId());
+		f.timer.advance(NEWS);
+		f.clock.set(NOW.plus(Duration.ofMinutes(30)));
+		f.broadcaster.clear();
+		f.calls.clear();
+		List<String> order = new java.util.ArrayList<>();
+		f.closeListeners.add(0, closed -> order.add("closeListener"));
+		f.closeListeners.add(closed -> order.add("broadcastCount=" + f.broadcaster.sent().size()));
+
+		f.roomService.closeIdleSingleRooms();
+
+		assertThat(order).containsExactly("closeListener", "broadcastCount=0");
+		assertThat(f.calls).hasSize(4);
+		assertThat(f.broadcaster.sent()).extracting(Sent::type).containsExactly("ROOM_CLOSED");
+	}
+
+	@Test
+	void 타이머가_걸린_단계에서_정리되면_타이머를_취소해_더_진행하지_않는다() {
+		Room room = f.singleRoom();
+		String gameId = f.service.start(guest("0"), room.roomId());
+		f.clock.set(NOW.plus(Duration.ofMinutes(30))); // NEWS 타이머는 아직 울리지 않은 채로 둔다
+
+		f.roomService.closeIdleSingleRooms();
+
+		assertThat(f.timer.pending()).isEmpty();
+		assertThat(f.gameRegistry.findById(gameId)).isEmpty();
+		f.timer.advance(Duration.ofHours(1));
+		assertThat(phaseChanges()).extracting(PhaseChangedPayload::phase).containsExactly(Phase.NEWS);
+		assertThat(f.calls).filteredOn(call -> call.startsWith("6:end")).containsExactly("6:end:true");
+	}
+
+	@Test
+	void 이미_끝난_게임의_방이_나중에_정리되면_onGameEnd를_다시_부르지_않는다() {
+		Room room = f.singleRoom();
+		String gameId = f.service.start(guest("0"), room.roomId());
+		playSingleToEnd(gameId);
+		assertThat(room.status()).isEqualTo(RoomStatus.FINISHED);
+		f.clock.advance(Duration.ofMinutes(30));
+
+		assertThat(f.roomService.closeIdleSingleRooms()).isEqualTo(1);
+
+		assertThat(f.calls).filteredOn(call -> call.startsWith("6:end")).containsExactly("6:end:false");
+		assertThat(f.gameRegistry.findById(gameId)).isEmpty();
+	}
+
+	@Test
+	void 대기실_방이_정리돼도_게임_루프는_아무것도_하지_않는다() {
+		Room room = f.multiRoom(1);
+
+		f.roomService.leave(guest("0"), room.roomId());
+
+		assertThat(room.isClosed()).isTrue();
+		assertThat(f.calls).isEmpty();
+	}
+
+	@Test
+	void 정리된_방의_타이머가_취소를_놓치고_울려도_아무것도_하지_않는다() {
+		Room room = f.singleRoom();
+		String gameId = f.service.start(guest("0"), room.roomId());
+		ManualGameTimer.Task newsTimer = f.timer.pending().get(0);
+		f.clock.set(NOW.plus(Duration.ofMinutes(30)));
+		f.roomService.closeIdleSingleRooms();
+
+		newsTimer.run(); // 취소가 늦어 이미 실행 중이던 타이머를 흉내 낸다
+
+		assertThat(phaseChanges()).extracting(PhaseChangedPayload::phase).containsExactly(Phase.NEWS);
+		assertThat(f.gameRegistry.findById(gameId)).isEmpty();
+		assertThat(f.calls).filteredOn(call -> call.startsWith("6:end")).containsExactly("6:end:true");
 	}
 }

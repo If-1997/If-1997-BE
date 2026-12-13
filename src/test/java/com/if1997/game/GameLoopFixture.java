@@ -15,6 +15,7 @@ import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.room.RandomInviteCodeGenerator;
 import com.if1997.room.Room;
+import com.if1997.room.RoomCloseListener;
 import com.if1997.room.RoomRegistry;
 import com.if1997.room.RoomService;
 
@@ -36,6 +37,8 @@ class GameLoopFixture {
 	/** 리스너가 불린 순서. 여러 스레드에서 쌓일 수 있다. */
 	final List<String> calls = Collections.synchronizedList(new ArrayList<>());
 	final GameLoopService service;
+	/** RoomService가 방을 정리할 때 부를 대상. 운영처럼 게임 루프를 넣는다. */
+	final List<RoomCloseListener> closeListeners = new ArrayList<>();
 
 	GameLoopFixture() {
 		this(null);
@@ -43,7 +46,8 @@ class GameLoopFixture {
 
 	/** broadcaster가 null이면 이벤트를 쌓기만 하는 가짜를 쓴다. */
 	GameLoopFixture(RoomBroadcaster gameBroadcaster) {
-		this.roomService = new RoomService(roomRegistry, new RandomInviteCodeGenerator(), broadcaster, clock);
+		this.roomService = new RoomService(roomRegistry, new RandomInviteCodeGenerator(), broadcaster, clock,
+				() -> List.copyOf(closeListeners));
 		List<PhaseListener> shuffled = List.of(
 				new RecordingPhaseListener.ResultStore(calls),
 				new RecordingPhaseListener.Ranking(calls),
@@ -51,6 +55,7 @@ class GameLoopFixture {
 				new RecordingPhaseListener.Ledger(calls));
 		this.service = new GameLoopService(roomRegistry, roomService, gameRegistry,
 				gameBroadcaster == null ? broadcaster : gameBroadcaster, shuffled, timer, clock, PROPERTIES);
+		closeListeners.add(service);
 	}
 
 	static Principal guest(String id) {

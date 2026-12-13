@@ -28,6 +28,7 @@ import com.if1997.game.dto.GameStartedPayload;
 import com.if1997.game.dto.PhaseChangedPayload;
 import com.if1997.game.dto.ReadyUpdatedPayload;
 import com.if1997.room.Room;
+import com.if1997.room.RoomCloseListener;
 import com.if1997.room.RoomRegistry;
 import com.if1997.room.RoomService;
 import com.if1997.room.RoomStatus;
@@ -43,7 +44,7 @@ import com.if1997.room.RoomStatus;
  * 알림이나 리스너가 실패해도 로그만 남기고 진행한다. 한 모듈의 실패로 모든 플레이어의 게임이 멈추지 않게 하려는 것이다.
  */
 @Service
-public class GameLoopService {
+public class GameLoopService implements RoomCloseListener {
 
 	private static final Logger log = LoggerFactory.getLogger(GameLoopService.class);
 
@@ -248,6 +249,25 @@ public class GameLoopService {
 			} else {
 				finish(game);
 			}
+		});
+	}
+
+	/**
+	 * 게임 중인 방이 정리됐다 (지금은 혼자 하기 30분 방치 정리뿐). RoomService가 방 락 안에서 부른다.
+	 * 걸린 타이머를 취소하고 게임을 지운 뒤 onGameEnd(room, true)를 6 → 8 → 9 → 10a 순서로 부른다.
+	 * 리스너가 방별 상태를 정리할 수 있게 하려는 것이고, 방치 정리된 혼자 하기 판은 10a가 저장하지 않는다 (PRD).
+	 * 이미 끝난 게임이거나 게임이 없는 방(대기실)이면 게임만 지우고 onGameEnd는 부르지 않는다.
+	 */
+	@Override
+	public void onRoomClosed(Room room) {
+		gameRegistry.findByRoomId(room.roomId()).ifPresent(game -> {
+			GameLoopState state = game.state();
+			gameRegistry.remove(game);
+			if (state.finished()) {
+				return;
+			}
+			state.finish();
+			callListeners("onGameEnd", listener -> listener.onGameEnd(room, true));
 		});
 	}
 
