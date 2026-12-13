@@ -62,7 +62,9 @@ import com.if1997.market.dto.RumorReceivedPayload;
  * 바로 호출해 이미 실제로 쓰이고 있어 #35에서 동작하는 구현을 먼저 넣었다 — 그렇지 않으면
  * {@code !fake} 프로파일에서 MarketView 빈이 없어 기동 자체가 실패한다. 게임 진행 중 호출을 막는
  * 안전장치(S2 방어 코드, G3)는 {@link MarketState#isEnded}로 여기서 완성한다 — {@link #onGameEnd}가
- * 불리기 전까지는 reveal()이 예외를 던진다.
+ * 불리기 전까지는 reveal()이 예외를 던진다. 이 가드는 "내 onGameEnd가 RankingService.onGameEnd보다
+ * 먼저 불린다"는 순서에 기댄다 — {@link PhaseListenerOrder}의 MARKET&lt;RANKING 상수 값이 그 순서를
+ * 고정하고 있으니, 나중에 그 상수를 바꿀 때는 이 의존성을 꼭 염두에 둬야 한다(리뷰에서 지적됨).
  *
  * <p>{@link #onGameEnd}에서 {@link MarketState}를 지우지 않는다 — reveal()은 실제로는 딱 한
  * 번, RankingService.onGameEnd가 끝날 때만 불리고(결과는 그 뒤 GameResultStore에 캐시돼 /result는
@@ -137,8 +139,16 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		}
 		// aborted여도 세운다 — "게임이 어떻게 끝났든 끝난 뒤"라는 사실은 같고(G3/S2는 진행 "중"
 		// 노출만 막는다), 지금 유일한 실제 호출자(9번 RankingService)는 aborted면 reveal()을
-		// 아예 안 부르니 실질적으로는 영향이 없다. MarketState는 그대로 남긴다(클래스 Javadoc 참고).
+		// 아예 안 부르니 실질적으로는 영향이 없다.
 		state.markEnded();
+		if (aborted) {
+			// 중단된 판은 9번(RankingService)이 reveal()을 절대 안 부르므로(결과를 안 남김),
+			// 이 방의 MarketState를 더 들고 있을 이유가 없다 — 바로 정리한다(리뷰에서 제안받음).
+			// 정상 종료(aborted=false)는 여전히 안 지운다 — reveal()이 RankingService.onGameEnd
+			// (나보다 늦게 불림, 클래스 Javadoc 참고)에서 바로 이어서 쓰기 때문이다. 그 사이 같은
+			// 방에서 새 게임이 시작됐으면(state가 바뀌었으면) 지우지 않는다.
+			statesByRoomId.remove(room.roomId(), state);
+		}
 	}
 
 	/** F6-5: 부도가 공개되는 바로 그 틱에 알린다 — 검증 규칙상 한 판에 부도는 최대 1개지만, 방어적으로 전부 확인한다. */

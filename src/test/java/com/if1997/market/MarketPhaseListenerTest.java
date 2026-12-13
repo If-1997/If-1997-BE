@@ -333,15 +333,20 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
-	@DisplayName("중단(aborted)으로 끝나도 reveal()은 막히지 않는다")
-	void revealWorksAfterAnAbortedGameToo() {
+	@DisplayName("중단(aborted)으로 끝나면 MarketState가 바로 정리돼 reveal()도 더 이상 안 된다")
+	void abortedGameCleansUpMarketStateImmediately() {
 		MarketPhaseListener listener = listener();
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
 
 		listener.onGameEnd(room, true);
 
-		assertThat(listener.reveal(FixedRoomContext.ROOM_ID)).isNotNull();
+		// RankingService는 aborted면 reveal()을 애초에 안 부르니(결과를 안 남김), 정상 종료와
+		// 달리 이 시점에 바로 지워도 안전하다(리뷰에서 제안받음) — "게임 중이라 막힘"이 아니라
+		// "그런 게임 자체가 없음" 예외인지 메시지로 구분한다.
+		assertThatThrownBy(() -> listener.reveal(FixedRoomContext.ROOM_ID))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("시작하지 않은 게임");
 	}
 
 	@Test
