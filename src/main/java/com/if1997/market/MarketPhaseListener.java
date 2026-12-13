@@ -138,6 +138,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 	private void publishNews(String roomId, MarketState state, int turn) {
 		GameScript script = state.script();
 		List<NewsEvent> events = script.news().get(turn);
+		Map<String, Long> startPrices = turnStartPrices(state, turn); // 미공개 주차 가드 포함 — tradePrice와 같은 값
 		List<NewsItem> items = new ArrayList<>(events.size());
 		Set<String> usedTemplateIds = new HashSet<>();
 		for (NewsEvent event : events) {
@@ -151,7 +152,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 					template.headline(), template.body()));
 		}
 		notifyRoom(roomBroadcaster, roomId, MarketEvents.NEWS_PUBLISHED,
-				new NewsPublishedPayload(turn, items, turnStartPrices(script, turn)));
+				new NewsPublishedPayload(turn, items, startPrices));
 	}
 
 	/** 좌석 번호는 onGameStart 때 찍어 둔 스냅샷(state.seatNumbers())을 쓴다 — reveal()과 같은 소스로 통일해서
@@ -169,11 +170,17 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		}
 	}
 
-	/** 그 턴 1주차 시가 = n-1턴 마지막 종가 (1턴이면 basePrice). */
-	private Map<String, Long> turnStartPrices(GameScript script, int turn) {
+	/**
+	 * 그 턴 1주차 시가 = n-1턴 마지막 종가 (1턴이면 basePrice) — {@link #tradePrice}와 같은 값이다.
+	 * tradePrice/revealedClose/isDefaulted와 똑같이 미공개 주차 가드를 거친다 — 가드 없이 방 전체에
+	 * 뿌리는 경로였다면, 이전 턴이 다 안 지난 채로 NEWS가 잘못 불려도 조용히 미래 정보가 샐 수
+	 * 있었다(리뷰에서 지적됨).
+	 */
+	private Map<String, Long> turnStartPrices(MarketState state, int turn) {
+		requireRevealed(state, turn - 1, GameLoopService.WEEKS_PER_TURN);
 		Map<String, Long> prices = new LinkedHashMap<>();
 		int listIndex = (turn - 1) * GameLoopService.WEEKS_PER_TURN;
-		for (Map.Entry<String, List<Candle>> entry : script.candles().entrySet()) {
+		for (Map.Entry<String, List<Candle>> entry : state.script().candles().entrySet()) {
 			prices.put(entry.getKey(), entry.getValue().get(listIndex).open());
 		}
 		return prices;

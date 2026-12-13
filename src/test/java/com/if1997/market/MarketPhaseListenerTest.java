@@ -77,6 +77,17 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
+	@DisplayName("1턴이 다 지나기 전에 2턴 NEWS를 부르면 턴 시작 가격 조회가 막힌다")
+	void newsPublishingBlocksTurnStartPricesIfPreviousTurnNotFullyRevealed() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		assertThatThrownBy(() -> listener.onPhaseStart(room, 2, Phase.NEWS))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
 	@DisplayName("턴 시작 가격과 tradePrice는 1턴뿐 아니라 2턴에서도 같은 값을 가리킨다")
 	void turnStartPriceAndTradePriceAgreeOnTurnTwo() {
 		MarketPhaseListener listener = listener();
