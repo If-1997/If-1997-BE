@@ -6,6 +6,7 @@ final class MarketEvents {
 	static final String NEWS_PUBLISHED = "NEWS_PUBLISHED";
 	static final String RUMOR_RECEIVED = "RUMOR_RECEIVED";
 	static final String CANDLE = "CANDLE";
+	static final String COMPANY_DEFAULTED = "COMPANY_DEFAULTED";
 
 	private MarketEvents() {
 	}

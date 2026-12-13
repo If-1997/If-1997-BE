@@ -39,34 +39,42 @@ import com.if1997.game.GameLoopService;
 import com.if1997.game.PhaseListenerOrder;
 import com.if1997.market.dto.CandlePayload;
 import com.if1997.market.dto.CandlePayload.CandleDto;
+import com.if1997.market.dto.CompanyDefaultedPayload;
 import com.if1997.market.dto.NewsPublishedPayload;
 import com.if1997.market.dto.NewsPublishedPayload.NewsItem;
 import com.if1997.market.dto.RumorReceivedPayload;
 
 /**
- * 시장 공개 (모듈 6, F6-2~F6-4). 게임 루프(4)가 방 락 안에서 PhaseListener로 부른다.
+ * 시장 공개 (모듈 6, F6-2~F6-6). 게임 루프(4)가 방 락 안에서 PhaseListener로 부른다.
  *
  * <p>onGameStart에서 이 판의 seed를 하나 뽑는다 — 이게 유일한 난수 지점이고, 이후 모든 값은 이
  * seed에서 결정론적으로 파생된 GameScript를 그대로 읽기만 한다 (AGENTS.md 절대 규칙 5). NEWS
  * 단계마다 뉴스 2개와 자리별 소문 1개를 배포하고(F6-2, F6-3), 지켜보기 틱마다 주봉을 하나씩
- * 공개한다(F6-4). 공개된 주차는 {@link MarketState}에 기록해 MarketView로 조회할 때 아직 안
- * 지난 주차가 새어나가지 않게 막는다 (S2, S3).
+ * 공개하고(F6-4) 그 틱에 회사가 막 부도났으면 COMPANY_DEFAULTED도 같이 보낸다(F6-5, 지연 없이
+ * 즉시). 공개된 주차는 {@link MarketState}에 기록해 MarketView로 조회할 때 아직 안 지난 주차가
+ * 새어나가지 않게 막는다 (S2, S3).
  *
  * <p>뉴스·소문 문구는 7(콘텐츠 데이터) {@link ContentService}에서 고르는데, 조합마다 후보가 여럿이라
  * 고르는 기준이 필요하다 — 이미 결정론적인 값들(턴·회사 코드·방향 등)만으로 해시 인덱스를 뽑아서,
  * 같은 GameScript면 항상 같은 문구가 나오게 한다(새 난수 소스를 추가하지 않는다).
  *
- * <p>{@link #reveal}은 원래 F6-6(결과 공개) 몫이지만, 9(RankingService.onGameEnd)가 게임이
- * 끝나자마자 바로 호출해 이미 실제로 쓰이고 있어 여기서 동작하는 구현을 같이 넣는다 — 그렇지
- * 않으면 {@code !fake} 프로파일에서 MarketView 빈이 없어 기동 자체가 실패한다. 게임 진행 중
- * 호출을 막는 안전장치(S2 방어 코드)는 아직 넣지 않았다 — #27에서 다룬다.
+ * <p>{@link #reveal}은 원래 F6-6(결과 공개) 몫인데, 9(RankingService.onGameEnd)가 게임이 끝나자마자
+ * 바로 호출해 이미 실제로 쓰이고 있어 #35에서 동작하는 구현을 먼저 넣었다 — 그렇지 않으면
+ * {@code !fake} 프로파일에서 MarketView 빈이 없어 기동 자체가 실패한다. 게임 진행 중 호출을 막는
+ * 안전장치(S2 방어 코드, G3)는 {@link MarketState#isEnded}로 여기서 완성한다 — {@link #onGameEnd}가
+ * 불리기 전까지는 reveal()이 예외를 던진다. 이 가드는 "내 onGameEnd가 RankingService.onGameEnd보다
+ * 먼저 불린다"는 순서에 기댄다 — {@link PhaseListenerOrder}의 MARKET&lt;RANKING 상수 값이 그 순서를
+ * 고정하고 있으니, 나중에 그 상수를 바꿀 때는 이 의존성을 꼭 염두에 둬야 한다(리뷰에서 지적됨).
  *
- * <p>{@link #onGameEnd}에서 {@link MarketState}를 지우지 않는다 — reveal()은 실제로는 딱 한
- * 번, RankingService.onGameEnd가 끝날 때만 불리고(결과는 그 뒤 GameResultStore에 캐시돼 /result는
- * reveal()을 다시 안 부른다) 그 호출 순서(6→8→9→10a)가 이 클래스의 onGameEnd "뒤"에 온다 — 같은
- * 종료 처리 묶음 안에서 나보다 늦게 불리는 리스너가 아직 쓸 데이터를, 내 onGameEnd에서 먼저
- * 지워버릴 수는 없다는 뜻이다. 모든 리스너가 끝난 뒤에 정리할 훅이 PhaseListener엔 없어서, 결국
- * 방이 끝난 뒤에도 MarketState가 서버가 떠 있는 동안 계속 남는다(메모리 정리는 10a/12에서 다룰 문제).
+ * <p>{@link #onGameEnd}에서 {@link MarketState}를 정상 종료(aborted=false)면 지우지 않는다 —
+ * reveal()은 실제로는 딱 한 번, RankingService.onGameEnd가 끝날 때만 불리고(결과는 그 뒤
+ * GameResultStore에 캐시돼 /result는 reveal()을 다시 안 부른다) 그 호출 순서(6→8→9→10a)가 이
+ * 클래스의 onGameEnd "뒤"에 온다 — 같은 종료 처리 묶음 안에서 나보다 늦게 불리는 리스너가 아직 쓸
+ * 데이터를, 내 onGameEnd에서 먼저 지워버릴 수는 없다는 뜻이다. 모든 리스너가 끝난 뒤에 정리할
+ * 훅이 PhaseListener엔 없어서, 결국 정상 종료된 방은 서버가 떠 있는 동안 MarketState가 계속 남는다
+ * (메모리 정리는 10a/12에서 다룰 문제). 중단(aborted=true)은 다르다 — RankingService가 그 경우
+ * reveal()을 아예 안 부르므로, 늦게 불리는 리스너가 쓸 데이터가 없어 바로 지워도 안전하다(리뷰에서
+ * 제안받음) — {@link #onGameEnd} 구현 참고.
  */
 @Service
 @Profile("!fake")
@@ -122,11 +130,39 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		// 잘못 걸릴 수 있다(리뷰에서 지적됨).
 		state.markRevealed(turn, week);
 		notifyRoom(roomBroadcaster, room.roomId(), MarketEvents.CANDLE, candlePayload(state.script(), turn, week));
+		notifyJustDefaulted(room.roomId(), state.script(), turn, week);
 	}
 
 	@Override
 	public void onGameEnd(RoomContext room, boolean aborted) {
-		// 아무것도 안 함 — MarketState는 reveal() 조회를 위해 남겨둔다 (클래스 Javadoc 참고).
+		MarketState state = statesByRoomId.get(room.roomId());
+		if (state == null) {
+			log.warn("시작하지 않은 게임의 종료 요청: roomId={}, aborted={}", room.roomId(), aborted);
+			return;
+		}
+		// aborted여도 세운다 — "게임이 어떻게 끝났든 끝난 뒤"라는 사실은 같고(G3/S2는 진행 "중"
+		// 노출만 막는다), 지금 유일한 실제 호출자(9번 RankingService)는 aborted면 reveal()을
+		// 아예 안 부르니 실질적으로는 영향이 없다.
+		state.markEnded();
+		if (aborted) {
+			// 중단된 판은 9번(RankingService)이 reveal()을 절대 안 부르므로(결과를 안 남김),
+			// 이 방의 MarketState를 더 들고 있을 이유가 없다 — 바로 정리한다(리뷰에서 제안받음).
+			// 정상 종료(aborted=false)는 여전히 안 지운다 — reveal()이 RankingService.onGameEnd
+			// (나보다 늦게 불림, 클래스 Javadoc 참고)에서 바로 이어서 쓰기 때문이다. 그 사이 같은
+			// 방에서 새 게임이 시작됐으면(state가 바뀌었으면) 지우지 않는다.
+			statesByRoomId.remove(room.roomId(), state);
+		}
+	}
+
+	/** F6-5: 부도가 공개되는 바로 그 틱에 알린다 — 검증 규칙상 한 판에 부도는 최대 1개지만, 방어적으로 전부 확인한다. */
+	private void notifyJustDefaulted(String roomId, GameScript script, int turn, int week) {
+		int globalWeek = (turn - 1) * GameLoopService.WEEKS_PER_TURN + week;
+		for (Map.Entry<String, Integer> entry : script.defaults().entrySet()) {
+			if (entry.getValue() == globalWeek) {
+				notifyRoom(roomBroadcaster, roomId, MarketEvents.COMPANY_DEFAULTED,
+						new CompanyDefaultedPayload(entry.getKey(), turn, week));
+			}
+		}
 	}
 
 	/**
@@ -249,6 +285,9 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 	@Override
 	public Reveal reveal(String roomId) {
 		MarketState state = requireState(roomId);
+		if (!state.isEnded()) {
+			throw new IllegalStateException("게임이 끝나기 전에는 reveal()을 호출할 수 없습니다: roomId=" + roomId);
+		}
 		GameScript script = state.script();
 		List<Integer> seatNumbers = state.seatNumbers();
 		List<RevealedRumor> revealed = new ArrayList<>();

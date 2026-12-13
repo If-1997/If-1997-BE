@@ -28,6 +28,7 @@ import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Reveal;
 import com.if1997.engine.StockPriceEngine;
 import com.if1997.market.dto.CandlePayload;
+import com.if1997.market.dto.CompanyDefaultedPayload;
 import com.if1997.market.dto.NewsPublishedPayload;
 import com.if1997.market.dto.RumorReceivedPayload;
 
@@ -287,6 +288,7 @@ class MarketPhaseListenerTest {
 		MarketPhaseListener listener = listener();
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
+		listener.onGameEnd(room, false);
 
 		Reveal reveal = listener.reveal(FixedRoomContext.ROOM_ID);
 
@@ -311,5 +313,91 @@ class MarketPhaseListenerTest {
 
 		assertThat(listener.revealedClose(FixedRoomContext.ROOM_ID, "NEULBOM", 1, 1)).isGreaterThanOrEqualTo(0L);
 		assertThat(listener.reveal(FixedRoomContext.ROOM_ID)).isNotNull();
+	}
+
+	@Test
+	@DisplayName("게임이 끝나기 전에 reveal()을 부르면 예외가 난다")
+	void revealBlocksBeforeTheGameEnds() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		assertThatThrownBy(() -> listener.reveal(FixedRoomContext.ROOM_ID))
+				.isInstanceOf(IllegalStateException.class);
+
+		for (int week = 1; week <= WEEKS_PER_TURN; week++) {
+			listener.onPlaybackTick(room, 1, week);
+		}
+		assertThatThrownBy(() -> listener.reveal(FixedRoomContext.ROOM_ID))
+				.isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	@DisplayName("중단(aborted)으로 끝나면 MarketState가 바로 정리돼 reveal()도 더 이상 안 된다")
+	void abortedGameCleansUpMarketStateImmediately() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		listener.onGameEnd(room, true);
+
+		// RankingService는 aborted면 reveal()을 애초에 안 부르니(결과를 안 남김), 정상 종료와
+		// 달리 이 시점에 바로 지워도 안전하다(리뷰에서 제안받음) — "게임 중이라 막힘"이 아니라
+		// "그런 게임 자체가 없음" 예외인지 메시지로 구분한다.
+		assertThatThrownBy(() -> listener.reveal(FixedRoomContext.ROOM_ID))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("시작하지 않은 게임");
+	}
+
+	@Test
+	@DisplayName("부도가 공개되는 바로 그 틱에 COMPANY_DEFAULTED가 정확히 1번 전송된다")
+	void notifiesCompanyDefaultedExactlyOnTheTickItIsRevealed() {
+		long seedWithDefault = -1;
+		String defaultedCompany = null;
+		int defaultWeek = -1;
+		for (long seed = 0; seed < 500; seed++) {
+			GameScript script = new StockPriceEngine().generate(seed, 2);
+			if (!script.defaults().isEmpty()) {
+				seedWithDefault = seed;
+				Map.Entry<String, Integer> entry = script.defaults().entrySet().iterator().next();
+				defaultedCompany = entry.getKey();
+				defaultWeek = entry.getValue();
+				break;
+			}
+		}
+		assertThat(seedWithDefault).as("500개 seed 안에서 부도가 한 번도 안 나서 검증 못 함").isNotEqualTo(-1);
+
+		MarketPhaseListener listener = listenerWithSeed(seedWithDefault);
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		int turn = ((defaultWeek - 1) / WEEKS_PER_TURN) + 1;
+		int localWeek = ((defaultWeek - 1) % WEEKS_PER_TURN) + 1;
+		int globalWeek = 0;
+		for (int t = 1; t <= turn; t++) {
+			int upTo = (t == turn) ? localWeek : WEEKS_PER_TURN;
+			for (int week = 1; week <= upTo; week++) {
+				globalWeek++;
+				listener.onPlaybackTick(room, t, week);
+				List<Sent> defaulted = sentOfType(MarketEvents.COMPANY_DEFAULTED);
+				if (globalWeek == defaultWeek) {
+					assertThat(defaulted).hasSize(1);
+					CompanyDefaultedPayload payload = (CompanyDefaultedPayload) defaulted.get(0).payload();
+					assertThat(payload.companyCode()).isEqualTo(defaultedCompany);
+					assertThat(payload.turn()).isEqualTo(t);
+					assertThat(payload.week()).isEqualTo(week);
+				} else {
+					assertThat(defaulted).isEmpty();
+				}
+			}
+		}
+
+		// 부도 틱 "이후"에도 다시 안 보내는지 확인 (AI 리뷰어 — 부도 틱까지만 확인하고 그 뒤는 확인
+		// 안 한다는 지적 반영). notifyJustDefaulted가 globalWeek==defaultWeek일 때만 쏘게
+		// 돼 있어 설계상 한 번만 발화해야 한다.
+		for (int week = localWeek + 1; week <= WEEKS_PER_TURN; week++) {
+			listener.onPlaybackTick(room, turn, week);
+		}
+		assertThat(sentOfType(MarketEvents.COMPANY_DEFAULTED)).hasSize(1);
 	}
 }
