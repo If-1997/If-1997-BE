@@ -6,11 +6,12 @@ import java.util.concurrent.ConcurrentMap;
 
 import org.springframework.stereotype.Component;
 
+import com.if1997.contract.RoomContext;
 import com.if1997.room.Room;
 
 /** 진행 중이거나 끝난 게임의 메모리 저장소. 서버를 재시작하면 비워진다. */
 @Component
-public class GameRegistry {
+public class GameRegistry implements GameRoomLookup {
 
 	/** 게임과 그 게임이 열린 방. state는 room의 락 안에서만 만진다. */
 	record ActiveGame(Room room, GameLoopState state) {
@@ -40,5 +41,10 @@ public class GameRegistry {
 	void remove(ActiveGame game) {
 		gamesById.remove(game.gameId(), game);
 		gamesByRoomId.remove(game.room().roomId(), game);
+	}
+
+	@Override
+	public Optional<RoomContext> roomOf(String gameId) {
+		return findById(gameId).map(ActiveGame::room);
 	}
 }

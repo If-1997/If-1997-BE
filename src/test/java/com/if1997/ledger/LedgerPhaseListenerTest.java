@@ -1,0 +1,333 @@
+package com.if1997.ledger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import com.if1997.common.error.ApiException;
+import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.RoomContext;
+import com.if1997.contract.model.Phase;
+import com.if1997.contract.model.Portfolio;
+import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.Side;
+import com.if1997.ledger.dto.OrderResponse;
+import com.if1997.ledger.dto.PortfolioResponse;
+import com.if1997.market.CompanyService;
+
+import tools.jackson.databind.ObjectMapper;
+
+class LedgerPhaseListenerTest {
+
+	private static final String TAESAN = "TAESAN";
+	private static final String DAON = "DAON";
+
+	private final StubMarketView marketView = new StubMarketView();
+	/** GameRegistry 대신 테스트에서 gameId→RoomContext를 직접 채워 넣는 가짜 조회. */
+	private final Map<String, RoomContext> rooms = new HashMap<>();
+	private final LedgerPhaseListener listener = new LedgerPhaseListener(marketView,
+			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)));
+
+	private TestRoom startTrading(int turn, int... seatNumbers) {
+		TestRoom room = TestRoom.withSeats(seatNumbers);
+		rooms.put("game-1", room);
+		listener.onGameStart(room, "game-1");
+		listener.onPhaseStart(room, turn, Phase.TRADING);
+		return room;
+	}
+
+	@Test
+	@DisplayName("시작하면 모두 현금 1,000만 원에 보유 주식 없이 시작한다")
+	void startsWithTenMillionCashAndNoHoldings() {
+		TestRoom room = startTrading(1, 0, 1);
+
+		Portfolio portfolio = listener.portfolio(room.roomId(), 0);
+
+		assertThat(portfolio.cash()).isEqualTo(10_000_000L);
+		assertThat(portfolio.holdings()).isEmpty();
+		assertThat(portfolio.emergencySellsLeft()).isEqualTo(3);
+	}
+
+	@Test
+	@DisplayName("사기는 가격 곱하기 수량 더하기 수수료만큼 현금을 줄이고 보유를 늘린다")
+	void buyReducesCashAndIncreasesHoldings() {
+		TestRoom room = startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.BUY, 100);
+
+		long expectedFee = Math.ceilDiv(10_000L * 100, 1000L);
+		assertThat(response.price()).isEqualTo(10_000L);
+		assertThat(response.fee()).isEqualTo(expectedFee);
+		assertThat(response.portfolio().cash()).isEqualTo(10_000_000L - 10_000L * 100 - expectedFee);
+		assertThat(response.portfolio().holdings()).containsEntry(TAESAN, 100);
+	}
+
+	@Test
+	@DisplayName("팔기는 가격 곱하기 수량 빼기 수수료만큼 현금을 늘리고 보유를 줄인다")
+	void sellIncreasesCashAndDecreasesHoldings() {
+		TestRoom room = startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 100);
+
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "sell-1", TAESAN, Side.SELL, 40);
+
+		long fee = Math.ceilDiv(10_000L * 40, 1000L);
+		assertThat(response.portfolio().holdings()).containsEntry(TAESAN, 60);
+		assertThat(response.portfolio().cash())
+				.isEqualTo(10_000_000L - 10_000L * 100 - Math.ceilDiv(10_000L * 100, 1000L) + 10_000L * 40 - fee);
+	}
+
+	@Test
+	@DisplayName("다 팔면 보유 목록에서 그 회사가 사라진다")
+	void sellingAllRemovesTheCompanyFromHoldings() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 50);
+
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "sell-1", TAESAN, Side.SELL, 50);
+
+		assertThat(response.portfolio().holdings()).doesNotContainKey(TAESAN);
+	}
+
+	@Test
+	@DisplayName("현금이 모자란 매수는 INSUFFICIENT_CASH")
+	void buyWithoutEnoughCashFails() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+
+		assertThatThrownBy(() ->
+				listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.BUY, 100_000))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.INSUFFICIENT_CASH);
+	}
+
+	@Test
+	@DisplayName("가진 것보다 많이 파는 매도는 INSUFFICIENT_SHARES")
+	void sellMoreThanOwnedFails() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+
+		assertThatThrownBy(() ->
+				listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.SELL, 1))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.INSUFFICIENT_SHARES);
+	}
+
+	@Test
+	@DisplayName("같은 clientOrderId로 다시 주문하면 한 번만 체결되고 같은 응답을 돌려준다")
+	void sameClientOrderIdOnlyFillsOnce() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+
+		OrderResponse first = listener.placeOrder(TestRoom.principal(0), "game-1", "dup-1", TAESAN, Side.BUY, 100);
+		OrderResponse second = listener.placeOrder(TestRoom.principal(0), "game-1", "dup-1", TAESAN, Side.BUY, 100);
+
+		assertThat(second).isEqualTo(first);
+		assertThat(listener.portfolio("room-1", 0).holdings()).containsEntry(TAESAN, 100);
+	}
+
+	@Test
+	@DisplayName("다른 사람의 같은 clientOrderId는 서로 섞이지 않는다")
+	void clientOrderIdIsScopedPerSeat() {
+		startTrading(1, 0, 1);
+		marketView.setPrice(TAESAN, 10_000L);
+
+		listener.placeOrder(TestRoom.principal(0), "game-1", "same-id", TAESAN, Side.BUY, 10);
+		listener.placeOrder(TestRoom.principal(1), "game-1", "same-id", TAESAN, Side.BUY, 20);
+
+		assertThat(listener.portfolio("room-1", 0).holdings()).containsEntry(TAESAN, 10);
+		assertThat(listener.portfolio("room-1", 1).holdings()).containsEntry(TAESAN, 20);
+	}
+
+	@Test
+	@DisplayName("사고팔기 단계가 아니면 PHASE_CLOSED")
+	void orderingOutsideTradingPhaseFails() {
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onGameStart(room, "game-1");
+		listener.onPhaseStart(room, 1, Phase.NEWS);
+		marketView.setPrice(TAESAN, 10_000L);
+
+		assertThatThrownBy(() ->
+				listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.BUY, 1))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.PHASE_CLOSED);
+	}
+
+	@Test
+	@DisplayName("부도난 회사는 주문하면 COMPANY_DEFAULTED")
+	void orderingADefaultedCompanyFails() {
+		startTrading(1, 0);
+		marketView.setDefaulted(TAESAN);
+
+		assertThatThrownBy(() ->
+				listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.BUY, 1))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.COMPANY_DEFAULTED);
+	}
+
+	@Test
+	@DisplayName("모르는 회사 코드는 INVALID_REQUEST")
+	void orderingAnUnknownCompanyFails() {
+		startTrading(1, 0);
+
+		assertThatThrownBy(() ->
+				listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", "UNKNOWN", Side.BUY, 1))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.INVALID_REQUEST);
+	}
+
+	@Test
+	@DisplayName("참가자가 아니면 NOT_IN_GAME")
+	void orderingAsANonParticipantFails() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+
+		assertThatThrownBy(() ->
+				listener.placeOrder(TestRoom.principal(99), "game-1", "order-1", TAESAN, Side.BUY, 1))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.NOT_IN_GAME);
+	}
+
+	@Test
+	@DisplayName("없는 게임이면 GAME_NOT_FOUND")
+	void orderingAnUnknownGameFails() {
+		assertThatThrownBy(() ->
+				listener.placeOrder(TestRoom.principal(0), "no-such-game", "order-1", TAESAN, Side.BUY, 1))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.GAME_NOT_FOUND);
+	}
+
+	@Test
+	@DisplayName("최대 수량(수수료를 역산해 가진 현금으로 살 수 있는 가장 많은 수량)을 그대로 주문해도 체결된다")
+	void maxQuantityIncludingFeeSucceeds() {
+		startTrading(1, 0);
+		long price = 9999L;
+		marketView.setPrice(TAESAN, price);
+		long cash = 10_000_000L;
+
+		// 가격 * 수량 + ceil(가격 * 수량 / 1000) <= cash 를 만족하는 가장 큰 수량을 이진 탐색으로 찾는다.
+		int low = 0;
+		int high = (int) (cash / price);
+		while (low < high) {
+			int mid = (low + high + 1) / 2;
+			long cost = price * mid + Math.ceilDiv(price * mid, 1000L);
+			if (cost <= cash) {
+				low = mid;
+			} else {
+				high = mid - 1;
+			}
+		}
+		int maxQuantity = low;
+
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "max-1", TAESAN, Side.BUY, maxQuantity);
+
+		assertThat(response.portfolio().cash()).isGreaterThanOrEqualTo(0L);
+	}
+
+	@Test
+	@DisplayName("주문은 방의 마지막 활동 시각을 남긴다")
+	void orderingRecordsRoomActivity() {
+		TestRoom room = startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+
+		listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.BUY, 1);
+
+		assertThat(room.lastActivity()).isNotNull();
+	}
+
+	@Test
+	@DisplayName("내 포트폴리오 조회는 현금, 보유, 평가 금액, 총자산을 함께 돌려준다")
+	void portfolioViewIncludesValuationAndTotalAsset() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		marketView.setPrice(DAON, 20_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-2", DAON, Side.BUY, 5);
+
+		PortfolioResponse response = listener.viewPortfolio(TestRoom.principal(0), "game-1");
+
+		long expectedValuation = 10_000L * 10 + 20_000L * 5;
+		assertThat(response.valuation()).isEqualTo(expectedValuation);
+		assertThat(response.totalAsset()).isEqualTo(response.cash() + expectedValuation);
+		assertThat(response.emergencySellsLeft()).isEqualTo(3);
+	}
+
+	@Test
+	@DisplayName("부도난 회사의 보유분은 평가 금액에 들어가지 않는다")
+	void defaultedHoldingsAreExcludedFromValuation() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		marketView.setDefaulted(TAESAN);
+
+		PortfolioResponse response = listener.viewPortfolio(TestRoom.principal(0), "game-1");
+
+		assertThat(response.valuation()).isZero();
+	}
+
+	@Test
+	@DisplayName("가격 곱하기 수량이 long 범위를 넘으면 틀린 값 대신 예외로 멈춘다")
+	void orderOverflowingLongRangeThrowsInsteadOfWrappingSilently() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, Long.MAX_VALUE / 2);
+
+		assertThatThrownBy(() ->
+				listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.BUY, 3))
+				.isInstanceOf(ArithmeticException.class);
+	}
+
+	@Test
+	@DisplayName("포트폴리오 평가 금액이 long 범위를 넘으면 예외로 멈춘다")
+	void portfolioValuationOverflowingLongRangeThrows() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		marketView.setPrice(TAESAN, Long.MAX_VALUE / 2);
+
+		assertThatThrownBy(() -> listener.viewPortfolio(TestRoom.principal(0), "game-1"))
+				.isInstanceOf(ArithmeticException.class);
+	}
+
+	@Test
+	@DisplayName("정상 종료된 게임도 포트폴리오를 조회할 수 있다 (9가 늦게 읽는다)")
+	void portfolioStaysAfterANormalGameEnd() {
+		TestRoom room = startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+
+		listener.onGameEnd(room, false);
+
+		Portfolio portfolio = listener.portfolio(room.roomId(), 0);
+		assertThat(portfolio.holdings()).containsEntry(TAESAN, 10);
+	}
+
+	@Test
+	@DisplayName("중단된 게임은 장부 상태를 바로 정리한다")
+	void abortedGameCleansUpLedgerStateImmediately() {
+		TestRoom room = startTrading(1, 0);
+
+		listener.onGameEnd(room, true);
+
+		Portfolio portfolio = listener.portfolio(room.roomId(), 0);
+		assertThat(portfolio.cash()).isZero();
+		assertThatThrownBy(() -> listener.viewPortfolio(TestRoom.principal(0), "game-1"))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.GAME_NOT_FOUND);
+	}
+}
