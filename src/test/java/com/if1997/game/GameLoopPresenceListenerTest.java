@@ -39,6 +39,16 @@ class GameLoopPresenceListenerTest {
 	@Test
 	@DisplayName("onConnected도 GameLoopService.reevaluateReadiness를 그대로 부른다")
 	void onConnectedDelegatesToReevaluateReadinessToo() {
-		listener.onConnected(GameLoopFixture.guest("nobody"));
+		String gameId = f.startMulti(2);
+		f.timer.advance(NEWS);
+		f.ready(gameId, 0, "req-0", true);
+		// ready()를 거치지 않고 상태를 직접 바꿔서, 이 테스트가 끝나기 전까지는 아무도 재판단하지
+		// 않은 "대기 중" 조건을 만든다 — ready()로 넣으면 그 안에서 바로 재판단해버려 구분이 안 된다.
+		f.state(gameId).setReady(1, true);
+		assertThat(f.state(gameId).phase()).isEqualTo(Phase.TRADING);
+
+		listener.onConnected(GameLoopFixture.guest("1"));
+
+		assertThat(f.state(gameId).phase()).isEqualTo(Phase.PLAYBACK);
 	}
 }
