@@ -1,0 +1,112 @@
+package com.if1997.game;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+
+import com.if1997.contract.PhaseListener;
+import com.if1997.contract.RoomBroadcaster;
+import com.if1997.contract.model.GameMode;
+import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.PrincipalType;
+import com.if1997.ledger.LedgerPhaseListener;
+import com.if1997.market.MarketPhaseListener;
+import com.if1997.ranking.RankingService;
+import com.if1997.result.ResultPersistenceListener;
+import com.if1997.room.Room;
+import com.if1997.room.RoomRegistry;
+import com.if1997.room.RoomService;
+import com.if1997.room.RoomStatus;
+
+/**
+ * 가짜(Recording) 리스너 대신 실제 Spring 빈 4개(6·8·9·10a)를 그대로 끼워서 게임 루프를 10턴 끝까지 돌리고,
+ * 실제 DB(H2, test 프로파일)에 결과가 남는지 확인한다. {@link GameLoopFixture}류의 다른 테스트들은 호출
+ * 순서만 가짜 리스너로 확인하는데, 10a는 그 순서(6→8→9→10a)와 {@code MarketView.seed()}의
+ * {@code isEnded()} 가드에 실제로 기대어 동작하므로, 운영과 같은 리스너 조합으로 끝까지 가 봐야 그 의존이
+ * 실제로도 성립하는지 알 수 있다 — 단위 테스트(ResultPersistenceListenerTest)와 DB 테스트
+ * (JpaGameRecordWriterTest)만으로는 이 "조립이 맞는지" 자체를 확인하지 못한다(리뷰에서 지적됨).
+ *
+ * <p>게임 루프(4)의 실제 Spring 빈은 운영용 비동기 타이머(ExecutorGameTimer)와 시스템 시계를 쓰므로 그대로
+ * 쓰면 10턴(90초×10)을 실제로 기다려야 한다 — 그래서 이 테스트만 {@link ManualGameTimer}로 직접 돌리는
+ * {@link GameLoopService} 인스턴스를 하나 더 만든다(운영 빈과는 별개). 방·레지스트리·리스너 4개는 전부
+ * Spring이 실제로 조립해 준 빈을 그대로 쓴다.
+ */
+@SpringBootTest
+@ActiveProfiles("test")
+class GameLoopResultPersistenceTest {
+
+	@Autowired
+	private RoomRegistry roomRegistry;
+	@Autowired
+	private RoomService roomService;
+	@Autowired
+	private GameRegistry gameRegistry;
+	@Autowired
+	private RoomBroadcaster roomBroadcaster;
+	@Autowired
+	private MarketPhaseListener marketPhaseListener;
+	@Autowired
+	private LedgerPhaseListener ledgerPhaseListener;
+	@Autowired
+	private RankingService rankingService;
+	@Autowired
+	private ResultPersistenceListener resultPersistenceListener;
+	@Autowired
+	private GameLoopProperties properties;
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
+	/**
+	 * 손님 Principal.id()는 실제로는 guestId(UUID) 문자열이어야 한다({@link Principal} 주석 참고) — 이
+	 * 테스트는 진짜 JpaGameRecordWriter까지 거치므로(UUID.fromString으로 파싱), "p0" 같은 임의 문자열을
+	 * 쓰는 다른 테스트 픽스처들과 달리 실제 UUID를 써야 한다.
+	 */
+	private static Principal guest(String nickname) {
+		return new Principal(PrincipalType.GUEST, UUID.randomUUID().toString(), nickname);
+	}
+
+	@Test
+	void 실제_리스너_4개로_게임을_10턴_끝까지_돌리면_games_game_players가_DB에_남는다() {
+		MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+		ManualGameTimer timer = new ManualGameTimer(clock);
+		List<PhaseListener> realListeners =
+				List.of(marketPhaseListener, ledgerPhaseListener, rankingService, resultPersistenceListener);
+		GameLoopService service = new GameLoopService(roomRegistry, roomService, gameRegistry, roomBroadcaster,
+				realListeners, timer, clock, properties);
+
+		Principal host = guest("p0");
+		Room room = roomService.createRoom(host, GameMode.MULTI);
+		roomService.joinByInviteCode(guest("p1"), room.inviteCode());
+		String gameId = service.start(host, room.roomId());
+
+		timer.advance(Duration.ofHours(1));
+
+		assertThat(room.status()).isEqualTo(RoomStatus.FINISHED);
+		UUID id = UUID.fromString(gameId);
+		Map<String, Object> game = jdbcTemplate.queryForMap("SELECT * FROM games WHERE id = ?", id);
+		assertThat(game.get("STATUS")).isEqualTo("FINISHED");
+		assertThat(game.get("MODE")).isEqualTo("MULTI");
+		assertThat(game.get("SEED")).isNotNull();
+		assertThat(game.get("STARTED_AT")).isNotNull();
+		assertThat(game.get("FINISHED_AT")).isNotNull();
+
+		Integer playerCount = jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM game_players WHERE game_id = ?", Integer.class, id);
+		assertThat(playerCount).isEqualTo(2);
+
+		// 이 테스트는 주문(8)을 호출하지 않으므로 거래는 없다 — 거래가 0건이어도 games/game_players는 남아야 한다.
+		Integer tradeCount =
+				jdbcTemplate.queryForObject("SELECT COUNT(*) FROM trades WHERE game_id = ?", Integer.class, id);
+		assertThat(tradeCount).isZero();
+	}
+}
