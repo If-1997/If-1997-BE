@@ -28,6 +28,7 @@ import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.RoomContext;
 import com.if1997.contract.model.Candle;
+import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.GameScript;
 import com.if1997.contract.model.NewsEvent;
 import com.if1997.contract.model.NewsTarget;
@@ -36,6 +37,7 @@ import com.if1997.contract.model.Reveal;
 import com.if1997.contract.model.RevealedRumor;
 import com.if1997.contract.model.RumorEvent;
 import com.if1997.contract.model.Seat;
+import com.if1997.engine.ScenarioConfig;
 import com.if1997.game.GameLoopService;
 import com.if1997.game.PhaseListenerOrder;
 import com.if1997.market.dto.CandlePayload;
@@ -88,6 +90,8 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 	private final ContentService contentService;
 	private final RoomBroadcaster roomBroadcaster;
 	private final ConcurrentMap<String, MarketState> statesByRoomId = new ConcurrentHashMap<>();
+	/** 부도난 회사의 뉴스를 시장 전체로 바꿀 때 그 해 실제 거시 성장률을 다시 구하는 데만 쓴다 (asMarketNews 참고). */
+	private final ScenarioConfig scenarioConfig = new ScenarioConfig();
 
 	public MarketPhaseListener(
 			GameScriptGenerator gameScriptGenerator, ContentService contentService, RoomBroadcaster roomBroadcaster) {
@@ -179,7 +183,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		List<NewsItem> items = new ArrayList<>(events.size());
 		Set<String> usedTemplateIds = new HashSet<>();
 		for (NewsEvent event : events) {
-			NewsEvent effective = isAlreadyDefaulted(state, event, turn) ? asMarketNews(event) : event;
+			NewsEvent effective = isAlreadyDefaulted(state, event, turn) ? asMarketNews(event, script, turn) : event;
 			List<NewsTemplate> templates = contentService.findNewsTemplates(
 					effective.target(), effective.targetId(), effective.direction(), effective.strength());
 			NewsTemplate template = pickUnused(templates, usedTemplateIds,
@@ -213,9 +217,25 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		return globalWeekAtTurnStart >= defaultWeek;
 	}
 
-	/** 패키지 전용 — 테스트에서 변환 결과(target·targetId·방향·세기)를 직접 확인한다. */
-	NewsEvent asMarketNews(NewsEvent event) {
-		return new NewsEvent(NewsTarget.MARKET, null, event.direction(), event.strength());
+	/**
+	 * 원래 COMPANY 뉴스의 방향은 "그 회사가 뜨는 업종과 같은지"로 정해진 것이라, 그 해 실제 거시
+	 * 성장률과는 무관하다 — 그대로 MARKET 뉴스에 재사용하면 그 해 실제 흐름과 반대 방향을 보여줄
+	 * 수 있다(PRD F6-2 위반, 리뷰에서 지적됨). 그래서 시장 전체로 바꿀 때는 {@link ScenarioConfig}로
+	 * 그 해 거시 성장률을 다시 구해 방향을 새로 정한다 — {@link StockPriceEngine#directionFor}와
+	 * 똑같은 규칙(부호 그대로, 0이면 결정론적으로 하나를 고름)이다. 세기는 원래 값을 그대로 쓴다.
+	 * 패키지 전용 — 테스트에서 변환 결과를 직접 확인한다.
+	 */
+	NewsEvent asMarketNews(NewsEvent event, GameScript script, int turn) {
+		double marketGrowth = scenarioConfig.marketGrowth(script.scenario(), turn);
+		Direction direction;
+		if (marketGrowth > 0) {
+			direction = Direction.UP;
+		} else if (marketGrowth < 0) {
+			direction = Direction.DOWN;
+		} else {
+			direction = pick(List.of(Direction.UP, Direction.DOWN), turn, "market-substitute-coinflip");
+		}
+		return new NewsEvent(NewsTarget.MARKET, null, direction, event.strength());
 	}
 
 	/** 좌석 번호는 onGameStart 때 찍어 둔 스냅샷(state.seatNumbers())을 쓴다 — reveal()과 같은 소스로 통일해서
@@ -347,7 +367,13 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 				RumorEvent rumor = rumors.get(i);
 				// 생방송(publishRumors) 때 본 회사와 어긋나지 않게 같은 대체 규칙을 그대로 쓴다.
 				String companyCode = effectiveRumorCompany(script, turn, i, rumor.companyCode());
-				revealed.add(new RevealedRumor(turn, seatNumbers.get(i), companyCode, rumor.direction(), rumor.genuine()));
+				boolean substituted = !companyCode.equals(rumor.companyCode());
+				// genuine은 원래(죽은) 회사의 그 해 가격 충격을 근거로 정해진 값이라, 화면에 보여주는
+				// 회사가 바뀌면 그 값이 그 회사와 무관해진다(리뷰에서 지적됨) — 바뀐 경우는 그 회사에
+				// 실제로 아무 충격도 안 간 것과 같으니 항상 "거짓"으로 공개한다. 방향은 가짜 소문이라
+				// 실제와 맞을 필요가 없어 원래 값을 그대로 둬도 된다.
+				boolean genuine = !substituted && rumor.genuine();
+				revealed.add(new RevealedRumor(turn, seatNumbers.get(i), companyCode, rumor.direction(), genuine));
 			}
 		}
 		return new Reveal(script.scenario(), revealed);
