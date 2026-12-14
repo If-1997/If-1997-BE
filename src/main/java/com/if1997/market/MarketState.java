@@ -16,13 +16,20 @@ import com.if1997.game.GameLoopService;
  */
 class MarketState {
 
+	/** turn·phase를 한 번에 갱신하기 위한 묶음. 둘을 volatile 필드 두 개로 따로 두면, 턴이 바뀌는
+	 * 찰나에 락 밖 호출자가 "새 turn + 이전 phase" 같은 찢어진 값을 볼 수 있다 — revealedGlobalWeek와
+	 * 같은 이유라 같은 방식(하나의 volatile 참조로 원자적 교체)으로 막는다. */
+	private record TurnPhase(int turn, Phase phase) {
+	}
+
+	private static final TurnPhase NOT_STARTED = new TurnPhase(0, null);
+
 	private final long seed;
 	private final GameScript script;
 	private final List<Integer> seatNumbers;
 	private volatile int revealedGlobalWeek;
 	private volatile boolean ended;
-	private volatile int currentTurn;
-	private volatile Phase currentPhase;
+	private volatile TurnPhase currentTurnPhase = NOT_STARTED;
 
 	MarketState(long seed, GameScript script, List<Integer> seatNumbers) {
 		this.seed = seed;
@@ -61,16 +68,15 @@ class MarketState {
 
 	/** 스냅샷(SnapshotPart "market")이 "지금 몇 턴·어느 단계"를 보여주는 데 쓴다. LedgerState의 같은 패턴을 따른다. */
 	void enterPhase(int turn, Phase phase) {
-		this.currentTurn = turn;
-		this.currentPhase = phase;
+		this.currentTurnPhase = new TurnPhase(turn, phase);
 	}
 
 	int currentTurn() {
-		return currentTurn;
+		return currentTurnPhase.turn();
 	}
 
 	Phase currentPhase() {
-		return currentPhase;
+		return currentTurnPhase.phase();
 	}
 
 	int revealedGlobalWeek() {

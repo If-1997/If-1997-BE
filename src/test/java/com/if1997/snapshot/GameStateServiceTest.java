@@ -100,15 +100,13 @@ class GameStateServiceTest {
 	}
 
 	@Test
-	@DisplayName("자기 키의 SnapshotPart가 없으면 그 자리는 null이다")
-	void missingSnapshotPartForAKeyResultsInNull() {
+	@DisplayName("기대하는 6개 키 중 하나라도 빠진 SnapshotPart 목록으로 만들면 만드는 시점에 바로 실패한다")
+	void constructionFailsFastWhenAnExpectedKeyIsMissing() {
 		GameRoomLookup lookup = gameId -> Optional.of(FixedRoomContext.twoPlayers());
-		GameStateService serviceWithoutChat = new GameStateService(lookup, new ZeroRoomSequence(), clock,
-				List.of(new EchoSnapshotPart("room")));
 
-		GameStateResponse response = serviceWithoutChat.stateOf(seat0(), "game-1");
-
-		assertThat(response.room()).isNotNull();
-		assertThat(response.chat()).isNull();
+		assertThatThrownBy(() -> new GameStateService(lookup, new ZeroRoomSequence(), clock,
+				List.of(new EchoSnapshotPart("room"))))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("loop");
 	}
 }

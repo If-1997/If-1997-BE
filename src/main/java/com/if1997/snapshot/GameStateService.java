@@ -1,8 +1,10 @@
 package com.if1997.snapshot;
 
 import java.time.Clock;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -24,6 +26,12 @@ import com.if1997.snapshot.dto.GameStateResponse;
 @Service
 public class GameStateService {
 
+	/** 응답 모양(GameStateResponse)이 고정한 6개 키 — PRD "`/state`는 ... `{ room, loop, market,
+	 * ledger, ranking, chat, seq }`로 돌려줍니다"와 같다. 여기 없는 키의 SnapshotPart가 들어오면
+	 * 기동 때부터 시끄럽게 실패시켜서, 어느 모듈이 자기 key() 값을 조용히 바꿔 응답의 그 자리가
+	 * 영원히 null로 새는 사고를 막는다. */
+	static final Set<String> EXPECTED_KEYS = Set.of("room", "loop", "market", "ledger", "ranking", "chat");
+
 	private final GameRoomLookup gameRoomLookup;
 	private final RoomSequence roomSequence;
 	private final Clock clock;
@@ -35,6 +43,15 @@ public class GameStateService {
 		this.roomSequence = roomSequence;
 		this.clock = clock;
 		this.partsByKey = parts.stream().collect(Collectors.toMap(SnapshotPart::key, Function.identity()));
+		requireExpectedKeys(this.partsByKey.keySet());
+	}
+
+	private static void requireExpectedKeys(Set<String> actualKeys) {
+		if (!actualKeys.containsAll(EXPECTED_KEYS)) {
+			Set<String> missing = new HashSet<>(EXPECTED_KEYS);
+			missing.removeAll(actualKeys);
+			throw new IllegalStateException("SnapshotPart가 빠졌습니다: " + missing);
+		}
 	}
 
 	/** 게임이 없으면 GAME_NOT_FOUND, 내 자리가 없으면 NOT_IN_GAME. */
