@@ -21,11 +21,13 @@ import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomBroadcaster;
+import com.if1997.contract.SnapshotPart;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.Seat;
 import com.if1997.game.GameRegistry.ActiveGame;
+import com.if1997.game.dto.GameLoopSnapshot;
 import com.if1997.game.dto.GameStartedPayload;
 import com.if1997.game.dto.PhaseChangedPayload;
 import com.if1997.game.dto.ReadyUpdatedPayload;
@@ -46,7 +48,7 @@ import com.if1997.room.RoomStatus;
  * 알림이나 리스너가 실패해도 로그만 남기고 진행한다. 한 모듈의 실패로 모든 플레이어의 게임이 멈추지 않게 하려는 것이다.
  */
 @Service
-public class GameLoopService implements RoomCloseListener {
+public class GameLoopService implements RoomCloseListener, SnapshotPart {
 
 	private static final Logger log = LoggerFactory.getLogger(GameLoopService.class);
 
@@ -57,6 +59,7 @@ public class GameLoopService implements RoomCloseListener {
 	/** 같이 하기를 시작할 수 있는 최소 인원 (F4-1). */
 	static final int MIN_MULTI_PLAYERS = 2;
 	static final String READY_PHASE_CLOSED_MESSAGE = "지금은 준비 완료를 누를 수 없습니다.";
+	static final String SNAPSHOT_KEY = "loop";
 
 	private final RoomRegistry roomRegistry;
 	private final RoomService roomService;
@@ -255,9 +258,9 @@ public class GameLoopService implements RoomCloseListener {
 	}
 
 	/**
-	 * 게임 중인 방이 정리됐다 (지금은 혼자 하기 30분 방치 정리뿐). RoomService가 방 락 안에서 부른다.
+	 * 게임 중인 방이 정리됐다 (지금은 혼자 하기 24시간 방치 정리와 포기뿐). RoomService가 방 락 안에서 부른다.
 	 * 걸린 타이머를 취소하고 게임을 지운 뒤 onGameEnd(room, true)를 6 → 8 → 9 → 10a 순서로 부른다.
-	 * 리스너가 방별 상태를 정리할 수 있게 하려는 것이고, 방치 정리된 혼자 하기 판은 10a가 저장하지 않는다 (PRD).
+	 * 리스너가 방별 상태를 정리할 수 있게 하려는 것이고, 방치 정리되거나 포기한 혼자 하기 판은 10a가 저장하지 않는다 (PRD).
 	 * 이미 끝난 게임이거나 게임이 없는 방(대기실)이면 게임만 지우고 onGameEnd는 부르지 않는다.
 	 */
 	@Override
@@ -318,6 +321,23 @@ public class GameLoopService implements RoomCloseListener {
 				log.error("PhaseListener 실패: listener={}, event={}", listener.getClass().getName(), event, e);
 			}
 		}
+	}
+
+	@Override
+	public String key() {
+		return SNAPSHOT_KEY;
+	}
+
+	@Override
+	public Object snapshotFor(String roomId, int seat) {
+		return gameRegistry.findByRoomId(roomId)
+				.map(game -> {
+					GameLoopState state = game.state();
+					Instant endsAt = state.phaseEndsAt();
+					return new GameLoopSnapshot(state.turn(), state.phase(),
+							endsAt == null ? null : endsAt.toEpochMilli(), state.readySeats());
+				})
+				.orElse(null);
 	}
 
 	/** 테스트용. 돌려받은 상태는 방 락 안에서 읽는다. */

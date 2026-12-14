@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.core.annotation.Order;
@@ -327,6 +328,42 @@ class RankingServiceTest {
 
 		assertThat(service.hasState(TestRoom.ROOM_ID)).isFalse();
 		assertThat(store.result(GAME_ID)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("key는 ranking이다")
+	void keyIsRanking() {
+		assertThat(service.key()).isEqualTo("ranking");
+	}
+
+	@Test
+	@DisplayName("1턴도 끝나기 전이면 null을 돌려준다")
+	void snapshotBeforeAnyTurnEndsIsNull() {
+		TestRoom room = TestRoom.withSeats(0, 1);
+		service.onGameStart(room, GAME_ID);
+
+		assertThat(service.snapshotFor(TestRoom.ROOM_ID, 0)).isNull();
+	}
+
+	@Test
+	@DisplayName("1턴이 끝난 뒤에는 방금 보낸 RANKING_UPDATED와 같은 순위를 담는다")
+	void snapshotAfterATurnEndsMatchesTheLatestBroadcast() {
+		TestRoom room = TestRoom.withSeats(0, 1);
+		ledger.put(0, new Portfolio(5_000_000L, Map.of(), 3));
+		ledger.put(1, new Portfolio(1_000_000L, Map.of(), 3));
+		service.onGameStart(room, GAME_ID);
+
+		service.onPlaybackTick(room, 1, 52);
+
+		RankingUpdatedPayload broadcasted = (RankingUpdatedPayload) sentOfType("RANKING_UPDATED").getFirst().payload();
+		Object snapshot = service.snapshotFor(TestRoom.ROOM_ID, 0);
+		assertThat(snapshot).isEqualTo(broadcasted);
+	}
+
+	@Test
+	@DisplayName("시작하지 않은 방이면 null을 돌려준다")
+	void snapshotForUnknownRoomIsNull() {
+		assertThat(service.snapshotFor("missing-room", 0)).isNull();
 	}
 
 	/** 회사별 종가와 부도를 정할 수 있는 시장. 물어본 (turn, week)를 남긴다. */

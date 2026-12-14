@@ -1,0 +1,133 @@
+package com.if1997.game;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import tools.jackson.databind.ObjectMapper;
+
+import com.if1997.chat.ChatService;
+import com.if1997.common.error.ApiException;
+import com.if1997.common.error.ErrorCode;
+import com.if1997.content.ContentService;
+import com.if1997.contract.GameScriptGenerator;
+import com.if1997.contract.PhaseListener;
+import com.if1997.contract.SnapshotPart;
+import com.if1997.contract.fake.RecordingRoomBroadcaster;
+import com.if1997.contract.fake.ZeroRoomSequence;
+import com.if1997.contract.model.GameMode;
+import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.PrincipalType;
+import com.if1997.engine.StockPriceEngine;
+import com.if1997.ledger.LedgerPhaseListener;
+import com.if1997.market.CompanyService;
+import com.if1997.market.MarketPhaseListener;
+import com.if1997.market.dto.MarketSnapshot;
+import com.if1997.ranking.GameResultStore;
+import com.if1997.ranking.RankingService;
+import com.if1997.room.RandomInviteCodeGenerator;
+import com.if1997.room.Room;
+import com.if1997.room.RoomCloseListener;
+import com.if1997.room.RoomRegistry;
+import com.if1997.room.RoomService;
+import com.if1997.room.RoomSnapshotPart;
+import com.if1997.snapshot.GameStateService;
+import com.if1997.snapshot.dto.GameStateResponse;
+
+/**
+ * 3·4·6·8·9·11의 실제 SnapshotPart를 12의 GameStateService로 조립하는 끝에서 끝 테스트 (이슈 #63).
+ * 진짜 타이머는 쓰지 않고 ManualGameTimer/MutableClock으로 결정론적으로 시간을 돌린다.
+ */
+class SnapshotStateIntegrationTest {
+
+	private static final Instant NOW = Instant.parse("2026-12-14T06:00:00Z");
+	private static final long FIXED_SEED = 42L;
+	private static final GameLoopProperties PROPERTIES =
+			new GameLoopProperties(Duration.ofSeconds(15), Duration.ofSeconds(50), Duration.ofSeconds(25));
+
+	private final MutableClock clock = new MutableClock(NOW);
+	private final ManualGameTimer timer = new ManualGameTimer(clock);
+	private final RoomRegistry roomRegistry = new RoomRegistry();
+	private final RecordingRoomBroadcaster broadcaster = new RecordingRoomBroadcaster();
+	private final GameRegistry gameRegistry = new GameRegistry();
+	private final List<RoomCloseListener> closeListeners = new ArrayList<>();
+	private final RoomService roomService = new RoomService(roomRegistry, new RandomInviteCodeGenerator(),
+			broadcaster, clock, () -> List.copyOf(closeListeners));
+
+	private final ContentService contentService =
+			new ContentService(new ObjectMapper(), new CompanyService(new ObjectMapper()));
+	private final GameScriptGenerator fixedSeedGenerator =
+			(ignoredSeed, seatCount) -> new StockPriceEngine().generate(FIXED_SEED, seatCount);
+	private final MarketPhaseListener marketPhaseListener =
+			new MarketPhaseListener(fixedSeedGenerator, contentService, broadcaster);
+	private final LedgerPhaseListener ledgerPhaseListener =
+			new LedgerPhaseListener(marketPhaseListener, new CompanyService(new ObjectMapper()), gameRegistry, clock);
+	private final RankingService rankingService =
+			new RankingService(marketPhaseListener, ledgerPhaseListener, broadcaster, new GameResultStore());
+	private final ChatService chatService = new ChatService(roomRegistry, broadcaster, clock);
+	private final RoomSnapshotPart roomSnapshotPart = new RoomSnapshotPart(roomRegistry);
+
+	private final GameLoopService gameLoopService = new GameLoopService(roomRegistry, roomService, gameRegistry,
+			broadcaster, List.<PhaseListener>of(marketPhaseListener, ledgerPhaseListener, rankingService),
+			timer, clock, PROPERTIES);
+
+	private final GameStateService gameStateService = new GameStateService(gameRegistry, new ZeroRoomSequence(),
+			clock, List.<SnapshotPart>of(roomSnapshotPart, gameLoopService, marketPhaseListener,
+					ledgerPhaseListener, rankingService, chatService));
+
+	{
+		closeListeners.add(gameLoopService);
+		closeListeners.add(chatService);
+	}
+
+	private static Principal guest(String id) {
+		return new Principal(PrincipalType.GUEST, id, "손님" + id);
+	}
+
+	@Test
+	@DisplayName("새로고침 복구: 입장 → 시작 → NEWS 경과 → 준비 완료 → 지켜보기 10틱 뒤 각 자리의 /state가 자기 몫만 담는다")
+	void stateReflectsEachSeatsOwnViewAfterNewsAndSomePlayback() {
+		Room room = roomService.createRoom(guest("0"), GameMode.MULTI);
+		roomService.joinByInviteCode(guest("1"), room.inviteCode());
+		String gameId = gameLoopService.start(guest("0"), room.roomId());
+
+		timer.advance(PROPERTIES.newsDuration());
+		gameLoopService.ready(guest("0"), gameId, "ready-0", 1, true);
+		gameLoopService.ready(guest("1"), gameId, "ready-1", 1, true);
+		timer.advance(PROPERTIES.playbackDuration().multipliedBy(10).dividedBy(GameLoopService.WEEKS_PER_TURN));
+
+		GameStateResponse stateForSeat0 = gameStateService.stateOf(guest("0"), gameId);
+		GameStateResponse stateForSeat1 = gameStateService.stateOf(guest("1"), gameId);
+
+		assertThat(stateForSeat0.loop()).isNotNull();
+		assertThat(stateForSeat0.room()).isNotNull();
+		assertThat(stateForSeat0.ledger()).isNotNull();
+		assertThat(stateForSeat0.chat()).isNotNull();
+
+		MarketSnapshot marketForSeat0 = (MarketSnapshot) stateForSeat0.market();
+		MarketSnapshot marketForSeat1 = (MarketSnapshot) stateForSeat1.market();
+		assertThat(marketForSeat0.revealedCandles().size()).isLessThanOrEqualTo(10);
+		assertThat(marketForSeat0.news()).hasSize(1);
+		assertThat(marketForSeat0.myRumors()).isNotEqualTo(marketForSeat1.myRumors());
+	}
+
+	@Test
+	@DisplayName("참가자가 아니면 NOT_IN_GAME을 받는다")
+	void stateRejectsANonParticipant() {
+		Room room = roomService.createRoom(guest("0"), GameMode.MULTI);
+		roomService.joinByInviteCode(guest("1"), room.inviteCode());
+		String gameId = gameLoopService.start(guest("0"), room.roomId());
+
+		assertThatThrownBy(() -> gameStateService.stateOf(guest("stranger"), gameId))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.NOT_IN_GAME);
+	}
+}

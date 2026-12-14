@@ -33,7 +33,7 @@ import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 
-/** 방 정리 (F3-4): 모두 나가면 방이 사라지고, 혼자 하기는 30분 동안 입력이 없으면 정리된다. */
+/** 방 정리 (F3-4): 모두 나가면 방이 사라지고, 혼자 하기는 24시간 동안 입력이 없거나 플레이어가 포기하면 정리된다. */
 class RoomCleanupTest {
 
 	private static final Instant NOW = Instant.parse("2026-12-11T06:00:00Z");
@@ -187,7 +187,7 @@ class RoomCleanupTest {
 	// ---- 혼자 하기 방치 정리 ----
 
 	@Test
-	void 혼자_하기는_마지막_입력_뒤_30분이_되기_직전까지는_남는다() {
+	void 혼자_하기는_마지막_입력_뒤_24시간이_되기_직전까지는_남는다() {
 		Room room = service.createRoom(guest("a"), GameMode.SINGLE);
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT.minus(ONE_SECOND));
 
@@ -198,7 +198,7 @@ class RoomCleanupTest {
 	}
 
 	@Test
-	void 혼자_하기는_마지막_입력_뒤_30분이_되면_정리되고_그_사람은_새_방을_만들_수_있다() {
+	void 혼자_하기는_마지막_입력_뒤_24시간이_되면_정리되고_그_사람은_새_방을_만들_수_있다() {
 		Principal player = guest("a");
 		Room room = service.createRoom(player, GameMode.SINGLE);
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
@@ -212,7 +212,7 @@ class RoomCleanupTest {
 	}
 
 	@Test
-	void 게임_중인_혼자_하기도_30분_동안_입력이_없으면_정리된다() {
+	void 게임_중인_혼자_하기도_24시간_동안_입력이_없으면_정리된다() {
 		Principal player = guest("a");
 		Room room = service.createRoom(player, GameMode.SINGLE);
 		markPlaying(room);
@@ -225,34 +225,34 @@ class RoomCleanupTest {
 	}
 
 	@Test
-	void RoomContext로_입력을_남기면_30분을_그때부터_다시_센다() {
+	void RoomContext로_입력을_남기면_24시간을_그때부터_다시_센다() {
 		Room room = service.createRoom(guest("a"), GameMode.SINGLE);
-		clock.advance(Duration.ofMinutes(20));
+		clock.advance(Duration.ofHours(16));
 		RoomContext context = room;
 		context.withLock(() -> {
 			context.recordActivity(clock.instant());
 			return null;
 		});
-		clock.advance(Duration.ofMinutes(20));
+		clock.advance(Duration.ofHours(16));
 
 		service.closeIdleSingleRooms();
 
-		assertThat(room.lastActivityAt()).isEqualTo(NOW.plus(Duration.ofMinutes(20)));
+		assertThat(room.lastActivityAt()).isEqualTo(NOW.plus(Duration.ofHours(16)));
 		assertThat(registry.findById(room.roomId())).containsSame(room);
 
-		clock.advance(Duration.ofMinutes(10));
+		clock.advance(Duration.ofHours(8));
 		service.closeIdleSingleRooms();
 
 		assertThat(registry.findById(room.roomId())).isEmpty();
 	}
 
 	@Test
-	void 같이_하기_방은_30분이_지나도_정리하지_않는다() {
+	void 같이_하기_방은_24시간이_지나도_정리하지_않는다() {
 		Room lobby = service.createRoom(guest("a"), GameMode.MULTI);
 		Room playing = service.createRoom(guest("b"), GameMode.MULTI);
 		service.joinByInviteCode(guest("c"), playing.inviteCode());
 		markPlaying(playing);
-		clock.advance(Duration.ofHours(3));
+		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT.multipliedBy(3));
 
 		int closed = service.closeIdleSingleRooms();
 
@@ -263,10 +263,10 @@ class RoomCleanupTest {
 	@Test
 	void 오래된_혼자_하기_방만_골라서_정리한다() {
 		Room old = service.createRoom(guest("a"), GameMode.SINGLE);
-		clock.advance(Duration.ofMinutes(15));
+		clock.advance(Duration.ofHours(12));
 		Room fresh = service.createRoom(guest("b"), GameMode.SINGLE);
 		Room multi = service.createRoom(guest("c"), GameMode.MULTI);
-		clock.advance(Duration.ofMinutes(15));
+		clock.advance(Duration.ofHours(12));
 
 		int closed = service.closeIdleSingleRooms();
 
@@ -406,5 +406,133 @@ class RoomCleanupTest {
 		assertThat(room.isClosed()).isTrue();
 		assertThat(registry.findById(room.roomId())).isEmpty();
 		assertThat(broadcaster.sent()).extracting(Sent::type).containsExactly(RoomEvents.ROOM_CLOSED);
+	}
+
+	// ---- 혼자 하기 포기 ----
+
+	private void finish(Room room) {
+		room.withLock(() -> {
+			service.finishGame(room);
+			return null;
+		});
+	}
+
+	@Test
+	void 게임_중인_혼자_하기는_나가도_새_방을_만들_수_없지만_포기하면_방이_사라지고_바로_만들_수_있다() {
+		Principal player = guest("a");
+		Room room = service.createRoom(player, GameMode.SINGLE);
+		markPlaying(room);
+		service.leave(player, room.roomId());
+		assertThatThrownBy(() -> service.createRoom(player, GameMode.SINGLE))
+				.satisfies(e -> assertThat(errorCodeOf(e)).isEqualTo(ErrorCode.ALREADY_IN_ROOM));
+
+		service.abandon(player, room.roomId());
+
+		assertThat(room.isClosed()).isTrue();
+		assertThat(registry.findById(room.roomId())).isEmpty();
+		assertThat(registry.roomIdOfMember(player.identityKey())).isEmpty();
+		assertThat(service.createRoom(player, GameMode.SINGLE)).isNotNull();
+	}
+
+	@Test
+	void 대기실인_혼자_하기도_포기하면_정리된다() {
+		Principal player = guest("a");
+		Room room = service.createRoom(player, GameMode.SINGLE);
+
+		service.abandon(player, room.roomId());
+
+		assertThat(registry.findById(room.roomId())).isEmpty();
+		assertThat(service.createRoom(player, GameMode.SINGLE)).isNotNull();
+	}
+
+	@Test
+	void 포기하면_방_전체에_ROOM_CLOSED_ABANDONED를_한_번_보낸다() {
+		Room room = service.createRoom(guest("a"), GameMode.SINGLE);
+		markPlaying(room);
+
+		service.abandon(guest("a"), room.roomId());
+
+		assertThat(broadcaster.sent()).containsExactly(new Sent(room.roomId(), null, RoomEvents.ROOM_CLOSED,
+				new RoomClosedPayload(RoomClosedPayload.Reason.ABANDONED)));
+	}
+
+	@Test
+	void 같은_방을_두_번_포기하면_두_번째는_ROOM_NOT_FOUND이고_알림은_다시_보내지_않는다() {
+		Room room = service.createRoom(guest("a"), GameMode.SINGLE);
+		service.abandon(guest("a"), room.roomId());
+
+		assertThatThrownBy(() -> service.abandon(guest("a"), room.roomId()))
+				.satisfies(e -> assertThat(errorCodeOf(e)).isEqualTo(ErrorCode.ROOM_NOT_FOUND));
+		assertThat(broadcaster.sent()).hasSize(1);
+	}
+
+	@Test
+	void 같이_하기_방은_포기할_수_없고_방과_자리는_그대로다() {
+		Room lobby = service.createRoom(guest("a"), GameMode.MULTI);
+		Room playing = service.createRoom(guest("b"), GameMode.MULTI);
+		service.joinByInviteCode(guest("c"), playing.inviteCode());
+		markPlaying(playing);
+		broadcaster.clear();
+
+		for (Room room : List.of(lobby, playing)) {
+			Principal host = room.seats().get(0).principal();
+			assertThatThrownBy(() -> service.abandon(host, room.roomId()))
+					.satisfies(e -> assertThat(errorCodeOf(e)).isEqualTo(ErrorCode.INVALID_REQUEST));
+		}
+
+		assertThat(registry.findAll()).containsExactlyInAnyOrder(lobby, playing);
+		assertThat(lobby.seats()).hasSize(1);
+		assertThat(playing.seats()).hasSize(2);
+		assertThat(registry.roomIdOfMember(guest("b").identityKey())).contains(playing.roomId());
+		assertThat(broadcaster.sent()).isEmpty();
+	}
+
+	@Test
+	void 참가자가_아닌_사람은_남의_혼자_하기_방을_포기시킬_수_없다() {
+		Room room = service.createRoom(guest("a"), GameMode.SINGLE);
+		markPlaying(room);
+
+		assertThatThrownBy(() -> service.abandon(guest("stranger"), room.roomId()))
+				.satisfies(e -> assertThat(errorCodeOf(e)).isEqualTo(ErrorCode.NOT_IN_ROOM));
+
+		assertThat(room.isClosed()).isFalse();
+		assertThat(registry.findById(room.roomId())).containsSame(room);
+		assertThat(broadcaster.sent()).isEmpty();
+	}
+
+	@Test
+	void 없는_방을_포기하면_ROOM_NOT_FOUND() {
+		assertThatThrownBy(() -> service.abandon(guest("a"), "no-such-room"))
+				.satisfies(e -> assertThat(errorCodeOf(e)).isEqualTo(ErrorCode.ROOM_NOT_FOUND));
+	}
+
+	@Test
+	void 끝난_방을_포기하면_아무것도_바꾸지_않는다() {
+		Principal player = guest("a");
+		Room room = service.createRoom(player, GameMode.SINGLE);
+		markPlaying(room);
+		finish(room);
+
+		service.abandon(player, room.roomId());
+
+		assertThat(room.isClosed()).isFalse();
+		assertThat(registry.findById(room.roomId())).containsSame(room);
+		assertThat(broadcaster.sent()).isEmpty();
+	}
+
+	@Test
+	void 포기하면_RoomCloseListener를_방_락_안에서_한_번_부른다() {
+		List<String> closed = new ArrayList<>();
+		RoomService notifying = new RoomService(registry, codesInOrder(), broadcaster, clock,
+				() -> List.of(room -> {
+					room.recordActivity(clock.instant()); // 락 밖이면 예외가 나서 아래 기록이 남지 않는다
+					closed.add(room.roomId() + ":" + room.isClosed() + ":" + registry.findById(room.roomId()).isEmpty());
+				}));
+		Room room = notifying.createRoom(guest("a"), GameMode.SINGLE);
+		markPlaying(room);
+
+		notifying.abandon(guest("a"), room.roomId());
+
+		assertThat(closed).containsExactly(room.roomId() + ":true:true");
 	}
 }

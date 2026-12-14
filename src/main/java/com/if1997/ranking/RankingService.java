@@ -20,6 +20,7 @@ import com.if1997.contract.MarketView;
 import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.RoomContext;
+import com.if1997.contract.SnapshotPart;
 import com.if1997.contract.model.GameResult;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.PlayerResult;
@@ -46,7 +47,7 @@ import com.if1997.ranking.dto.RankingUpdatedPayload;
  */
 @Service
 @Order(PhaseListenerOrder.RANKING)
-public class RankingService implements PhaseListener {
+public class RankingService implements PhaseListener, SnapshotPart {
 
 	private static final Logger log = LoggerFactory.getLogger(RankingService.class);
 
@@ -54,6 +55,7 @@ public class RankingService implements PhaseListener {
 	static final int LAST_WEEK_OF_YEAR = GameLoopService.WEEKS_PER_TURN;
 	/** 게임은 10턴이다 (G4). 이 턴의 순위가 최종 순위다. */
 	static final int FINAL_TURN = GameLoopService.TURNS;
+	static final String SNAPSHOT_KEY = "ranking";
 
 	private final MarketView marketView;
 	private final LedgerView ledgerView;
@@ -124,6 +126,21 @@ public class RankingService implements PhaseListener {
 	/** 이 방의 순위 상태가 남아 있는지. 게임이 끝난 뒤 지워졌는지 테스트에서 확인한다. */
 	boolean hasState(String roomId) {
 		return statesByRoomId.containsKey(roomId);
+	}
+
+	@Override
+	public String key() {
+		return SNAPSHOT_KEY;
+	}
+
+	/** 1턴도 안 끝나 latest가 없으면(아직 순위를 모름) null — 다른 모듈의 "상태 없음→null" 규칙과 통일. */
+	@Override
+	public Object snapshotFor(String roomId, int seat) {
+		RankingState state = statesByRoomId.get(roomId);
+		if (state == null || state.latest == null) {
+			return null;
+		}
+		return RankingUpdatedPayload.from(state.latest);
 	}
 
 	/** 그 해 마지막 종가로 모든 자리의 자산을 계산하고 순위를 매긴다. */

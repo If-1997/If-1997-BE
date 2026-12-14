@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 import static com.if1997.common.broadcast.RoomNotifications.notifyRoom;
@@ -35,8 +36,12 @@ public class RoomService {
 
 	/** 31^6 ≈ 8.9억 가지라 겹칠 일은 드물다. 이만큼 연달아 겹치면 생성기 쪽 문제로 본다. */
 	static final int MAX_INVITE_CODE_ATTEMPTS = 10;
-	/** 혼자 하기에서 마지막 입력 뒤 이만큼 지나면 방을 정리한다 (F3-4). 게임 규칙이라 설정값으로 빼지 않는다. */
-	public static final Duration SINGLE_IDLE_TIMEOUT = Duration.ofMinutes(30);
+	/**
+	 * 혼자 하기에서 마지막 입력 뒤 이만큼 지나면 방을 정리한다 (F3-4). 게임 규칙이라 설정값으로 빼지 않는다.
+	 * 나갔다가 돌아와 이어서 할 수 있게 길게 둔다. 인증 쿠키도 같은 기준(마지막 게임 활동 뒤 24시간)으로 남는다.
+	 */
+	public static final Duration SINGLE_IDLE_TIMEOUT = Duration.ofHours(24);
+	static final String ABANDON_SINGLE_ONLY_MESSAGE = "혼자 하기 방만 포기할 수 있습니다.";
 
 	private final RoomRegistry roomRegistry;
 	private final InviteCodeGenerator inviteCodeGenerator;
@@ -127,6 +132,26 @@ public class RoomService {
 	}
 
 	/**
+	 * roomId의 참가자인지 확인한 뒤, 그 자리 번호로 action을 방 락 안에서 실행해 결과를 돌려준다
+	 * (로비 새로고침, #67). 확인과 실행을 하나의 방 락으로 묶어서, 그 사이 방이 정리돼도(closeRoom)
+	 * action이 어긋난 상태(이미 지워진 방)를 보고 돌지 않게 한다 — closeRoom도 항상 같은 방 락
+	 * 안에서만 불리므로(leave의 마지막 퇴장, 혼자 하기 방치 정리), 이 블록이 끝날 때까지는 방이
+	 * 사라질 수 없다 (리뷰에서 지적된 경합 수정).
+	 * 모르는 방이거나 그 사이 정리됐으면 ROOM_NOT_FOUND, 참가자가 아니면 NOT_IN_ROOM.
+	 */
+	public <T> T withMemberLock(Principal principal, String roomId, IntFunction<T> action) {
+		Room room = roomRegistry.findById(roomId)
+				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
+		return room.withLock(() -> {
+			requireOpen(room);
+			int seat = room.seatOf(principal)
+					.orElseThrow(() -> new ApiException(ErrorCode.NOT_IN_ROOM))
+					.seat();
+			return action.apply(seat);
+		});
+	}
+
+	/**
 	 * 방에서 나간다 (F3-2). 참가자가 아니면 NOT_IN_ROOM.
 	 * 방장이 나가면 남은 사람 중 가장 먼저 들어온 사람이 이어받는다 (F3-3).
 	 * 마지막 사람이 나가면 방을 정리해 roomId와 초대 코드로 더 찾을 수 없게 한다 (F3-4).
@@ -161,6 +186,35 @@ public class RoomService {
 		});
 	}
 
+	/**
+	 * 혼자 하기 방을 포기하고 정리한다. 대기실이든 게임 중이든 방을 닫고 방 배정을 풀어, 바로 새 방을 만들 수 있게 한다.
+	 * 게임 중에는 나가기(leave)가 자리를 비우지 않으므로, 진행 중인 판을 버리고 새 게임을 하려면 이것을 부른다.
+	 * 참가자가 아니면 NOT_IN_ROOM, 같이 하기 방이면 INVALID_REQUEST (다른 사람의 게임을 한 명이 끝낼 수 없다).
+	 * 끝난 방은 방 배정이 이미 풀려 있고 결과 화면이 쓰고 있을 수 있으므로 아무것도 바꾸지 않는다.
+	 * 방치 정리와 같은 길(closeRoom)을 타므로 게임 루프가 타이머를 멈추고 onGameEnd(aborted=true)를 부르며,
+	 * 그 판은 기록을 남기지 않는다. 다른 탭에 열어 둔 화면이 알 수 있도록 ROOM_CLOSED(reason=ABANDONED)를 보낸다.
+	 * 같은 요청이 다시 오면 방이 이미 없으므로 ROOM_NOT_FOUND다.
+	 */
+	public void abandon(Principal principal, String roomId) {
+		Room room = roomRegistry.findById(roomId)
+				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
+		room.withLock(() -> {
+			requireOpen(room);
+			if (room.seatOf(principal).isEmpty()) {
+				throw new ApiException(ErrorCode.NOT_IN_ROOM);
+			}
+			if (room.mode() != GameMode.SINGLE) {
+				throw new ApiException(ErrorCode.INVALID_REQUEST, ABANDON_SINGLE_ONLY_MESSAGE);
+			}
+			if (room.status() == RoomStatus.FINISHED) {
+				return null;
+			}
+			closeRoom(room);
+			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.abandoned());
+			return null;
+		});
+	}
+
 	/** 게임을 시작한 방으로 표시한다 (F4-1). 시작 조건 확인은 게임 루프가 하고, withLock 안에서 부른다. */
 	public void markPlaying(Room room) {
 		room.markPlaying();
@@ -179,7 +233,7 @@ public class RoomService {
 	}
 
 	/**
-	 * 마지막 입력 뒤 30분이 지난 혼자 하기 방을 정리하고, 정리한 방 수를 돌려준다 (F3-4).
+	 * 마지막 입력 뒤 24시간이 지난 혼자 하기 방을 정리하고, 정리한 방 수를 돌려준다 (F3-4).
 	 * 방마다 락 안에서 조건을 다시 확인하므로, 훑는 사이에 들어온 입력이 있으면 그 방은 남긴다.
 	 * 화면을 켜 둔 플레이어가 알 수 있도록, 정리한 뒤 ROOM_CLOSED(reason=IDLE)를 보낸다.
 	 * 정리된 판은 기록을 남기지 않는다 (games에 저장하지 않음).
@@ -211,7 +265,7 @@ public class RoomService {
 	/**
 	 * 방을 닫고, 아직 앉아 있는 사람의 방 배정을 풀고, 레지스트리에서 지운다.
 	 * 닫기를 먼저 해서, 락을 기다리던 요청이 지워진 방을 바꾸지 못하게 한다.
-	 * 지금 이 경로를 타는 것은 대기실의 마지막 퇴장과 혼자 하기 방치 정리뿐이고, 둘 다 games를 저장하지 않는다.
+	 * 지금 이 경로를 타는 것은 대기실의 마지막 퇴장과 혼자 하기 방치 정리·포기뿐이고, 모두 games를 저장하지 않는다.
 	 * 마지막으로 RoomCloseListener(게임 루프)에 알려, 게임 중인 방이면 타이머를 멈추고 게임을 끝내게 한다.
 	 * 받는 쪽이 실패해도 방은 이미 정리됐으므로 로그만 남긴다.
 	 */

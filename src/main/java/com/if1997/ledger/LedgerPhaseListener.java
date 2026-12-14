@@ -19,6 +19,7 @@ import com.if1997.contract.LedgerView;
 import com.if1997.contract.MarketView;
 import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomContext;
+import com.if1997.contract.SnapshotPart;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Portfolio;
 import com.if1997.contract.model.Principal;
@@ -51,7 +52,7 @@ import com.if1997.market.CompanyService;
  */
 @Service
 @Order(PhaseListenerOrder.LEDGER)
-public class LedgerPhaseListener implements PhaseListener, LedgerView {
+public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotPart {
 
 	private static final Logger log = LoggerFactory.getLogger(LedgerPhaseListener.class);
 
@@ -59,6 +60,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 	static final long STARTING_CASH = 10_000_000L;
 	/** 한 판의 긴급 매도 횟수 (PRD). */
 	static final int EMERGENCY_SELLS_PER_GAME = 3;
+	static final String SNAPSHOT_KEY = "ledger";
 	/** 수수료율 0.1%를 부동소수점 없이 올림 나눗셈으로 계산한다 (AGENTS.md 절대 규칙 1). */
 	private static final long FEE_DIVISOR = 1000L;
 
@@ -135,6 +137,26 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 		statesByRoomId.remove(roomId);
 	}
 
+	// ===== SnapshotPart (12 새로고침 복구가 읽는다) =====
+
+	@Override
+	public String key() {
+		return SNAPSHOT_KEY;
+	}
+
+	@Override
+	public Object snapshotFor(String roomId, int seat) {
+		LedgerState state = statesByRoomId.get(roomId);
+		if (state == null) {
+			return null;
+		}
+		Portfolio portfolio = state.portfolioOf(seat);
+		if (portfolio == null) {
+			return null;
+		}
+		return portfolioResponseOf(roomId, portfolio, state.currentTurn());
+	}
+
 	// ===== REST(OrderController)에서 쓰는 주문 처리 =====
 
 	/**
@@ -183,10 +205,16 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 			LedgerState state = stateOf(room);
 			int seat = seatOf(room, requester);
 			Portfolio portfolio = state.portfolioOf(seat);
-			long valuation = valuationOf(room.roomId(), portfolio, state.currentTurn());
-			return new PortfolioResponse(portfolio.cash(), portfolio.holdings(), portfolio.emergencySellsLeft(),
-					valuation, Math.addExact(portfolio.cash(), valuation));
+			return portfolioResponseOf(room.roomId(), portfolio, state.currentTurn());
 		});
+	}
+
+	/** viewPortfolio와 snapshotFor(스냅샷 "ledger")가 같이 써서, 두 응답의 평가·총자산 계산이 어긋나지
+	 * 않게 한다 (리뷰에서 지적됨 — 전에는 이 조립이 두 곳에 똑같이 복붙돼 있었다). */
+	private PortfolioResponse portfolioResponseOf(String roomId, Portfolio portfolio, int turn) {
+		long valuation = valuationOf(roomId, portfolio, turn);
+		return new PortfolioResponse(portfolio.cash(), portfolio.holdings(), portfolio.emergencySellsLeft(),
+				valuation, Math.addExact(portfolio.cash(), valuation));
 	}
 
 	/**

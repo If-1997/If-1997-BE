@@ -54,7 +54,7 @@
 | F3-1 | 3 방·대기실 | 방 만들기와 초대 링크 | P0 | 방을 만들면 6자리 초대 코드가 나옴. 코드는 영문 대문자와 숫자로, 헷갈리는 문자(0, O, 1, I, L)를 빼고 만듦. 링크는 FE가 초대 코드로 만듦 |
 | F3-2 | 3 방·대기실 | 입장과 퇴장 | P0 | 방장을 포함해 한 방은 최대 4명. 다섯 명이 동시에 들어와도 4명만 들어가고, 2초 안에 모두의 화면에 보임 |
 | F3-3 | 3 방·대기실 | 방장 이어받기 | P0 | 방장이 나가면 가장 먼저 들어온 사람이 방장이 됨 |
-| F3-4 | 3 방·대기실 | 방 정리 | P0 | 모두 나가면 방이 사라지고, 혼자 하기는 30분 동안 입력이 없으면 정리됨 |
+| F3-4 | 3 방·대기실 | 방 정리 | P0 | 모두 나가면 방이 사라지고, 혼자 하기는 24시간 동안 입력이 없거나 플레이어가 포기하면 정리됨 |
 | F3-5 | 3 방·대기실 | 방 락 제공 | P0 | `withLock` 안의 작업은 같은 방에서 한 번에 하나만 실행됨 |
 | F4-1 | 4 게임 루프 | 게임 시작 | P0 | 방장만 누를 수 있고, 같이 하기는 2명 이상, 혼자 하기는 바로 시작 |
 | F4-2 | 4 게임 루프 | 턴 진행 | P0 | 10턴 × (읽기 15초, 사고팔기 최대 50초, 지켜보기 25초)가 모든 화면에서 1초 이내 차이로 진행됨 |
@@ -70,11 +70,13 @@
 | REST | GET /auth/kakao/login | 누구나 | 카카오 인가 페이지로 보냄 | 1 |
 | REST | GET /auth/kakao/callback?code= | 누구나 | 회원 생성 또는 조회, 회원 쿠키 발급 | 1 |
 | REST | POST /auth/logout | 회원, 손님 | 쿠키 삭제 | 1 |
-| REST | GET /me | 회원, 손님 | 내 정보와 지금 들어가 있는 방 | 1 |
+| REST | GET /me | 회원, 손님 | 내 정보(type, id, nickname)와 지금 들어가 있는 방(roomId, gameId, mode). 방이 없으면 셋 다 null이고, 대기실이면 gameId만 null (게임 중일 때만 gameId가 있음) | 1 |
 | REST | POST /rooms | MULTI는 회원 | 방 생성. body: mode. 응답: roomId, inviteCode | 3 |
 | REST | GET /rooms/by-code/{inviteCode} | 누구나 | 초대 링크 미리보기. 응답: hostNickname, playerCount, maxPlayers, status | 3 |
+| REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected}\], hostSeat, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
 | REST | POST /rooms/by-code/{inviteCode}/join | 회원, 손님 | 자리 배정. 응답: roomId, seat. 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER\_JOINED는 다시 보내지 않음 | 3 |
 | REST | POST /rooms/{roomId}/leave | 방 참가자 | 나가기. 응답: 204 No Content. 대기실에서만 자리를 비우고, 게임 중에는 자리를 그대로 둠 | 3 |
+| REST | POST /rooms/{roomId}/abandon | 방 참가자 | 혼자 하기 방 포기. 응답: 204 No Content. 대기실이든 게임 중이든 방을 정리하고 ROOM\_CLOSED(reason=ABANDONED)를 보냄. 그 판은 기록하지 않음. 같이 하기 방이면 INVALID\_REQUEST. 끝난 방이면 아무것도 바꾸지 않고 204 | 3 |
 | REST | POST /rooms/{roomId}/start | 방장 | 게임 시작. 응답: gameId | 4 |
 | REST | POST /games/{gameId}/ready | 참가자 | body: requestId, turn, ready(true, false). 응답: 204 No Content. 같은 자리의 같은 requestId는 한 번만 반영하고 다시 와도 204. 사고팔기가 아니거나 turn이 지금 턴이 아니면 PHASE\_CLOSED | 4 |
 | REST | GET /games/{gameId}/state | 참가자 | 스냅샷. 각 모듈의 snapshot을 모아 조립 | 12 |
@@ -82,7 +84,7 @@
 | WS 받기 | ERROR | 나 | code, message | 2 |
 | WS 받기 | PLAYER\_JOINED, PLAYER\_LEFT | 방 전체 | seat, nickname | 3 |
 | WS 받기 | HOST\_CHANGED | 방 전체 | hostSeat | 3 |
-| WS 받기 | ROOM\_CLOSED | 방 전체 | reason (IDLE: 혼자 하기 30분 방치로 정리됨) | 3 |
+| WS 받기 | ROOM\_CLOSED | 방 전체 | reason (IDLE: 혼자 하기 24시간 방치로 정리됨, ABANDONED: 혼자 하기를 플레이어가 포기해 정리됨) | 3 |
 | WS 받기 | GAME\_STARTED | 방 전체 | gameId, seats\[{seat, nickname}\] | 4 |
 | WS 받기 | PHASE\_CHANGED | 방 전체 | turn, phase, endsAt (혼자 하기의 TRADING은 시간 제한이 없어 null) | 4 |
 | WS 받기 | READY\_UPDATED | 방 전체 | readySeats | 4 |
@@ -208,7 +210,7 @@ public interface RoomBroadcaster {
 public interface RoomContext {
     String roomId();  GameMode mode();  List<Seat> seats();
     <T> T withLock(Supplier<T> action);   // 같은 방의 상태 변경은 모두 이 안에서
-    void recordActivity(Instant now);     // 주문·준비 완료를 처리할 때 withLock 안에서 부름. 혼자 하기 30분 방치 정리 기준
+    void recordActivity(Instant now);     // 주문·준비 완료를 처리할 때 withLock 안에서 부름. 혼자 하기 24시간 방치 정리 기준
 }
 
 // 4 게임 루프가 부르고, 6·8·9·10a가 구현
@@ -378,7 +380,7 @@ public interface SnapshotPart {
 | Ranking | 9 순위·결과 | turn, \[seat, asset, rank\] | 턴마다 갱신 |
 | ChatBuffer | 11 채팅 | 최근 50개, 자리별 전송 시각 | 전송 속도 제한에도 씀 |
 
-방장 이어받기는 `Seat.joinedAt`이 가장 이른 사람으로 정하고, 같으면 자리 번호가 작은 사람으로 정합니다. 새로 들어온 사람은 비어 있는 가장 작은 자리 번호(0\~3)에 앉습니다. 방에 아무도 없으면 Room을 지우고, 게임 중이었다면 games.status를 ABORTED로 바꿉니다. 혼자 하기를 30분 방치로 정리할 때는 ROOM\_CLOSED를 보내고, 그 판은 games에 기록하지 않습니다. 게임 중이었다면 방을 정리하면서 게임 루프가 타이머를 멈추고 `onGameEnd(aborted=true)`를 부릅니다. 리스너가 방별 상태를 정리하라는 뜻이고, 10a는 혼자 하기의 aborted 판을 저장하지 않습니다.
+방장 이어받기는 `Seat.joinedAt`이 가장 이른 사람으로 정하고, 같으면 자리 번호가 작은 사람으로 정합니다. 새로 들어온 사람은 비어 있는 가장 작은 자리 번호(0\~3)에 앉습니다. 방에 아무도 없으면 Room을 지우고, 게임 중이었다면 games.status를 ABORTED로 바꿉니다. 혼자 하기를 24시간 방치로 정리하거나 플레이어가 포기(`POST /rooms/{roomId}/abandon`)해 정리할 때는 ROOM\_CLOSED를 보내고, 그 판은 games에 기록하지 않습니다. 게임 중이었다면 방을 정리하면서 게임 루프가 타이머를 멈추고 `onGameEnd(aborted=true)`를 부릅니다. 리스너가 방별 상태를 정리하라는 뜻이고, 10a는 혼자 하기의 aborted 판을 저장하지 않습니다.
 
 ## 주가 엔진
 
@@ -463,7 +465,7 @@ POST /api/games/{gameId}/orders
 | ALREADY\_IN\_ROOM | 409 | 이미 다른 방에 있는데 방을 만들거나 들어가려 함 |
 | ROOM\_NOT\_FOUND | 404 | 초대 코드나 방이 없음 |
 | ROOM\_FULL | 409 | 이미 4명 |
-| NOT\_IN\_ROOM | 409 | 방 참가자가 아닌데 나가기를 요청함 |
+| NOT\_IN\_ROOM | 409 | 방 참가자가 아닌데 나가기나 포기를 요청함 |
 | GAME\_ALREADY\_STARTED | 409 | 시작한 방에 새로 들어오려 함 |
 | NOT\_HOST | 403 | 방장이 아닌데 시작을 누름 |
 | NOT\_ENOUGH\_PLAYERS | 409 | 같이 하기에서 1명인데 시작 |
@@ -509,6 +511,8 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 
 회원과 손님 모두 같은 모양의 JWT를 httpOnly 쿠키로 받습니다. 서버 안에서는 둘 다 `Principal { type: USER | GUEST, id, nickname }`으로 다루므로, 게임 코드는 회원인지 손님인지 신경 쓰지 않습니다.
 
+토큰과 쿠키의 유효 기간은 24시간이고, 게임 활동(게임 시작, 주문, 준비 완료) 요청이 성공할 때마다 응답에 새 쿠키를 구워 그 시각부터 24시간으로 다시 늘립니다. 혼자 하기 방을 마지막 입력 뒤 24시간 동안 남겨 두는 것과 같은 기준이라, 방이 남아 있는 동안에는 쿠키도 남아 있어 이어서 할 수 있습니다. 실패한 요청과 그 밖의 요청(`GET /me`, `GET /state` 등)은 유효 기간을 늘리지 않습니다. 이미 낸 토큰은 서버에서 무효로 만들지 않고 자기 만료 시각까지 그대로 통합니다.
+
 ### 카카오 로그인 흐름
 
 1. 클라이언트가 `/api/auth/kakao/login`으로 이동하면 서버가 카카오 인가 페이지로 보냅니다.
@@ -519,7 +523,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 
 ### 손님
 
-- `POST /api/auth/guest`에 닉네임을 보내면 새 guestId(UUID)를 담은 JWT를 받습니다. 유효 기간은 1일입니다.
+- `POST /api/auth/guest`에 닉네임을 보내면 새 guestId(UUID)를 담은 JWT를 받습니다. 유효 기간은 24시간이고, 게임 활동이 있으면 위 규칙대로 늘어납니다.
 - 쿠키가 남아 있는 동안에는 새로고침해도 같은 손님으로 남아 자기 자리로 돌아옵니다.
 - 손님이 나중에 로그인해도 손님 시절 기록은 옮기지 않습니다.
 
@@ -538,7 +542,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 | 순위표에 오르기 | 가능 | 안 됨 | user\_id가 null인 행은 순위표 집계에서 빠짐 |
 - 닉네임은 2\~12자입니다. 한 방 안에서 같은 이름이 있으면 두 번째 사람부터 `손님#2`, `손님#3`처럼 지금 방에 없는 가장 작은 번호를 붙입니다. 처음 들어온 사람은 번호 없이 그대로 씁니다. 12자 제한은 원래 닉네임에만 적용합니다.
 - 초대 코드는 대소문자를 바꾸지 않고 그대로 비교합니다.
-- 한 사람은 동시에 방 하나에만 있을 수 있습니다. 다른 방에 들어가려면 먼저 나가야 합니다.
+- 한 사람은 동시에 방 하나에만 있을 수 있습니다. 다른 방에 들어가려면 먼저 나가야 합니다. 혼자 하기는 게임 중에 나가기가 자리를 비우지 않으므로, 새 게임을 하려면 포기(`POST /rooms/{roomId}/abandon`)해서 방을 정리합니다. 클라이언트는 `GET /me`의 roomId·gameId·mode로 진행 중인 게임이 있는지 확인해 이어서 하기(`GET /games/{gameId}/state`)와 새 게임 시작(포기 후 방 생성)을 고르게 합니다.
 
 ## 고민할 점
 
@@ -573,7 +577,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 | 부도 종목 | 0원이 된 뒤 사고팔 수 있는지 기획서에 없음 | 부도 이후 거래 정지, 차트에는 0원으로 표시 |
 | 현금만 들고 있기 | 위기 동안 현금이 가장 안전해서 이길 수 있음 | 검증 규칙으로 회복기를 보장하고, 플레이 테스트로 현금 전략이 이기는지 확인 |
 | 나간 사람의 준비 상태 | 끊긴 사람을 기다리면 게임이 멈춤 | 준비 완료는 접속 중인 사람만 셈 |
-| 혼자 하기의 방치 | 시간 제한이 없어 방이 영원히 남음 | 마지막 입력(주문, 준비 완료) 후 30분이 지나면 방을 정리하고 ROOM\_CLOSED(reason=IDLE)를 보냄. 입력을 받는 모듈(4, 8)이 `RoomContext.recordActivity`를 부름. 정리된 판은 기록 없이 사라지며 games에 저장하지 않음(ABORTED도 남기지 않음). 게임 중이었다면 4가 `onGameEnd(aborted=true)`를 부르고, 10a는 혼자 하기의 aborted 판을 저장하지 않음 |
+| 혼자 하기의 방치 | 시간 제한이 없어 방이 영원히 남음 | 마지막 입력(주문, 준비 완료) 후 24시간이 지나면 방을 정리하고 ROOM\_CLOSED(reason=IDLE)를 보냄. 그 전에 새 게임을 하려면 플레이어가 포기(`POST /rooms/{roomId}/abandon`)해서 방을 정리함(reason=ABANDONED). 입력을 받는 모듈(4, 8)이 `RoomContext.recordActivity`를 부름. 방치든 포기든 정리된 판은 기록 없이 사라지며 games에 저장하지 않음(ABORTED도 남기지 않음). 게임 중이었다면 4가 `onGameEnd(aborted=true)`를 부르고, 10a는 혼자 하기의 aborted 판을 저장하지 않음 |
 | 동점 | 자산이 같으면 순위가 정해지지 않음 | 공동 순위로 처리. 밀집 순위라 다음 순위를 건너뛰지 않음(1, 1, 2) |
 
 ### 콘텐츠와 일정
