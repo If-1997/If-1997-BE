@@ -373,6 +373,32 @@ class StockPriceEngineTest {
 	}
 
 	@Test
+	@DisplayName("directionFor는 drift가 0이 아니면 항상 그 부호와 같은 방향을 돌려준다 (PRD F6-2, 이슈 #60에서 예외를 검토했다가 되돌림)")
+	void directionForAlwaysMatchesTheDriftSignWhenNotZero() {
+		Random rng = new Random(777L);
+		for (int i = 0; i < 5_000; i++) {
+			assertThat(engine.directionFor(rng, 1.0)).isEqualTo(Direction.UP);
+			assertThat(engine.directionFor(rng, -1.0)).isEqualTo(Direction.DOWN);
+		}
+	}
+
+	@Test
+	@DisplayName("directionFor는 drift가 0이면 절반쯤은 UP, 절반쯤은 DOWN을 돌려준다")
+	void directionForIsACoinFlipWhenDriftIsExactlyZero() {
+		Random rng = new Random(777L);
+		int trials = 5_000;
+		long upCount = 0;
+		for (int i = 0; i < trials; i++) {
+			if (engine.directionFor(rng, 0.0) == Direction.UP) {
+				upCount++;
+			}
+		}
+
+		double upRatio = (double) upCount / trials;
+		assertThat(upRatio).isGreaterThan(0.4).isLessThan(0.6);
+	}
+
+	@Test
 	void 부도_기준선은_기준가가_아주_낮아도_항상_1원_이상이다() {
 		// floor_ratio(0.15) * basePrice가 0.5 미만으로 반올림돼 0이 되는 극단적인 기준가에서도
 		// 기준선이 0이 아니라 1이어야 한다 — 0이면 변동폭 캡 때문에 영원히 부도가 안 남(리뷰 지적).

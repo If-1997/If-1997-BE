@@ -27,13 +27,16 @@ import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.RoomContext;
 import com.if1997.contract.model.Candle;
+import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.GameScript;
 import com.if1997.contract.model.NewsEvent;
+import com.if1997.contract.model.NewsTarget;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Reveal;
 import com.if1997.contract.model.RevealedRumor;
 import com.if1997.contract.model.RumorEvent;
 import com.if1997.contract.model.Seat;
+import com.if1997.engine.ScenarioConfig;
 import com.if1997.game.GameLoopService;
 import com.if1997.game.PhaseListenerOrder;
 import com.if1997.market.dto.CandlePayload;
@@ -85,6 +88,8 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 	private final ContentService contentService;
 	private final RoomBroadcaster roomBroadcaster;
 	private final ConcurrentMap<String, MarketState> statesByRoomId = new ConcurrentHashMap<>();
+	/** 부도난 회사의 뉴스를 시장 전체로 바꿀 때 그 해 실제 거시 성장률을 다시 구하는 데만 쓴다 (asMarketNews 참고). */
+	private final ScenarioConfig scenarioConfig = new ScenarioConfig();
 
 	public MarketPhaseListener(
 			GameScriptGenerator gameScriptGenerator, ContentService contentService, RoomBroadcaster roomBroadcaster) {
@@ -176,17 +181,59 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		List<NewsItem> items = new ArrayList<>(events.size());
 		Set<String> usedTemplateIds = new HashSet<>();
 		for (NewsEvent event : events) {
+			NewsEvent effective = isAlreadyDefaulted(state, event, turn) ? asMarketNews(event, script, turn) : event;
 			List<NewsTemplate> templates = contentService.findNewsTemplates(
-					event.target(), event.targetId(), event.direction(), event.strength());
+					effective.target(), effective.targetId(), effective.direction(), effective.strength());
 			NewsTemplate template = pickUnused(templates, usedTemplateIds,
-					turn, event.target().name(), event.targetId(), event.direction().name(), event.strength());
+					turn, effective.target().name(), effective.targetId(), effective.direction().name(), effective.strength());
 			usedTemplateIds.add(template.id());
 			items.add(new NewsItem(
-					event.target(), event.targetId(), event.direction(), event.strength(),
+					effective.target(), effective.targetId(), effective.direction(), effective.strength(),
 					template.headline(), template.body()));
 		}
 		notifyRoom(roomBroadcaster, roomId, MarketEvents.NEWS_PUBLISHED,
 				new NewsPublishedPayload(turn, items, startPrices));
+	}
+
+	/**
+	 * 이미 부도난 회사를 가리키는 뉴스는 이상하다("OOO 수출 호조"인데 OOO는 이미 상장폐지) — 로컬
+	 * 시뮬레이션으로 직접 플레이해보다가 발견함(이슈 #60). 그렇다고 그냥 빼면 F6-2("뉴스 2개가
+	 * 모두에게 감")가 깨지므로, 같은 방향·세기의 시장 전체 뉴스로 바꿔서 보여준다. 엔진이 만든
+	 * {@link GameScript}의 NewsEvent·가격 충격은 그대로 두고(새 seed로 재생성하지 않음, S4 보존),
+	 * 방송용 표시만 바꾼다. SECTOR 뉴스는 특정 회사 이름을 콕 집지 않으니 그대로 둔다. 패키지 전용 —
+	 * 테스트에서 이 판정 자체를 직접 확인한다.
+	 */
+	boolean isAlreadyDefaulted(MarketState state, NewsEvent event, int turn) {
+		if (event.target() != NewsTarget.COMPANY) {
+			return false;
+		}
+		Integer defaultWeek = state.script().defaults().get(event.targetId());
+		if (defaultWeek == null) {
+			return false;
+		}
+		int globalWeekAtTurnStart = (turn - 1) * GameLoopService.WEEKS_PER_TURN;
+		return globalWeekAtTurnStart >= defaultWeek;
+	}
+
+	/**
+	 * 원래 COMPANY 뉴스의 방향은 "그 회사가 뜨는 업종과 같은지"로 정해진 것이라, 그 해 실제 거시
+	 * 성장률과는 무관하다 — 그대로 MARKET 뉴스에 재사용하면 그 해 실제 흐름과 반대 방향을 보여줄
+	 * 수 있다(PRD F6-2 위반, 리뷰에서 지적됨). 그래서 시장 전체로 바꿀 때는 {@link ScenarioConfig}로
+	 * 그 해 거시 성장률을 다시 구해 방향을 새로 정한다 — {@link StockPriceEngine#directionFor}와
+	 * 똑같은 규칙(부호 그대로, 0이면 결정론적으로 하나를 고름)이다. 세기는 원래 값을 그대로 쓴다.
+	 * 패키지 전용 — 테스트에서 변환 결과를 직접 확인한다.
+	 */
+	NewsEvent asMarketNews(NewsEvent event, GameScript script, int turn) {
+		double marketGrowth = scenarioConfig.marketGrowth(script.scenario(), turn);
+		Direction direction;
+		if (marketGrowth > 0) {
+			direction = Direction.UP;
+		} else if (marketGrowth < 0) {
+			direction = Direction.DOWN;
+		} else {
+			direction = pick(List.of(Direction.UP, Direction.DOWN), turn, "market-substitute-coinflip");
+		}
+		return new NewsEvent(NewsTarget.MARKET, null, direction, event.strength());
 	}
 
 	/** 좌석 번호는 onGameStart 때 찍어 둔 스냅샷(state.seatNumbers())을 쓴다 — reveal()과 같은 소스로 통일해서
@@ -197,11 +244,32 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		int count = Math.min(rumors.size(), seatNumbers.size());
 		for (int i = 0; i < count; i++) {
 			RumorEvent rumor = rumors.get(i);
-			List<RumorTemplate> templates = contentService.findRumorTemplates(rumor.companyCode(), rumor.direction());
-			RumorTemplate template = pick(templates, turn, i, rumor.companyCode(), rumor.direction().name());
+			String companyCode = effectiveRumorCompany(state.script(), turn, i, rumor.companyCode());
+			List<RumorTemplate> templates = contentService.findRumorTemplates(companyCode, rumor.direction());
+			RumorTemplate template = pick(templates, turn, i, companyCode, rumor.direction().name());
 			notifySeat(room.roomId(), seatNumbers.get(i), MarketEvents.RUMOR_RECEIVED,
 					new RumorReceivedPayload(turn, template.text()));
 		}
+	}
+
+	/**
+	 * 소문은 뉴스와 달리 "시장 전체" 같은 대안이 없다 — 회사 1개를 콕 집는 게 소문의 본질이다. 이미
+	 * 부도난 회사를 가리키면(뉴스와 같은 이유, 이슈 #60) 다른 회사로 바꿔서 보여준다. pick()과 같은
+	 * 결정론적 해시로 골라서 같은 GameScript·같은 턴·같은 자리면 항상 같은 회사로 바뀐다 — {@link
+	 * #reveal}도 정확히 같은 메서드를 써서, 생방송 때 본 회사와 결과 공개 때 보는 회사가 어긋나지
+	 * 않는다. 검증 규칙상 한 판에 부도는 최대 1개라, "원래 회사를 뺀 나머지"는 항상 전부 살아있는
+	 * 회사다. 패키지 전용 — 테스트에서 이 대체 자체를 직접 확인한다.
+	 */
+	String effectiveRumorCompany(GameScript script, int turn, int seat, String originalCompanyCode) {
+		Integer defaultWeek = script.defaults().get(originalCompanyCode);
+		if (defaultWeek == null || (turn - 1) * GameLoopService.WEEKS_PER_TURN < defaultWeek) {
+			return originalCompanyCode;
+		}
+		List<String> candidates = script.candles().keySet().stream()
+				.filter(code -> !code.equals(originalCompanyCode))
+				.sorted()
+				.toList();
+		return pick(candidates, turn, seat, originalCompanyCode, "rumor-substitute");
 	}
 
 	/**
@@ -295,7 +363,15 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 			int count = Math.min(rumors.size(), seatNumbers.size());
 			for (int i = 0; i < count; i++) {
 				RumorEvent rumor = rumors.get(i);
-				revealed.add(new RevealedRumor(turn, seatNumbers.get(i), rumor.companyCode(), rumor.direction(), rumor.genuine()));
+				// 생방송(publishRumors) 때 본 회사와 어긋나지 않게 같은 대체 규칙을 그대로 쓴다.
+				String companyCode = effectiveRumorCompany(script, turn, i, rumor.companyCode());
+				boolean substituted = !companyCode.equals(rumor.companyCode());
+				// genuine은 원래(죽은) 회사의 그 해 가격 충격을 근거로 정해진 값이라, 화면에 보여주는
+				// 회사가 바뀌면 그 값이 그 회사와 무관해진다(리뷰에서 지적됨) — 바뀐 경우는 그 회사에
+				// 실제로 아무 충격도 안 간 것과 같으니 항상 "거짓"으로 공개한다. 방향은 가짜 소문이라
+				// 실제와 맞을 필요가 없어 원래 값을 그대로 둬도 된다.
+				boolean genuine = !substituted && rumor.genuine();
+				revealed.add(new RevealedRumor(turn, seatNumbers.get(i), companyCode, rumor.direction(), genuine));
 			}
 		}
 		return new Reveal(script.scenario(), revealed);

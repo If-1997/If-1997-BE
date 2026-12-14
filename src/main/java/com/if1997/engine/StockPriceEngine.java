@@ -240,8 +240,14 @@ public class StockPriceEngine implements GameScriptGenerator {
 	/**
 	 * drift가 0보다 크면 UP, 작으면 DOWN. 정확히 0이면(예: 위기 WEAK+회복 SLOW+4년차처럼 거시
 	 * 경로가 정확히 균형점을 지나는 경우) 동전 던지기로 정한다 — 방향을 정할 근거가 없기 때문이다.
+	 * 뉴스 방향은 언제나 그 해 실제 흐름(거시 성장률, 뜨는 업종 일치 여부)과 정확히 일치해야 한다
+	 * (PRD F6-2 "그 해 실제 흐름과 방향이 맞음"). 예상과 다른 방향을 섞는 안을 이슈 #60에서 한 번
+	 * 검토했다가, 뉴스가 그 해 실제 흐름을 정면으로 반박하는 건 F6-2를 어기고 재미도 없다고 판단해
+	 * 되돌렸다 — 뉴스·소문에 안 걸린 회사의 가격이 추세를 거스를 여지는 이미 매주 섞이는 변동성
+	 * (σ_c·ε_{c,w})만으로 충분하다. 패키지 전용 — 테스트에서 drift==0일 때 동전 던지기가 유지되는지
+	 * 직접 확인한다.
 	 */
-	private Direction directionFor(RandomGenerator rng, double drift) {
+	Direction directionFor(RandomGenerator rng, double drift) {
 		if (drift == 0.0) {
 			return rng.nextBoolean() ? Direction.UP : Direction.DOWN;
 		}

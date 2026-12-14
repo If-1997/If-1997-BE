@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.RecordComponent;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,11 +22,19 @@ import com.if1997.contract.GameScriptGenerator;
 import com.if1997.contract.fake.FixedRoomContext;
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.fake.RecordingRoomBroadcaster.Sent;
+import com.if1997.contract.model.BoomSector;
+import com.if1997.contract.model.Candle;
+import com.if1997.contract.model.CrisisSeverity;
 import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.GameScript;
+import com.if1997.contract.model.NewsEvent;
 import com.if1997.contract.model.NewsTarget;
 import com.if1997.contract.model.Phase;
+import com.if1997.contract.model.RecoverySpeed;
 import com.if1997.contract.model.Reveal;
+import com.if1997.contract.model.RevealedRumor;
+import com.if1997.contract.model.RumorEvent;
+import com.if1997.contract.model.Scenario;
 import com.if1997.engine.StockPriceEngine;
 import com.if1997.market.dto.CandlePayload;
 import com.if1997.market.dto.CompanyDefaultedPayload;
@@ -254,6 +263,208 @@ class MarketPhaseListenerTest {
 			}
 			assertThat(listener.tradePrice(FixedRoomContext.ROOM_ID, defaultedCompany, turn + 1)).isZero();
 		}
+	}
+
+	@Test
+	@DisplayName("이미 부도난 회사를 가리키는 COMPANY 뉴스는 부도난 턴 다음부터 부도로 판정된다")
+	void isAlreadyDefaultedIsTrueOnlyFromTheTurnAfterTheDefault() {
+		GameScript script = new GameScript(
+				new Scenario(CrisisSeverity.NORMAL, RecoverySpeed.FAST, BoomSector.DOMESTIC),
+				Map.of(), Map.of(), Map.of(),
+				Map.of("TAESAN", WEEKS_PER_TURN + 1)); // 2턴 1주차에 부도
+		MarketState state = new MarketState(1L, script, List.of(0, 1));
+		MarketPhaseListener listener = listener();
+		NewsEvent companyNews = new NewsEvent(NewsTarget.COMPANY, "TAESAN", Direction.UP, 2);
+
+		assertThat(listener.isAlreadyDefaulted(state, companyNews, 1)).isFalse();
+		assertThat(listener.isAlreadyDefaulted(state, companyNews, 2)).isFalse();
+		assertThat(listener.isAlreadyDefaulted(state, companyNews, 3)).isTrue();
+
+		NewsEvent sectorNews = new NewsEvent(NewsTarget.SECTOR, "DOMESTIC", Direction.UP, 2);
+		assertThat(listener.isAlreadyDefaulted(state, sectorNews, 3))
+				.as("SECTOR 뉴스는 특정 회사를 콕 집지 않으니 그대로 둔다")
+				.isFalse();
+	}
+
+	@Test
+	@DisplayName("asMarketNews는 target만 MARKET으로 바꾸고, 방향은 원래 값과 무관하게 그 해 실제 거시 성장률 부호로 새로 정한다 (이슈 #60 리뷰 반영)")
+	void asMarketNewsRecomputesDirectionFromThatYearsMarketGrowth() {
+		MarketPhaseListener listener = listener();
+		// 위기 STRONG + 회복 SLOW(recoveryYear=7)는 1턴이 위기 최저점이라 그 해 실제 거시 성장률이 음수다.
+		Scenario crisisScenario = new Scenario(CrisisSeverity.STRONG, RecoverySpeed.SLOW, BoomSector.DOMESTIC);
+		GameScript script = new GameScript(crisisScenario, Map.of(), Map.of(), Map.of(), Map.of());
+
+		// 원래 COMPANY 뉴스는 "뜨는 업종과 같아서" UP으로 뽑혔다고 해도, 1턴의 실제 흐름은 음수라 DOWN으로 바뀌어야 한다.
+		NewsEvent companyNewsDuringCrisis = new NewsEvent(NewsTarget.COMPANY, "TAESAN", Direction.UP, 3);
+		NewsEvent convertedDuringCrisis = listener.asMarketNews(companyNewsDuringCrisis, script, 1);
+		assertThat(convertedDuringCrisis.target()).isEqualTo(NewsTarget.MARKET);
+		assertThat(convertedDuringCrisis.targetId()).isNull();
+		assertThat(convertedDuringCrisis.direction()).isEqualTo(Direction.DOWN);
+		assertThat(convertedDuringCrisis.strength()).isEqualTo(3);
+
+		// 회복(recoveryYear=7) 이후인 10턴은 거시 성장률이 항상 양수다 — 원래 DOWN이었어도 UP으로 바뀌어야 한다.
+		NewsEvent companyNewsAfterRecovery = new NewsEvent(NewsTarget.COMPANY, "TAESAN", Direction.DOWN, 1);
+		NewsEvent convertedAfterRecovery = listener.asMarketNews(companyNewsAfterRecovery, script, 10);
+		assertThat(convertedAfterRecovery.direction()).isEqualTo(Direction.UP);
+		assertThat(convertedAfterRecovery.strength()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("결과 공개에서 치환된 소문은 항상 거짓으로 보이고, 치환 안 된 소문은 원래 진위를 그대로 보여준다 (이슈 #60 리뷰 반영)")
+	void revealForcesGenuineFalseOnlyForSubstitutedRumors() {
+		Map<String, List<Candle>> candles = new LinkedHashMap<>();
+		for (String code : List.of("NEULBOM", "BYEOLBIT", "TAESAN", "DAON", "ONNURI", "PUREUN")) {
+			candles.put(code, List.of());
+		}
+		Map<Integer, List<RumorEvent>> rumors = Map.of(
+				1, List.of(new RumorEvent("TAESAN", Direction.UP, true)),
+				2, List.of(new RumorEvent("TAESAN", Direction.UP, true)));
+		GameScript script = new GameScript(
+				new Scenario(CrisisSeverity.NORMAL, RecoverySpeed.FAST, BoomSector.DOMESTIC),
+				candles, Map.of(), rumors,
+				Map.of("TAESAN", 1)); // 1턴 1주차에 바로 부도
+		MarketPhaseListener listener =
+				new MarketPhaseListener((ignoredSeed, seatCount) -> script, contentService, broadcaster);
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+		listener.onGameEnd(room, false);
+
+		Reveal reveal = listener.reveal(FixedRoomContext.ROOM_ID);
+		RevealedRumor turn1 = reveal.rumors().stream().filter(r -> r.turn() == 1 && r.seat() == 0).findFirst().orElseThrow();
+		RevealedRumor turn2 = reveal.rumors().stream().filter(r -> r.turn() == 2 && r.seat() == 0).findFirst().orElseThrow();
+
+		// 1턴 시작 시점(0주차)엔 아직 부도 전이라 그대로 TAESAN이고, 원래 genuine=true가 그대로 보인다.
+		assertThat(turn1.companyCode()).isEqualTo("TAESAN");
+		assertThat(turn1.genuine()).isTrue();
+		// 2턴은 이미 부도 후라 다른 회사로 치환되고, 그 회사엔 실제로 아무 충격도 안 갔으니 거짓으로 보인다.
+		assertThat(turn2.companyCode()).isNotEqualTo("TAESAN");
+		assertThat(turn2.genuine()).isFalse();
+	}
+
+	@Test
+	@DisplayName("이미 부도난 회사를 가리키던 뉴스는 실제 방송에서 시장 전체 뉴스로 바뀐다 (이슈 #60)")
+	void publishedNewsReplacesAlreadyDefaultedCompanyWithMarketNews() {
+		long seed = -1;
+		String defaultedCompany = null;
+		int defaultWeek = -1;
+		int turnWithStaleNews = -1;
+		searching:
+		for (long candidate = 0; candidate < 3000; candidate++) {
+			GameScript script = new StockPriceEngine().generate(candidate, 2);
+			if (script.defaults().isEmpty()) {
+				continue;
+			}
+			Map.Entry<String, Integer> entry = script.defaults().entrySet().iterator().next();
+			int defaultTurn = ((entry.getValue() - 1) / WEEKS_PER_TURN) + 1;
+			for (int turn = defaultTurn + 1; turn <= 10; turn++) {
+				for (NewsEvent event : script.news().get(turn)) {
+					if (event.target() == NewsTarget.COMPANY && event.targetId().equals(entry.getKey())) {
+						seed = candidate;
+						defaultedCompany = entry.getKey();
+						defaultWeek = entry.getValue();
+						turnWithStaleNews = turn;
+						break searching;
+					}
+				}
+			}
+		}
+		assertThat(seed).as("3000개 seed 안에서 부도 후 그 회사를 가리키는 뉴스가 한 번도 안 나와서 검증 못 함").isNotEqualTo(-1);
+
+		MarketPhaseListener listener = listenerWithSeed(seed);
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+		for (int t = 1; t < turnWithStaleNews; t++) {
+			for (int week = 1; week <= WEEKS_PER_TURN; week++) {
+				listener.onPlaybackTick(room, t, week);
+			}
+		}
+
+		listener.onPhaseStart(room, turnWithStaleNews, Phase.NEWS);
+
+		int staleTurn = turnWithStaleNews;
+		List<Sent> sent = sentOfType(MarketEvents.NEWS_PUBLISHED).stream()
+				.filter(s -> ((NewsPublishedPayload) s.payload()).turn() == staleTurn)
+				.toList();
+		assertThat(sent).hasSize(1);
+		NewsPublishedPayload payload = (NewsPublishedPayload) sent.get(0).payload();
+		String company = defaultedCompany;
+		assertThat(payload.news())
+				.as("부도난 회사(%s, %d주차 부도)를 가리키는 COMPANY 뉴스가 남아 있으면 안 됨", company, defaultWeek)
+				.noneMatch(item -> item.target() == NewsTarget.COMPANY && company.equals(item.targetId()));
+	}
+
+	@Test
+	@DisplayName("이미 부도난 회사를 가리키는 소문은 다른 회사로 바뀌고, 같은 입력이면 항상 같은 회사로 바뀐다")
+	void effectiveRumorCompanySubstitutesADifferentCompanyOnceDefaulted() {
+		Map<String, List<Candle>> candles = new LinkedHashMap<>();
+		for (String code : List.of("NEULBOM", "BYEOLBIT", "TAESAN", "DAON", "ONNURI", "PUREUN")) {
+			candles.put(code, List.of());
+		}
+		GameScript script = new GameScript(
+				new Scenario(CrisisSeverity.NORMAL, RecoverySpeed.FAST, BoomSector.DOMESTIC),
+				candles, Map.of(), Map.of(),
+				Map.of("TAESAN", WEEKS_PER_TURN + 1)); // 2턴 1주차에 부도
+		MarketPhaseListener listener = listener();
+
+		assertThat(listener.effectiveRumorCompany(script, 1, 0, "TAESAN")).isEqualTo("TAESAN");
+		assertThat(listener.effectiveRumorCompany(script, 2, 0, "TAESAN")).isEqualTo("TAESAN");
+		String substituted = listener.effectiveRumorCompany(script, 3, 0, "TAESAN");
+		assertThat(substituted).isNotEqualTo("TAESAN").isIn("NEULBOM", "BYEOLBIT", "DAON", "ONNURI", "PUREUN");
+		assertThat(listener.effectiveRumorCompany(script, 3, 0, "TAESAN")).isEqualTo(substituted);
+	}
+
+	@Test
+	@DisplayName("이미 부도난 회사를 가리키던 소문은 결과 공개에서도 다른 회사로 보인다 (이슈 #60)")
+	void revealSubstitutesADifferentCompanyForAnAlreadyDefaultedRumor() {
+		long seed = -1;
+		String defaultedCompany = null;
+		int turnWithStaleRumor = -1;
+		int seatWithStaleRumor = -1;
+		searching:
+		for (long candidate = 0; candidate < 3000; candidate++) {
+			GameScript script = new StockPriceEngine().generate(candidate, 2);
+			if (script.defaults().isEmpty()) {
+				continue;
+			}
+			Map.Entry<String, Integer> entry = script.defaults().entrySet().iterator().next();
+			int defaultTurn = ((entry.getValue() - 1) / WEEKS_PER_TURN) + 1;
+			for (int turn = defaultTurn + 1; turn <= 10; turn++) {
+				List<RumorEvent> rumors = script.rumors().get(turn);
+				for (int i = 0; i < Math.min(rumors.size(), 2); i++) {
+					if (rumors.get(i).companyCode().equals(entry.getKey())) {
+						seed = candidate;
+						defaultedCompany = entry.getKey();
+						turnWithStaleRumor = turn;
+						seatWithStaleRumor = i;
+						break searching;
+					}
+				}
+			}
+		}
+		assertThat(seed).as("3000개 seed 안에서 부도 후 그 회사를 가리키는 소문이 한 번도 안 나와서 검증 못 함").isNotEqualTo(-1);
+
+		MarketPhaseListener listener = listenerWithSeed(seed);
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+		for (int t = 1; t <= 10; t++) {
+			for (int week = 1; week <= WEEKS_PER_TURN; week++) {
+				listener.onPlaybackTick(room, t, week);
+			}
+		}
+		listener.onGameEnd(room, false);
+
+		Reveal reveal = listener.reveal(FixedRoomContext.ROOM_ID);
+		int turn = turnWithStaleRumor;
+		int seat = seatWithStaleRumor;
+		String originalCompany = defaultedCompany;
+		RevealedRumor revealedRumor = reveal.rumors().stream()
+				.filter(r -> r.turn() == turn && r.seat() == seat)
+				.findFirst()
+				.orElseThrow();
+
+		assertThat(revealedRumor.companyCode())
+				.as("이미 부도난 회사(%s)를 그대로 가리키면 안 됨", originalCompany)
+				.isNotEqualTo(originalCompany);
 	}
 
 	@Test
