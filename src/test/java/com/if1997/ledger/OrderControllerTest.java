@@ -147,10 +147,15 @@ class OrderControllerTest {
 		ledgerPhaseListener.onPlaybackTick(room, 1, 1);
 		marketView.setRevealedClose(TAESAN, 9_000L);
 
+		long cashAfterBuy = 10_000_000L - 10_000L * 10 - Math.ceilDiv(10_000L * 10, 1000L);
+		long feeOfSell = Math.ceilDiv(9_000L * 10, 1000L);
+		long expectedCashAfterEmergencySell = cashAfterBuy + 9_000L * 10 - feeOfSell;
+
 		emergencySell("game-1", "{\"clientOrderId\":\"e1\",\"companyCode\":\"TAESAN\"}")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.price").value(9_000))
 				.andExpect(jsonPath("$.portfolio.emergencySellsLeft").value(2))
+				.andExpect(jsonPath("$.portfolio.cash").value(expectedCashAfterEmergencySell))
 				.andExpect(jsonPath("$.portfolio.holdings.TAESAN").doesNotExist());
 	}
 

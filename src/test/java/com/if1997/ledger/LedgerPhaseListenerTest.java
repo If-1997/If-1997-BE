@@ -385,11 +385,12 @@ class LedgerPhaseListenerTest {
 	}
 
 	@Test
-	@DisplayName("지켜보기 중 긴급 매도는 보유분 전부를 공개된 종가로 팔고 긴급 매도 횟수를 하나 줄인다")
+	@DisplayName("지켜보기 중 긴급 매도는 보유분 전부를 공개된 종가로 팔아 현금을 늘리고 긴급 매도 횟수를 하나 줄인다")
 	void emergencySellLiquidatesEntireHoldingAtRevealedCloseAndUsesOneSlot() {
 		startTrading(1, 0);
 		marketView.setPrice(TAESAN, 10_000L);
-		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 100);
+		OrderResponse buyResponse = listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 100);
+		long cashAfterBuy = buyResponse.portfolio().cash();
 		TestRoom room = TestRoom.withSeats(0);
 		rooms.put("game-1", room);
 		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
@@ -403,6 +404,7 @@ class LedgerPhaseListenerTest {
 		assertThat(response.fee()).isEqualTo(fee);
 		assertThat(response.portfolio().holdings()).doesNotContainKey(TAESAN);
 		assertThat(response.portfolio().emergencySellsLeft()).isEqualTo(2);
+		assertThat(response.portfolio().cash()).isEqualTo(cashAfterBuy + 9_000L * 100 - fee);
 	}
 
 	@Test

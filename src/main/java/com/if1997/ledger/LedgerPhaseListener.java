@@ -63,8 +63,6 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	static final String SNAPSHOT_KEY = "ledger";
 	/** 수수료율 0.1%를 부동소수점 없이 올림 나눗셈으로 계산한다 (AGENTS.md 절대 규칙 1). */
 	private static final long FEE_DIVISOR = 1000L;
-	/** 긴급 매도의 멱등 캐시 키를 일반 주문과 분리하는 접두사 — 두 엔드포인트가 같은 clientOrderId를 써도 안 섞인다. */
-	private static final String EMERGENCY_ORDER_PREFIX = "emergency:";
 
 	private final MarketView marketView;
 	private final CompanyService companyService;
@@ -216,8 +214,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		return room.withLock(() -> {
 			LedgerState state = stateOf(room);
 			int seat = seatOf(room, requester);
-			String cacheKey = EMERGENCY_ORDER_PREFIX + clientOrderId;
-			OrderResponse cached = state.processedOrder(seat, cacheKey);
+			OrderResponse cached = state.processedEmergencySell(seat, clientOrderId);
 			if (cached != null) {
 				return cached;
 			}
@@ -247,7 +244,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			room.recordActivity(now);
 
 			OrderResponse response = new OrderResponse(turn, price, fee, after);
-			state.rememberOrder(seat, cacheKey, response);
+			state.rememberEmergencySell(seat, clientOrderId, response);
 			return response;
 		});
 	}

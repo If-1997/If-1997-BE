@@ -22,6 +22,9 @@ class LedgerState {
 	private final List<Trade> trades = new ArrayList<>();
 	/** 반영한 주문의 캐시된 응답. "자리:clientOrderId" 모양이라 다른 사람의 요청 ID와 겹치지 않는다 (F8-3). */
 	private final Map<String, OrderResponse> processedOrders = new HashMap<>();
+	/** 긴급 매도 전용 멱등 캐시. processedOrders와 맵 자체를 분리해서, clientOrderId 문자열에
+	 * 어떤 값이 와도(예: 접두사를 흉내 낸 값) 일반 주문과 긴급 매도의 캐시가 절대 섞이지 않는다. */
+	private final Map<String, OrderResponse> processedEmergencySells = new HashMap<>();
 	private int currentTurn;
 	private Phase currentPhase;
 	/** PLAYBACK 중 공개된 가장 최근 주차. phase가 바뀔 때마다(NEWS/TRADING/PLAYBACK 전환) 0으로 리셋된다. */
@@ -80,5 +83,13 @@ class LedgerState {
 
 	void rememberOrder(int seat, String clientOrderId, OrderResponse response) {
 		processedOrders.put(seat + ":" + clientOrderId, response);
+	}
+
+	OrderResponse processedEmergencySell(int seat, String clientOrderId) {
+		return processedEmergencySells.get(seat + ":" + clientOrderId);
+	}
+
+	void rememberEmergencySell(int seat, String clientOrderId, OrderResponse response) {
+		processedEmergencySells.put(seat + ":" + clientOrderId, response);
 	}
 }
