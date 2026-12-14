@@ -11,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.converter.StringMessageConverter;
@@ -20,6 +21,7 @@ import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
+import org.springframework.test.context.ActiveProfiles;
 
 import com.if1997.auth.AuthCookie;
 import com.if1997.auth.JwtService;
@@ -34,6 +36,8 @@ import com.if1997.room.RoomService;
  * 자기 방 구독이 받아들여지는 경로는 SubscriptionAuthorizationInterceptorTest가 확인한다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(RecordingBroadcasterConfig.class)
+@ActiveProfiles("test")
 class WebSocketSubscribeTest {
 
 	@LocalServerPort

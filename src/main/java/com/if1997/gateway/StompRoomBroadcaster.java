@@ -11,7 +11,6 @@ import java.util.concurrent.ConcurrentMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
@@ -36,7 +35,6 @@ import com.if1997.room.RoomRegistry;
  * 그래서 정리된 방의 번호는 잠시 두었다가, 다른 방이 정리될 때 오래된 것부터 지운다.
  */
 @Component
-@Profile("!fake")
 public class StompRoomBroadcaster implements RoomBroadcaster, RoomSequence, RoomCloseListener {
 
 	/** 정리된 방의 번호를 이만큼 두었다가 지운다. 정리 직후의 마지막 알림이 모두 나가기에 충분한 시간이다. */

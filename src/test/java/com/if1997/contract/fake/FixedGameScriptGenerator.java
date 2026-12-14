@@ -5,8 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.context.annotation.Profile;
-import org.springframework.stereotype.Component;
 
 import com.if1997.contract.GameScriptGenerator;
 import com.if1997.contract.model.BoomSector;
@@ -19,9 +17,8 @@ import com.if1997.contract.model.Scenario;
 /**
  * 모듈 5 주가 엔진의 가짜 구현 (PRD "고정 가격과 고정 뉴스를 돌려주는 구현").
  * 어느 seed든 같은 시나리오와 고정 가격의 캔들 520개를 돌려주고, 뉴스·소문은 비워 둔다.
+ * 테스트에서 직접 만들어 쓴다.
  */
-@Component
-@Profile("fake")
 public class FixedGameScriptGenerator implements GameScriptGenerator {
 
 	public static final long FIXED_PRICE = 10_000L;

@@ -2,8 +2,6 @@ package com.if1997.contract.fake;
 
 import java.util.List;
 
-import org.springframework.context.annotation.Profile;
-import org.springframework.stereotype.Component;
 
 import com.if1997.contract.MarketView;
 import com.if1997.contract.model.BoomSector;
@@ -15,9 +13,8 @@ import com.if1997.contract.model.Scenario;
 /**
  * 모듈 6 시장 공개의 가짜 구현. 어느 방이든 어느 회사든 어느 때든 같은 가격이고 부도는 없다.
  * 결과 공개는 FixedGameScriptGenerator와 같은 시나리오에 소문은 없다.
+ * 테스트에서 직접 만들어 쓴다.
  */
-@Component
-@Profile("fake")
 public class FixedMarketView implements MarketView {
 
 	public static final long FIXED_PRICE = 10_000L;

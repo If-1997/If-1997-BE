@@ -1,6 +1,5 @@
 package com.if1997.ledger;
 
-import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,12 +15,9 @@ import com.if1997.ledger.dto.PlaceOrderRequest;
 import com.if1997.ledger.dto.PortfolioResponse;
 
 /**
- * 주문·포트폴리오 (모듈 8, F8-1~F8-5). {@link LedgerPhaseListener}가 {@code !fake} 프로파일에만 있어
- * 같은 프로파일로 묶는다 — 다른 모듈을 혼자 개발할 때 쓰는 기본(fake) 프로파일에서는 이 REST 엔드포인트도
- * 같이 빠진다({@code LedgerView}만 {@link com.if1997.contract.fake.EmptyLedgerView}로 대체되면 충분하다).
+ * 주문·포트폴리오 (모듈 8, F8-1~F8-5). {@link LedgerPhaseListener}와 함께 항상 켜진다.
  */
 @RestController
-@Profile("!fake")
 @RequestMapping("/api/games/{gameId}")
 public class OrderController {
 

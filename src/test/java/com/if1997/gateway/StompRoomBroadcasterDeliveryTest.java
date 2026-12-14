@@ -15,6 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
@@ -29,6 +30,7 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
+import org.springframework.test.context.ActiveProfiles;
 
 import com.if1997.auth.AuthCookie;
 import com.if1997.auth.JwtService;
@@ -41,9 +43,12 @@ import com.if1997.room.RoomService;
 
 /**
  * 진짜 StompRoomBroadcaster가 보낸 이벤트가 실제 STOMP 구독자에게 도착하는지 확인한다.
- * 이 빈은 !fake 프로파일이라 기본 설정에서는 뜨지 않으므로, 서버가 쓰는 SimpMessagingTemplate을 받아 직접 만들어 쓴다.
+ * 서버 안의 방송기는 RecordingBroadcasterConfig가 가짜로 바꿔 두므로(방 이벤트가 섞이지 않게),
+ * 서버가 쓰는 SimpMessagingTemplate을 받아 진짜 방송기를 직접 만들어 쓴다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(RecordingBroadcasterConfig.class)
+@ActiveProfiles("test")
 class StompRoomBroadcasterDeliveryTest {
 
 	@LocalServerPort

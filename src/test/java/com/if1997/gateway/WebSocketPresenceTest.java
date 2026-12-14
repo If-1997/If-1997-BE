@@ -23,6 +23,7 @@ import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
+import org.springframework.test.context.ActiveProfiles;
 
 import com.if1997.auth.AuthCookie;
 import com.if1997.auth.JwtService;
@@ -32,7 +33,8 @@ import com.if1997.contract.model.PrincipalType;
 
 /** 실제 서버에 연결하고 끊어서, 접속 상태 알림이 사람 기준으로 한 번씩 오는지 확인한다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import(WebSocketPresenceTest.RecordingConfig.class)
+@Import({ WebSocketPresenceTest.RecordingConfig.class, RecordingBroadcasterConfig.class })
+@ActiveProfiles("test")
 class WebSocketPresenceTest {
 
 	static class RecordingListener implements SessionPresenceListener {

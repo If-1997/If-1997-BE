@@ -15,7 +15,6 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
@@ -60,7 +59,7 @@ import com.if1997.market.dto.RumorReceivedPayload;
  *
  * <p>{@link #reveal}은 원래 F6-6(결과 공개) 몫인데, 9(RankingService.onGameEnd)가 게임이 끝나자마자
  * 바로 호출해 이미 실제로 쓰이고 있어 #35에서 동작하는 구현을 먼저 넣었다 — 그렇지 않으면
- * {@code !fake} 프로파일에서 MarketView 빈이 없어 기동 자체가 실패한다. 게임 진행 중 호출을 막는
+ * MarketView 빈이 없어 기동 자체가 실패한다. 게임 진행 중 호출을 막는
  * 안전장치(S2 방어 코드, G3)는 {@link MarketState#isEnded}로 여기서 완성한다 — {@link #onGameEnd}가
  * 불리기 전까지는 reveal()이 예외를 던진다. 이 가드는 "내 onGameEnd가 RankingService.onGameEnd보다
  * 먼저 불린다"는 순서에 기댄다 — {@link PhaseListenerOrder}의 MARKET&lt;RANKING 상수 값이 그 순서를
@@ -77,7 +76,6 @@ import com.if1997.market.dto.RumorReceivedPayload;
  * 제안받음) — {@link #onGameEnd} 구현 참고.
  */
 @Service
-@Profile("!fake")
 @Order(PhaseListenerOrder.MARKET)
 public class MarketPhaseListener implements PhaseListener, MarketView {
 

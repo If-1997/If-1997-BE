@@ -3,14 +3,10 @@ package com.if1997.contract.fake;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import org.springframework.context.annotation.Profile;
-import org.springframework.stereotype.Component;
 
 import com.if1997.contract.RoomBroadcaster;
 
-/** 모듈 2 게이트웨이의 가짜 구현. 보낸 이벤트를 목록에 쌓기만 한다. */
-@Component
-@Profile("fake")
+/** 모듈 2 게이트웨이의 가짜 구현. 보낸 이벤트를 목록에 쌓기만 한다. 테스트에서 직접 만들어 쓴다. */
 public class RecordingRoomBroadcaster implements RoomBroadcaster {
 
 	/** seat이 null이면 방 전체에 보낸 것이다. */

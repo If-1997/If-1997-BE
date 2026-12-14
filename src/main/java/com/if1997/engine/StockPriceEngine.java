@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.Random;
 import java.util.random.RandomGenerator;
 
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import com.if1997.contract.GameScriptGenerator;
@@ -33,16 +32,13 @@ import com.if1997.contract.model.Scenario;
  * "비율은 BigDecimal" 규칙의 의도적 예외다. exp()·표준정규분포 샘플링은 BigDecimal로
  * 직접 구현해야 해서 비용이 크고, 저장되는 값(가격)은 그대로 long을 지킨다.
  *
- * {@code spring.profiles.default=fake}라 아무 설정 없이 앱을 띄우면 fake 프로파일이 켜진다.
- * {@link com.if1997.contract.fake.FixedGameScriptGenerator}와 동시에 등록되면
- * {@code GameScriptGenerator} 빈이 2개가 돼 기동이 실패하므로, 이 구현은 fake가 아닐 때만 켠다.
+ * 항상 켜지는 진짜 구현이다. 테스트에서 쓰는 가짜(FixedGameScriptGenerator)는 src/test에만 있고 빈이 아니다.
  *
  * 검증(F5-3)·부도 판정(F5-4)·변동폭 상한(S10)도 여기서 한다. {@link #generate}는 먼저
  * {@link #generateOnce}로 한 번 만들고, {@link ScenarioValidator}로 검증해 실패하면 seed+1로
  * 다시 만든다 — 호출하는 쪽은 재시도를 모른다.
  */
 @Component
-@Profile("!fake")
 public class StockPriceEngine implements GameScriptGenerator {
 
 	private static final int YEARS = 10;
