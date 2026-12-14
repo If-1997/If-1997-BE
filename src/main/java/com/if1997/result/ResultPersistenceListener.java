@@ -32,6 +32,20 @@ import com.if1997.game.PhaseListenerOrder;
  * <p>중단(aborted)이면 9가 결과를 안 남기므로 {@link GameResultView}를 못 쓴다. 그 중 혼자 하기 방치
  * 정리(30분)는 PRD가 저장하지 말라고 정해서 아무것도 안 남긴다 — 그 외(MULTI) 중단은 games 행만
  * ABORTED로 남기되, 시장(6)이 이미 상태를 지워 seed/시나리오는 모른다(null).
+ *
+ * <p><b>알려진 한계 (이번 이슈 범위 밖, 후속 이슈로 제안)</b>
+ * <ul>
+ * <li>onGameEnd를 부르는 쪽(GameLoopService)이 6·8·9·10a 전체를 하나의 방 락 안에서 순서대로 부른다
+ * ({@code runTimer}/{@code onRoomClosed} 참고) — 그래서 10a가 따로 락을 잡지 않아도 이 메서드가 실행되는
+ * 동안 방 락은 이미 잡혀 있다. 6·8·9는 메모리 연산이라 빨랐지만, 10a는 DB 왕복이 끼어들어 그 방의
+ * 다른 요청(채팅, 포트폴리오 조회 등)이 DB가 느려지는 동안 함께 막힐 수 있다. 제대로 고치려면
+ * 게임 루프가 10a 저장을 락 밖(비동기)으로 빼야 하는데, 그건 모듈 4의 설계 변경이라 이 이슈 범위를
+ * 넘는다.
+ * <li>게임 루프(4)의 {@code GameLoopService.callListeners}가 리스너 예외를 로그만 남기고 삼키므로, FK
+ * 같은 데이터 문제가 아니라 일시적 DB 장애(커넥션 풀 고갈, 타임아웃 등)만으로도 그 판의 기록이 재시도
+ * 없이 조용히 영구 소실될 수 있다. 저장 실패를 재시도하거나 별도로 알리는 건 이 이슈 범위 밖이다 —
+ * 아래 {@code onGameEnd}는 최소한 어떤 게임이 왜 실패했는지 로그에 남긴다.
+ * </ul>
  */
 @Service
 @Order(PhaseListenerOrder.RESULT_STORE)
@@ -78,14 +92,19 @@ public class ResultPersistenceListener implements PhaseListener {
 			return;
 		}
 		Instant finishedAt = Instant.now(clock);
-		room.withLock(() -> {
+		try {
 			if (aborted) {
 				saveAborted(room, tracker, finishedAt);
 			} else {
 				saveFinished(room, tracker, finishedAt);
 			}
-			return null;
-		});
+		} catch (RuntimeException e) {
+			// 호출하는 쪽(GameLoopService)은 리스너 예외를 로그만 남기고 삼킨다 — 적어도 어떤 게임의
+			// 기록이 저장되지 못했는지는 남겨서, 재시도는 못 해도 수동 복구의 단서는 남긴다.
+			log.error("게임 결과 저장 실패 — 이 판의 기록은 남지 않는다: roomId={}, gameId={}, aborted={}",
+					room.roomId(), tracker.gameId(), aborted, e);
+			throw e;
+		}
 	}
 
 	/** 혼자 하기 방치 정리는 저장하지 않는다 (PRD). 그 외 중단은 games만 ABORTED로 남긴다. */

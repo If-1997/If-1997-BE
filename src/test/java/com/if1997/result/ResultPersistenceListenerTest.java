@@ -1,9 +1,9 @@
 package com.if1997.result;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -137,27 +137,42 @@ class ResultPersistenceListenerTest {
 		assertThat(writer.abortedCalls()).hasSize(1);
 	}
 
+	/**
+	 * 게임 루프(4)가 6·8·9·10a를 전부 하나의 방 락 안에서 순서대로 부른다 — 10a는 스스로 락을 잡지 않지만
+	 * (DB 쓰기를 그 락 안에 묶어 두지 않으려고), 이미 락을 쥔 채로 불려도 문제없이 동작해야 한다.
+	 */
 	@Test
-	void 저장은_방_락_안에서_한다() {
+	void 이미_방_락을_쥔_채로_불려도_정상_동작한다() {
 		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
-		List<Boolean> lockedWhenCalled = new ArrayList<>();
-		GameRecordWriter checking = new GameRecordWriter() {
+		listener.onGameStart(room, GAME_ID);
+		clock.setInstant(FINISHED_AT);
+
+		room.withLock(() -> {
+			listener.onGameEnd(room, true);
+			return null;
+		});
+
+		assertThat(writer.abortedCalls()).hasSize(1);
+	}
+
+	@Test
+	void 저장이_실패하면_예외가_그대로_전파돼_호출하는_쪽의_로그에_남는다() {
+		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
+		GameRecordWriter failing = new GameRecordWriter() {
 			@Override
 			public void saveFinished(GameResult result, long seed, List<Trade> trades, Instant startedAt,
 					Instant finishedAt) {
-				lockedWhenCalled.add(room.isLockedByCurrentThread());
+				throw new RuntimeException("DB 장애");
 			}
 
 			@Override
 			public void saveAbortedMulti(String gameId, GameMode mode, Instant startedAt, Instant finishedAt) {
-				lockedWhenCalled.add(room.isLockedByCurrentThread());
+				throw new RuntimeException("DB 장애");
 			}
 		};
-		listener = new ResultPersistenceListener(gameResultView, marketView, ledgerView, checking, clock);
+		listener = new ResultPersistenceListener(gameResultView, marketView, ledgerView, failing, clock);
 		listener.onGameStart(room, GAME_ID);
 
-		listener.onGameEnd(room, true);
-
-		assertThat(lockedWhenCalled).containsExactly(true);
+		assertThatThrownBy(() -> listener.onGameEnd(room, true)).hasMessage("DB 장애");
 	}
 }
