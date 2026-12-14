@@ -254,4 +254,66 @@ class RoomControllerTest {
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
 	}
+
+	// ---- 혼자 하기 포기 ----
+
+	private ResultActions abandon(String roomId) throws Exception {
+		return mockMvc.perform(post("/api/rooms/{roomId}/abandon", roomId));
+	}
+
+	private String createSingleRoom() throws Exception {
+		String body = postRooms("{\"mode\":\"SINGLE\"}")
+				.andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		return JsonPath.read(body, "$.roomId");
+	}
+
+	@Test
+	void 게임_중인_혼자_하기를_포기하면_204이고_바로_새_방을_만들_수_있다() throws Exception {
+		String roomId = createSingleRoom();
+		Room room = registry.findById(roomId).orElseThrow();
+		room.withLock(() -> {
+			room.markPlaying();
+			return null;
+		});
+		postRooms("{\"mode\":\"SINGLE\"}")
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("ALREADY_IN_ROOM"));
+
+		abandon(roomId)
+				.andExpect(status().isNoContent())
+				.andExpect(result -> assertThat(result.getResponse().getContentAsString()).isEmpty());
+
+		assertThat(registry.findById(roomId)).isEmpty();
+		postRooms("{\"mode\":\"SINGLE\"}").andExpect(status().isOk());
+	}
+
+	@Test
+	void 같이_하기_방을_포기하면_400_INVALID_REQUEST() throws Exception {
+		String inviteCode = createMultiRoom();
+		String roomId = registry.findByInviteCode(inviteCode).orElseThrow().roomId();
+
+		abandon(roomId)
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		assertThat(registry.findById(roomId)).isPresent();
+	}
+
+	@Test
+	void 참가자가_아닌데_포기하면_409_NOT_IN_ROOM() throws Exception {
+		String roomId = createSingleRoom();
+		current = guest("stranger");
+
+		abandon(roomId)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("NOT_IN_ROOM"));
+		assertThat(registry.findById(roomId)).isPresent();
+	}
+
+	@Test
+	void 없는_방을_포기하면_404_ROOM_NOT_FOUND() throws Exception {
+		abandon("no-such-room")
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
+	}
 }

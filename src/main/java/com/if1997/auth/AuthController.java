@@ -18,6 +18,9 @@ import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
+import com.if1997.game.GameRegistry;
+import com.if1997.room.RoomRegistry;
+import com.if1997.room.RoomStatus;
 
 @RestController
 @RequestMapping("/api")
@@ -29,12 +32,17 @@ public class AuthController {
 	private final JwtService jwtService;
 	private final AuthProperties properties;
 	private final SecurityContextPrincipalProvider principalProvider;
+	private final RoomRegistry roomRegistry;
+	private final GameRegistry gameRegistry;
 
 	public AuthController(JwtService jwtService, AuthProperties properties,
-			SecurityContextPrincipalProvider principalProvider) {
+			SecurityContextPrincipalProvider principalProvider, RoomRegistry roomRegistry,
+			GameRegistry gameRegistry) {
 		this.jwtService = jwtService;
 		this.properties = properties;
 		this.principalProvider = principalProvider;
+		this.roomRegistry = roomRegistry;
+		this.gameRegistry = gameRegistry;
 	}
 
 	/**
@@ -47,7 +55,7 @@ public class AuthController {
 	public ResponseEntity<MeResponse> startAsGuest(@RequestBody(required = false) GuestLoginRequest request) {
 		Optional<Principal> existing = principalProvider.find();
 		if (existing.isPresent()) {
-			return ResponseEntity.ok(MeResponse.from(existing.get()));
+			return ResponseEntity.ok(meOf(existing.get()));
 		}
 		Principal guest = new Principal(PrincipalType.GUEST, UUID.randomUUID().toString(),
 				validNickname(request == null ? null : request.nickname()));
@@ -58,7 +66,7 @@ public class AuthController {
 				.body(MeResponse.from(guest));
 	}
 
-	/** 쿠키를 지운다. 이미 낸 토큰을 서버에서 무효로 만들지는 않는다 (유효 기간 1일). */
+	/** 쿠키를 지운다. 이미 낸 토큰을 서버에서 무효로 만들지는 않는다 (유효 기간은 마지막 게임 활동 뒤 24시간). */
 	@PostMapping("/auth/logout")
 	public ResponseEntity<Void> logout() {
 		ResponseCookie cookie = AuthCookie.expire(properties.cookieSecure());
@@ -69,7 +77,27 @@ public class AuthController {
 
 	@GetMapping("/me")
 	public MeResponse me() {
-		return MeResponse.from(principalProvider.current());
+		return meOf(principalProvider.current());
+	}
+
+	/**
+	 * 내 정보에 지금 들어가 있는 방을 붙인다. 방 상태와 게임 id를 방 락 안에서 함께 읽어,
+	 * 게임이 시작되거나 방이 정리되는 순간과 겹쳐도 서로 어긋난 값(끝난 방의 gameId 등)을 돌려주지 않는다.
+	 * 방 배정을 읽은 뒤 락을 잡기 전에 방이 정리됐으면 방이 없는 것으로 본다.
+	 */
+	private MeResponse meOf(Principal principal) {
+		return roomRegistry.roomIdOfMember(principal.identityKey())
+				.flatMap(roomRegistry::findById)
+				.map(room -> room.withLock(() -> {
+					if (room.isClosed() || room.seatOf(principal).isEmpty()) {
+						return MeResponse.from(principal);
+					}
+					String gameId = room.status() == RoomStatus.PLAYING
+							? gameRegistry.gameIdOfRoom(room.roomId()).orElse(null)
+							: null;
+					return MeResponse.inRoom(principal, room.roomId(), gameId, room.mode());
+				}))
+				.orElseGet(() -> MeResponse.from(principal));
 	}
 
 	/** 앞뒤 공백을 뺀 닉네임이 2~12자이고 제어 문자가 없어야 한다 (PRD "인증, 손님, 권한"). */

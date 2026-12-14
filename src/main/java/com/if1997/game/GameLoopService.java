@@ -258,9 +258,9 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	}
 
 	/**
-	 * 게임 중인 방이 정리됐다 (지금은 혼자 하기 30분 방치 정리뿐). RoomService가 방 락 안에서 부른다.
+	 * 게임 중인 방이 정리됐다 (지금은 혼자 하기 24시간 방치 정리와 포기뿐). RoomService가 방 락 안에서 부른다.
 	 * 걸린 타이머를 취소하고 게임을 지운 뒤 onGameEnd(room, true)를 6 → 8 → 9 → 10a 순서로 부른다.
-	 * 리스너가 방별 상태를 정리할 수 있게 하려는 것이고, 방치 정리된 혼자 하기 판은 10a가 저장하지 않는다 (PRD).
+	 * 리스너가 방별 상태를 정리할 수 있게 하려는 것이고, 방치 정리되거나 포기한 혼자 하기 판은 10a가 저장하지 않는다 (PRD).
 	 * 이미 끝난 게임이거나 게임이 없는 방(대기실)이면 게임만 지우고 onGameEnd는 부르지 않는다.
 	 */
 	@Override

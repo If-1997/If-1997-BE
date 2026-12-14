@@ -38,6 +38,14 @@ public class GameRegistry implements GameRoomLookup {
 		return Optional.ofNullable(gamesByRoomId.get(roomId));
 	}
 
+	/**
+	 * 이 방에서 열린 게임의 id. 게임을 시작한 적이 없거나 정리됐으면 비어 있다.
+	 * 정상 종료된 게임은 바로 지우지 않으므로 끝난 게임의 id도 나온다. 진행 중인지는 부르는 쪽이 방 상태(PLAYING)로 확인한다.
+	 */
+	public Optional<String> gameIdOfRoom(String roomId) {
+		return findByRoomId(roomId).map(ActiveGame::gameId);
+	}
+
 	void remove(ActiveGame game) {
 		gamesById.remove(game.gameId(), game);
 		gamesByRoomId.remove(game.room().roomId(), game);

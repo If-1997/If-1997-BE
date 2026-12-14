@@ -54,4 +54,11 @@ public class RoomController {
 	public void leaveRoom(@PathVariable("roomId") String roomId) {
 		roomService.leave(currentPrincipalProvider.current(), roomId);
 	}
+
+	/** 혼자 하기 방을 포기하고 정리한다. 진행 중인 판을 버리고 새 게임을 시작할 때 부른다. */
+	@PostMapping("/{roomId}/abandon")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void abandonRoom(@PathVariable("roomId") String roomId) {
+		roomService.abandon(currentPrincipalProvider.current(), roomId);
+	}
 }

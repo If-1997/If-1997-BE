@@ -27,6 +27,7 @@ import com.if1997.game.dto.GameStartedPayload.SeatSummary;
 import com.if1997.game.dto.PhaseChangedPayload;
 import com.if1997.game.dto.ReadyUpdatedPayload;
 import com.if1997.room.Room;
+import com.if1997.room.RoomService;
 import com.if1997.room.RoomStatus;
 
 class GameLoopServiceTest {
@@ -144,12 +145,13 @@ class GameLoopServiceTest {
 	@Test
 	void 시작도_입력으로_남겨_오래_열어_둔_혼자_하기_방이_시작하자마자_정리되지_않는다() {
 		Room room = f.singleRoom();
-		f.clock.advance(Duration.ofMinutes(29));
+		Duration almostIdle = RoomService.SINGLE_IDLE_TIMEOUT.minus(Duration.ofMinutes(1));
+		f.clock.advance(almostIdle);
 
 		f.service.start(guest("0"), room.roomId());
 		f.clock.advance(Duration.ofMinutes(2));
 
-		assertThat(room.lastActivityAt()).isEqualTo(NOW.plus(Duration.ofMinutes(29)));
+		assertThat(room.lastActivityAt()).isEqualTo(NOW.plus(almostIdle));
 		assertThat(f.roomService.closeIdleSingleRooms()).isZero();
 	}
 
@@ -522,7 +524,7 @@ class GameLoopServiceTest {
 		String gameId = f.service.start(guest("0"), room.roomId());
 		f.timer.advance(NEWS);
 		f.calls.clear();
-		f.clock.set(NOW.plus(Duration.ofMinutes(30)));
+		f.clock.set(NOW.plus(RoomService.SINGLE_IDLE_TIMEOUT));
 
 		assertThat(f.roomService.closeIdleSingleRooms()).isEqualTo(1);
 
@@ -537,7 +539,7 @@ class GameLoopServiceTest {
 		Room room = f.singleRoom();
 		f.service.start(guest("0"), room.roomId());
 		f.timer.advance(NEWS);
-		f.clock.set(NOW.plus(Duration.ofMinutes(30)));
+		f.clock.set(NOW.plus(RoomService.SINGLE_IDLE_TIMEOUT));
 		f.broadcaster.clear();
 		f.calls.clear();
 		List<String> order = new java.util.ArrayList<>();
@@ -555,7 +557,7 @@ class GameLoopServiceTest {
 	void 타이머가_걸린_단계에서_정리되면_타이머를_취소해_더_진행하지_않는다() {
 		Room room = f.singleRoom();
 		String gameId = f.service.start(guest("0"), room.roomId());
-		f.clock.set(NOW.plus(Duration.ofMinutes(30))); // NEWS 타이머는 아직 울리지 않은 채로 둔다
+		f.clock.set(NOW.plus(RoomService.SINGLE_IDLE_TIMEOUT)); // NEWS 타이머는 아직 울리지 않은 채로 둔다
 
 		f.roomService.closeIdleSingleRooms();
 
@@ -572,7 +574,7 @@ class GameLoopServiceTest {
 		String gameId = f.service.start(guest("0"), room.roomId());
 		playSingleToEnd(gameId);
 		assertThat(room.status()).isEqualTo(RoomStatus.FINISHED);
-		f.clock.advance(Duration.ofMinutes(30));
+		f.clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
 
 		assertThat(f.roomService.closeIdleSingleRooms()).isEqualTo(1);
 
@@ -595,7 +597,7 @@ class GameLoopServiceTest {
 		Room room = f.singleRoom();
 		String gameId = f.service.start(guest("0"), room.roomId());
 		ManualGameTimer.Task newsTimer = f.timer.pending().get(0);
-		f.clock.set(NOW.plus(Duration.ofMinutes(30)));
+		f.clock.set(NOW.plus(RoomService.SINGLE_IDLE_TIMEOUT));
 		f.roomService.closeIdleSingleRooms();
 
 		newsTimer.run(); // 취소가 늦어 이미 실행 중이던 타이머를 흉내 낸다
@@ -603,5 +605,70 @@ class GameLoopServiceTest {
 		assertThat(phaseChanges()).extracting(PhaseChangedPayload::phase).containsExactly(Phase.NEWS);
 		assertThat(f.gameRegistry.findById(gameId)).isEmpty();
 		assertThat(f.calls).filteredOn(call -> call.startsWith("6:end")).containsExactly("6:end:true");
+	}
+
+	// ---- 혼자 하기 포기 ----
+
+	@Test
+	void 혼자_하기_게임_중에_포기하면_타이머를_취소하고_게임을_지우고_onGameEnd_true를_순서대로_한_번_부른다() {
+		Room room = f.singleRoom();
+		String gameId = f.service.start(guest("0"), room.roomId()); // NEWS 타이머가 걸린 채로 포기한다
+		f.calls.clear();
+
+		f.roomService.abandon(guest("0"), room.roomId());
+
+		assertThat(f.calls).containsExactly("6:end:true", "8:end:true", "9:end:true", "10a:end:true");
+		assertThat(f.timer.pending()).isEmpty();
+		assertThat(f.gameRegistry.findById(gameId)).isEmpty();
+		assertThat(f.gameRegistry.gameIdOfRoom(room.roomId())).isEmpty();
+		f.timer.advance(Duration.ofHours(1));
+		assertThat(phaseChanges()).extracting(PhaseChangedPayload::phase).containsExactly(Phase.NEWS);
+		assertThatThrownBy(() -> f.service.ready(guest("0"), gameId, "r1", 1, true))
+				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.GAME_NOT_FOUND));
+	}
+
+	@Test
+	void 사고팔기에서_멈춰_있던_혼자_하기를_포기하면_같은_사람이_바로_새_게임을_시작할_수_있다() {
+		Room abandoned = f.singleRoom();
+		String oldGameId = f.service.start(guest("0"), abandoned.roomId());
+		f.timer.advance(NEWS);
+		assertThat(f.state(oldGameId).phase()).isEqualTo(Phase.TRADING);
+
+		f.roomService.abandon(guest("0"), abandoned.roomId());
+		Room fresh = f.singleRoom();
+		String newGameId = f.service.start(guest("0"), fresh.roomId());
+
+		assertThat(newGameId).isNotEqualTo(oldGameId);
+		assertThat(f.gameRegistry.gameIdOfRoom(fresh.roomId())).contains(newGameId);
+		assertThat(f.state(newGameId).turn()).isEqualTo(1);
+		assertThat(f.state(newGameId).phase()).isEqualTo(Phase.NEWS);
+	}
+
+	@Test
+	void 포기는_onGameEnd를_ROOM_CLOSED_ABANDONED보다_먼저_부른다() {
+		Room room = f.singleRoom();
+		f.service.start(guest("0"), room.roomId());
+		f.broadcaster.clear();
+		f.calls.clear();
+		List<String> order = new java.util.ArrayList<>();
+		f.closeListeners.add(closed -> order.add("calls=" + f.calls.size() + ",broadcasts=" + f.broadcaster.sent().size()));
+
+		f.roomService.abandon(guest("0"), room.roomId());
+
+		assertThat(order).containsExactly("calls=4,broadcasts=0");
+		assertThat(f.broadcaster.sent()).extracting(Sent::type).containsExactly("ROOM_CLOSED");
+	}
+
+	@Test
+	void 진행_중인_게임의_id는_방으로_찾을_수_있고_정상_종료_뒤에는_방_배정이_풀린다() {
+		Room room = f.singleRoom();
+		String gameId = f.service.start(guest("0"), room.roomId());
+		assertThat(f.gameRegistry.gameIdOfRoom(room.roomId())).contains(gameId);
+		assertThat(f.roomRegistry.roomIdOfMember(guest("0").identityKey())).contains(room.roomId());
+
+		playSingleToEnd(gameId);
+
+		assertThat(room.status()).isEqualTo(RoomStatus.FINISHED);
+		assertThat(f.roomRegistry.roomIdOfMember(guest("0").identityKey())).isEmpty();
 	}
 }
