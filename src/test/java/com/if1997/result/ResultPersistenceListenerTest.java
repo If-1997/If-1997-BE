@@ -9,6 +9,7 @@ import java.util.concurrent.Executor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.TransientDataAccessResourceException;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import com.if1997.contract.model.BoomSector;
 import com.if1997.contract.model.CrisisSeverity;
@@ -219,7 +220,8 @@ class ResultPersistenceListenerTest {
 	@Test
 	void 사실은_이미_저장됐는데_실패로_보이면_거짓_경보로_처리하고_포기하지_않는다() {
 		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
-		CountingWriter actuallySaved = CountingWriter.failNonTransientlyButAlreadySaved();
+		CountingWriter actuallySaved = CountingWriter.failNonTransiently();
+		actuallySaved.setAlreadySaved(true);
 		listener = newListener(actuallySaved);
 		listener.onGameStart(room, GAME_ID);
 
@@ -228,31 +230,79 @@ class ResultPersistenceListenerTest {
 		assertThat(actuallySaved.attempts()).isEqualTo(1);
 	}
 
+	/**
+	 * {@code @Transactional}이 커넥션 자체를 못 얻으면 나는 예외라 DAO 계층의 {@code TransientDataAccessException}이
+	 * 아니다 — 커넥션 풀 고갈이라는 가장 흔한 DB 장애 모양인데도, 이걸 놓치면 재시도 자체가 안 된다
+	 * (리뷰에서 지적됨). 이것도 재시도 대상이어야 한다.
+	 */
+	@Test
+	void 커넥션을_못_얻는_오류도_재시도_대상이다() {
+		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
+		CountingWriter cannotConnect =
+				CountingWriter.failWithCannotCreateTransaction(ResultPersistenceListener.MAX_SAVE_ATTEMPTS - 1);
+		listener = newListener(cannotConnect);
+		listener.onGameStart(room, GAME_ID);
+
+		listener.onGameEnd(room, true);
+
+		assertThat(cannotConnect.attempts()).isEqualTo(ResultPersistenceListener.MAX_SAVE_ATTEMPTS);
+		assertThat(cannotConnect.succeeded()).isTrue();
+	}
+
+	/**
+	 * 포기하기 직전의 확인 호출(alreadySaved)도 같은 DB 장애로 똑같이 실패할 수 있다 — 거기서 예외가
+	 * 새어나가면 saveWithRetry 전체가 조용히 끝나 버려서, 원래 남겨야 할 "기록이 남지 않는다" ERROR
+	 * 로그조차 사라진다(리뷰에서 지적됨). 이 테스트는 onGameEnd가 그런 상황에서도 예외 없이(=로그가
+	 * 사라지지 않고 정상 경로로) 끝나는지 확인한다.
+	 */
+	@Test
+	void 확인_호출_자체가_실패해도_onGameEnd는_예외_없이_끝난다() {
+		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
+		CountingWriter confirmAlsoFails = CountingWriter.failNonTransiently();
+		confirmAlsoFails.setAlreadySavedThrows(true);
+		listener = newListener(confirmAlsoFails);
+		listener.onGameStart(room, GAME_ID);
+
+		listener.onGameEnd(room, true);
+
+		assertThat(confirmAlsoFails.attempts()).isEqualTo(1);
+	}
+
 	/** failUntilAttempt번째 시도까지는 실패하고, 그다음부터는 성공한다. */
 	private static final class CountingWriter implements GameRecordWriter {
 
+		private enum FailureKind { TRANSIENT_DAO, CANNOT_CREATE_TRANSACTION, NON_TRANSIENT }
+
 		private final int failUntilAttempt;
-		private final boolean transientFailure;
-		private final boolean actuallyAlreadySaved;
+		private final FailureKind failureKind;
+		private boolean actuallyAlreadySaved;
+		private boolean alreadySavedThrows;
 		private int attempts = 0;
 		private boolean succeeded = false;
 
-		private CountingWriter(int failUntilAttempt, boolean transientFailure, boolean actuallyAlreadySaved) {
+		private CountingWriter(int failUntilAttempt, FailureKind failureKind) {
 			this.failUntilAttempt = failUntilAttempt;
-			this.transientFailure = transientFailure;
-			this.actuallyAlreadySaved = actuallyAlreadySaved;
+			this.failureKind = failureKind;
 		}
 
 		static CountingWriter failTransiently(int failUntilAttempt) {
-			return new CountingWriter(failUntilAttempt, true, false);
+			return new CountingWriter(failUntilAttempt, FailureKind.TRANSIENT_DAO);
+		}
+
+		static CountingWriter failWithCannotCreateTransaction(int failUntilAttempt) {
+			return new CountingWriter(failUntilAttempt, FailureKind.CANNOT_CREATE_TRANSACTION);
 		}
 
 		static CountingWriter failNonTransiently() {
-			return new CountingWriter(Integer.MAX_VALUE, false, false);
+			return new CountingWriter(Integer.MAX_VALUE, FailureKind.NON_TRANSIENT);
 		}
 
-		static CountingWriter failNonTransientlyButAlreadySaved() {
-			return new CountingWriter(Integer.MAX_VALUE, false, true);
+		void setAlreadySaved(boolean actuallyAlreadySaved) {
+			this.actuallyAlreadySaved = actuallyAlreadySaved;
+		}
+
+		void setAlreadySavedThrows(boolean alreadySavedThrows) {
+			this.alreadySavedThrows = alreadySavedThrows;
 		}
 
 		int attempts() {
@@ -266,10 +316,12 @@ class ResultPersistenceListenerTest {
 		private void attempt() {
 			attempts++;
 			if (attempts <= failUntilAttempt) {
-				if (transientFailure) {
-					throw new TransientDataAccessResourceException("DB 장애(일시적)");
+				switch (failureKind) {
+					case TRANSIENT_DAO -> throw new TransientDataAccessResourceException("DB 장애(일시적)");
+					case CANNOT_CREATE_TRANSACTION ->
+							throw new CannotCreateTransactionException("커넥션을 못 얻음");
+					case NON_TRANSIENT -> throw new IllegalStateException("DB 장애(일시적이지 않음)");
 				}
-				throw new IllegalStateException("DB 장애(일시적이지 않음)");
 			}
 			succeeded = true;
 		}
@@ -287,6 +339,9 @@ class ResultPersistenceListenerTest {
 
 		@Override
 		public boolean alreadySaved(String gameId) {
+			if (alreadySavedThrows) {
+				throw new CannotCreateTransactionException("확인 호출도 커넥션을 못 얻음");
+			}
 			return actuallyAlreadySaved;
 		}
 	}

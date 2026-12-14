@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import com.if1997.contract.GameResultView;
 import com.if1997.contract.LedgerView;
@@ -45,10 +46,13 @@ import com.if1997.game.PhaseListenerOrder;
  * 바로 돌아간다 — 그 값들은 아직 상태가 남아 있는 지금(order 1000, 제일 마지막) 안전하게 읽을 수 있다.
  *
  * <p><b>재시도는 "다시 해 볼 만한" 실패만 한다.</b> {@link TransientDataAccessException}(커넥션 풀
- * 고갈·타임아웃 등 Spring이 일시적이라고 분류하는 것)만 {@value #MAX_SAVE_ATTEMPTS}번까지 짧게
- * 재시도한다. 제약 위반처럼 다시 해도 똑같이 실패할 오류는 재시도 없이 바로 실패로 남긴다 — 그렇지
- * 않으면 복구 불가능한 실패도 매번 재시도 대기 시간만큼 {@link #saveExecutor}의 스레드를 더 붙잡게
- * 된다(리뷰에서 지적됨).
+ * 고갈·타임아웃 등 Spring이 일시적이라고 분류하는 것)과 {@link CannotCreateTransactionException}만
+ * {@value #MAX_SAVE_ATTEMPTS}번까지 짧게 재시도한다. 제약 위반처럼 다시 해도 똑같이 실패할 오류는
+ * 재시도 없이 바로 실패로 남긴다 — 그렇지 않으면 복구 불가능한 실패도 매번 재시도 대기 시간만큼
+ * {@link #saveExecutor}의 스레드를 더 붙잡게 된다(리뷰에서 지적됨). {@code CannotCreateTransactionException}은
+ * {@code @Transactional}이 커넥션 자체를 못 얻을 때 나는데(풀 고갈 등 가장 흔한 DB 장애 모양인데도)
+ * {@link org.springframework.dao.DataAccessException} 계층이 아니라 별개의 트랜잭션 예외 계층이라,
+ * {@code TransientDataAccessException}만 보던 처음 구현은 이 경우를 놓치고 있었다(리뷰에서 지적됨).
  *
  * <p><b>9(순위·결과)가 먼저 실패한 경우는 재시도하지 않는다.</b> 9의 {@code onGameEnd}가 먼저 실패하면
  * {@link GameResultView}에 결과가 안 남고, 9는 실패해도 자기 상태를 지운다 — 즉 그 결과는 나중에도
@@ -160,9 +164,9 @@ public class ResultPersistenceListener implements PhaseListener {
 				save.run();
 				return;
 			} catch (RuntimeException e) {
-				boolean retryable = e instanceof TransientDataAccessException;
+				boolean retryable = isRetryable(e);
 				if (!retryable || attempt == MAX_SAVE_ATTEMPTS) {
-					if (writer.alreadySaved(tracker.gameId())) {
+					if (isActuallyAlreadySaved(tracker.gameId())) {
 						log.warn("게임 결과 저장 실패로 보였지만 실제로는 이미 저장돼 있었다(거짓 경보): "
 								+ "roomId={}, gameId={}, aborted={}", room.roomId(), tracker.gameId(), aborted, e);
 						return;
@@ -176,6 +180,25 @@ public class ResultPersistenceListener implements PhaseListener {
 						room.roomId(), tracker.gameId(), aborted, e);
 				sleep(RETRY_BACKOFF);
 			}
+		}
+	}
+
+	private boolean isRetryable(RuntimeException e) {
+		return e instanceof TransientDataAccessException || e instanceof CannotCreateTransactionException;
+	}
+
+	/**
+	 * 실패로 단정하기 전에 확인하는 호출(alreadySaved)도 같은 DB 장애로 똑같이 실패할 수 있다 — 여기서
+	 * 예외가 새어나가면 saveWithRetry를 부른 saveExecutor 작업 전체가 조용히 끝나 버려서, 원래 남겨야 할
+	 * "이 판의 기록은 남지 않는다" ERROR 로그조차 사라진다(리뷰에서 지적됨). 그래서 확인 자체가 실패하면
+	 * "저장 안 된 것으로 간주"하고 원래 ERROR 로그로 넘어가게, 예외를 여기서 끊는다.
+	 */
+	private boolean isActuallyAlreadySaved(String gameId) {
+		try {
+			return writer.alreadySaved(gameId);
+		} catch (RuntimeException e) {
+			log.warn("저장 성공 여부 확인(alreadySaved)도 실패했다 — 저장 안 된 것으로 간주한다: gameId={}", gameId, e);
+			return false;
 		}
 	}
 
