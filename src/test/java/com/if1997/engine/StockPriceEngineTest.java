@@ -373,21 +373,13 @@ class StockPriceEngineTest {
 	}
 
 	@Test
-	@DisplayName("directionFor는 drift가 0이 아니어도 가끔 예상과 반대 방향을 돌려준다 (이슈 #60)")
-	void directionForSometimesReturnsTheOppositeOfTheExpectedDirection() {
+	@DisplayName("directionFor는 drift가 0이 아니면 항상 그 부호와 같은 방향을 돌려준다 (PRD F6-2, 이슈 #60에서 예외를 검토했다가 되돌림)")
+	void directionForAlwaysMatchesTheDriftSignWhenNotZero() {
 		Random rng = new Random(777L);
-		int trials = 5_000;
-		long downCount = 0;
-		for (int i = 0; i < trials; i++) {
-			if (engine.directionFor(rng, 1.0) == Direction.DOWN) {
-				downCount++;
-			}
+		for (int i = 0; i < 5_000; i++) {
+			assertThat(engine.directionFor(rng, 1.0)).isEqualTo(Direction.UP);
+			assertThat(engine.directionFor(rng, -1.0)).isEqualTo(Direction.DOWN);
 		}
-
-		// NEWS_SURPRISE_PROBABILITY(0.2) 언저리인지 넉넉한 범위로만 확인한다 — 정확한 상수값에
-		// 테스트가 묶이면 플레이테스트 후 수치를 조정할 때마다 테스트도 고쳐야 한다.
-		double downRatio = (double) downCount / trials;
-		assertThat(downRatio).isGreaterThan(0.05).isLessThan(0.4);
 	}
 
 	@Test
