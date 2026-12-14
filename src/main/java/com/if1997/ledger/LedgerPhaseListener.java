@@ -143,9 +143,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		if (portfolio == null) {
 			return null;
 		}
-		long valuation = valuationOf(roomId, portfolio, state.currentTurn());
-		return new PortfolioResponse(portfolio.cash(), portfolio.holdings(), portfolio.emergencySellsLeft(),
-				valuation, Math.addExact(portfolio.cash(), valuation));
+		return portfolioResponseOf(roomId, portfolio, state.currentTurn());
 	}
 
 	// ===== REST(OrderController)에서 쓰는 주문 처리 =====
@@ -194,10 +192,16 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			LedgerState state = stateOf(room);
 			int seat = seatOf(room, requester);
 			Portfolio portfolio = state.portfolioOf(seat);
-			long valuation = valuationOf(room.roomId(), portfolio, state.currentTurn());
-			return new PortfolioResponse(portfolio.cash(), portfolio.holdings(), portfolio.emergencySellsLeft(),
-					valuation, Math.addExact(portfolio.cash(), valuation));
+			return portfolioResponseOf(room.roomId(), portfolio, state.currentTurn());
 		});
+	}
+
+	/** viewPortfolio와 snapshotFor(스냅샷 "ledger")가 같이 써서, 두 응답의 평가·총자산 계산이 어긋나지
+	 * 않게 한다 (리뷰에서 지적됨 — 전에는 이 조립이 두 곳에 똑같이 복붙돼 있었다). */
+	private PortfolioResponse portfolioResponseOf(String roomId, Portfolio portfolio, int turn) {
+		long valuation = valuationOf(roomId, portfolio, turn);
+		return new PortfolioResponse(portfolio.cash(), portfolio.holdings(), portfolio.emergencySellsLeft(),
+				valuation, Math.addExact(portfolio.cash(), valuation));
 	}
 
 	/**

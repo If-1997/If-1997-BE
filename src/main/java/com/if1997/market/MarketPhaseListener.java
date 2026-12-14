@@ -191,26 +191,13 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 		return candles;
 	}
 
-	/** publishNews와 같은 선택 로직(pick/pickUnused/isAlreadyDefaulted/asMarketNews)을 재사용해 1~currentTurn의
-	 * 뉴스를 다시 구성한다 — 실제 전송이 섞인 publishNews 자체는 건드리지 않고, 순수 helper만 공유한다. */
+	/** publishNews와 같은 newsItemsOf를 그대로 써서 1~currentTurn의 뉴스를 다시 구성한다 —
+	 * 실제 전송이 섞인 publishNews 자체는 건드리지 않는다. */
 	private List<NewsPublishedPayload> pastNewsOf(MarketState state) {
-		GameScript script = state.script();
 		List<NewsPublishedPayload> history = new ArrayList<>(state.currentTurn());
 		for (int turn = 1; turn <= state.currentTurn(); turn++) {
-			List<NewsEvent> events = script.news().get(turn);
 			Map<String, Long> startPrices = turnStartPrices(state, turn);
-			List<NewsItem> items = new ArrayList<>(events.size());
-			Set<String> usedTemplateIds = new HashSet<>();
-			for (NewsEvent event : events) {
-				NewsEvent effective = isAlreadyDefaulted(state, event, turn) ? asMarketNews(event, script, turn) : event;
-				List<NewsTemplate> templates = contentService.findNewsTemplates(
-						effective.target(), effective.targetId(), effective.direction(), effective.strength());
-				NewsTemplate template = pickUnused(templates, usedTemplateIds,
-						turn, effective.target().name(), effective.targetId(), effective.direction().name(), effective.strength());
-				usedTemplateIds.add(template.id());
-				items.add(new NewsItem(effective.target(), effective.targetId(), effective.direction(),
-						effective.strength(), template.headline(), template.body()));
-			}
+			List<NewsItem> items = newsItemsOf(state, turn);
 			history.add(new NewsPublishedPayload(turn, items, startPrices));
 		}
 		return history;
@@ -268,9 +255,21 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 	 * 하나를 제외해도 항상 고를 후보가 남는다.
 	 */
 	private void publishNews(String roomId, MarketState state, int turn) {
+		Map<String, Long> startPrices = turnStartPrices(state, turn); // 미공개 주차 가드 포함 — tradePrice와 같은 값
+		List<NewsItem> items = newsItemsOf(state, turn);
+		notifyRoom(roomBroadcaster, roomId, MarketEvents.NEWS_PUBLISHED,
+				new NewsPublishedPayload(turn, items, startPrices));
+	}
+
+	/**
+	 * 그 턴의 뉴스 항목(대상·방향·세기 선택 + 이미 부도난 회사 치환 + 문구 고르기)을 만든다.
+	 * publishNews(실제 방송)와 pastNewsOf(스냅샷 재구성)가 이 메서드 하나를 같이 써서, 나중에 선택
+	 * 규칙이 바뀌어도(예: #60처럼 치환 규칙 추가) 두 경로가 따로 고쳐지다 어긋나는 일이 없다
+	 * (리뷰에서 지적됨 — 전에는 반복문 전체가 두 곳에 복붙돼 있었다).
+	 */
+	private List<NewsItem> newsItemsOf(MarketState state, int turn) {
 		GameScript script = state.script();
 		List<NewsEvent> events = script.news().get(turn);
-		Map<String, Long> startPrices = turnStartPrices(state, turn); // 미공개 주차 가드 포함 — tradePrice와 같은 값
 		List<NewsItem> items = new ArrayList<>(events.size());
 		Set<String> usedTemplateIds = new HashSet<>();
 		for (NewsEvent event : events) {
@@ -284,8 +283,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 					effective.target(), effective.targetId(), effective.direction(), effective.strength(),
 					template.headline(), template.body()));
 		}
-		notifyRoom(roomBroadcaster, roomId, MarketEvents.NEWS_PUBLISHED,
-				new NewsPublishedPayload(turn, items, startPrices));
+		return items;
 	}
 
 	/**
