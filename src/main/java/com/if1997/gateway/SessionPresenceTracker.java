@@ -64,6 +64,7 @@ public class SessionPresenceTracker {
 			return;
 		}
 		String identityKey = user.principal().identityKey();
+		boolean firstSession;
 		synchronized (this) {
 			forgetExpiredEarlyCloses(clock.instant());
 			if (earlyClosedAtBySessionId.remove(sessionId) != null) {
@@ -73,9 +74,10 @@ public class SessionPresenceTracker {
 				return;
 			}
 			int count = sessionCountByIdentityKey.merge(identityKey, 1, Integer::sum);
-			if (count == 1) {
-				notifyListeners(listener -> listener.onConnected(user.principal()), user.principal(), "연결");
-			}
+			firstSession = count == 1;
+		}
+		if (firstSession) {
+			notifyListeners(listener -> listener.onConnected(user.principal()), user.principal(), "연결");
 		}
 	}
 
@@ -84,6 +86,7 @@ public class SessionPresenceTracker {
 		if (!(event.getUser() instanceof GatewayUser user)) {
 			return;
 		}
+		boolean lastSession;
 		synchronized (this) {
 			Instant now = clock.instant();
 			forgetExpiredEarlyCloses(now);
@@ -93,10 +96,13 @@ public class SessionPresenceTracker {
 				return;
 			}
 			int count = sessionCountByIdentityKey.merge(identityKey, -1, Integer::sum);
-			if (count <= 0) {
+			lastSession = count <= 0;
+			if (lastSession) {
 				sessionCountByIdentityKey.remove(identityKey);
-				notifyListeners(listener -> listener.onDisconnected(user.principal()), user.principal(), "끊김");
 			}
+		}
+		if (lastSession) {
+			notifyListeners(listener -> listener.onDisconnected(user.principal()), user.principal(), "끊김");
 		}
 	}
 

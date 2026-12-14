@@ -2,10 +2,12 @@ package com.if1997.room;
 
 import static com.if1997.common.broadcast.RoomNotifications.notifyRoom;
 
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.SessionPresenceListener;
+import com.if1997.contract.SessionPresenceOrder;
 import com.if1997.contract.model.Principal;
 import com.if1997.room.dto.PlayerConnectionPayload;
 
@@ -13,8 +15,10 @@ import com.if1997.room.dto.PlayerConnectionPayload;
  * 세션이 끊기고 다시 붙는 것을 Seat.connected에 반영한다 (F12-2).
  * SessionPresenceTracker가 사람 기준으로 한 번씩만 불러줘서(같은 사람의 다른 탭이 남아 있으면
  * 다시 안 불림), 이 클래스는 Seat.connected를 바꾸는 유일한 production 코드다.
+ * 게임 루프(4)가 바뀐 connected 값으로 "준비 완료" 재판단을 하므로, @Order로 먼저 불리게 한다.
  */
 @Component
+@Order(SessionPresenceOrder.ROOM)
 public class RoomPresenceListener implements SessionPresenceListener {
 
 	private final RoomRegistry roomRegistry;

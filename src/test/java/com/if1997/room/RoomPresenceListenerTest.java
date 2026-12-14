@@ -118,6 +118,23 @@ class RoomPresenceListenerTest {
 	}
 
 	@Test
+	@DisplayName("이미 닫힌 방이면 재접속해도 무시한다")
+	void ignoresSilentlyOnConnectedWhenRoomIsClosed() {
+		Principal host = guest("host");
+		Room room = roomWith(host);
+		listener.onDisconnected(host);
+		room.withLock(() -> {
+			room.close();
+			return null;
+		});
+
+		listener.onConnected(host);
+
+		assertThat(seatOf(room, host).connected()).isFalse();
+		assertThat(broadcaster.sent()).hasSize(1);
+	}
+
+	@Test
 	@DisplayName("자리가 여럿이어도 그 사람 자리만 바뀐다")
 	void onlyTargetSeatIsChangedInMultiSeatRoom() {
 		Principal host = guest("host");
