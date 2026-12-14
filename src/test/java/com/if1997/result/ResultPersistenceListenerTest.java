@@ -1,13 +1,14 @@
 package com.if1997.result;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.Executor;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.TransientDataAccessResourceException;
 
 import com.if1997.contract.model.BoomSector;
 import com.if1997.contract.model.CrisisSeverity;
@@ -24,6 +25,9 @@ import com.if1997.contract.model.Side;
 import com.if1997.contract.model.Trade;
 
 class ResultPersistenceListenerTest {
+
+	/** 저장은 전용 스레드풀(resultSaveExecutor)로 넘어가는데, 테스트에서는 부르는 스레드에서 바로 돌려 동기로 본다. */
+	private static final Executor DIRECT_EXECUTOR = Runnable::run;
 
 	private static final String GAME_ID = "game-1";
 	private static final Instant STARTED_AT = Instant.parse("2026-01-01T00:00:00Z");
@@ -43,7 +47,11 @@ class ResultPersistenceListenerTest {
 		ledgerView = new StubLedgerView();
 		writer = new RecordingGameRecordWriter();
 		clock = new MutableClock(STARTED_AT);
-		listener = new ResultPersistenceListener(gameResultView, marketView, ledgerView, writer, clock);
+		listener = newListener(writer);
+	}
+
+	private ResultPersistenceListener newListener(GameRecordWriter writer) {
+		return new ResultPersistenceListener(gameResultView, marketView, ledgerView, writer, clock, DIRECT_EXECUTOR);
 	}
 
 	private PlayerResult player(int seat) {
@@ -76,8 +84,13 @@ class ResultPersistenceListenerTest {
 		});
 	}
 
+	/**
+	 * 9(순위·결과)의 onGameEnd가 먼저 실패하면(예: 자산 계산 오버플로) GameResultView에 결과가 안 남는다 — 9는
+	 * 실패해도 자기 상태를 지우므로 이 결과는 나중에도 나타나지 않는다. 10a는 재시도해도 소용없으니 바로
+	 * 포기해야 한다(재시도하며 스레드를 붙잡지 않는다).
+	 */
 	@Test
-	void 정상_종료인데_아직_결과가_없으면_아무것도_저장하지_않는다() {
+	void 순위_결과_9가_먼저_실패해_결과가_없으면_재시도_없이_바로_포기한다() {
 		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0);
 		listener.onGameStart(room, GAME_ID);
 
@@ -156,22 +169,10 @@ class ResultPersistenceListenerTest {
 	}
 
 	@Test
-	void 계속_실패하면_정해진_횟수만큼_재시도한_뒤_예외가_전파돼_호출하는_쪽의_로그에_남는다() {
+	void 일시적_오류는_재시도_중_성공하면_그대로_저장된다() {
 		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
-		CountingWriter failing = new CountingWriter(Integer.MAX_VALUE);
-		listener = new ResultPersistenceListener(gameResultView, marketView, ledgerView, failing, clock);
-		listener.onGameStart(room, GAME_ID);
-
-		assertThatThrownBy(() -> listener.onGameEnd(room, true)).hasMessage("DB 장애");
-
-		assertThat(failing.attempts()).isEqualTo(ResultPersistenceListener.MAX_SAVE_ATTEMPTS);
-	}
-
-	@Test
-	void 일시적으로_실패해도_재시도_중_성공하면_그대로_저장된다() {
-		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
-		CountingWriter flaky = new CountingWriter(ResultPersistenceListener.MAX_SAVE_ATTEMPTS - 1);
-		listener = new ResultPersistenceListener(gameResultView, marketView, ledgerView, flaky, clock);
+		CountingWriter flaky = CountingWriter.failTransiently(ResultPersistenceListener.MAX_SAVE_ATTEMPTS - 1);
+		listener = newListener(flaky);
 		listener.onGameStart(room, GAME_ID);
 
 		listener.onGameEnd(room, true);
@@ -180,15 +181,55 @@ class ResultPersistenceListenerTest {
 		assertThat(flaky.succeeded()).isTrue();
 	}
 
+	@Test
+	void 일시적_오류가_계속되면_정해진_횟수만큼만_재시도하고_포기한다() {
+		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
+		CountingWriter alwaysFailing = CountingWriter.failTransiently(Integer.MAX_VALUE);
+		listener = newListener(alwaysFailing);
+		listener.onGameStart(room, GAME_ID);
+
+		listener.onGameEnd(room, true);
+
+		assertThat(alwaysFailing.attempts()).isEqualTo(ResultPersistenceListener.MAX_SAVE_ATTEMPTS);
+		assertThat(alwaysFailing.succeeded()).isFalse();
+	}
+
+	/**
+	 * 제약 위반처럼 다시 해도 똑같이 실패할 오류({@code TransientDataAccessException}이 아닌 것)는 재시도해
+	 * 봐야 시간 낭비라, 한 번 실패하면 바로 포기해야 한다 — 저장 전용 스레드를 괜히 붙잡지 않는다.
+	 */
+	@Test
+	void 일시적이지_않은_오류는_재시도하지_않고_한_번만에_포기한다() {
+		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
+		CountingWriter nonTransient = CountingWriter.failNonTransiently();
+		listener = newListener(nonTransient);
+		listener.onGameStart(room, GAME_ID);
+
+		listener.onGameEnd(room, true);
+
+		assertThat(nonTransient.attempts()).isEqualTo(1);
+		assertThat(nonTransient.succeeded()).isFalse();
+	}
+
 	/** failUntilAttempt번째 시도까지는 실패하고, 그다음부터는 성공한다. */
 	private static final class CountingWriter implements GameRecordWriter {
 
 		private final int failUntilAttempt;
+		private final boolean transientFailure;
 		private int attempts = 0;
 		private boolean succeeded = false;
 
-		CountingWriter(int failUntilAttempt) {
+		private CountingWriter(int failUntilAttempt, boolean transientFailure) {
 			this.failUntilAttempt = failUntilAttempt;
+			this.transientFailure = transientFailure;
+		}
+
+		static CountingWriter failTransiently(int failUntilAttempt) {
+			return new CountingWriter(failUntilAttempt, true);
+		}
+
+		static CountingWriter failNonTransiently() {
+			return new CountingWriter(Integer.MAX_VALUE, false);
 		}
 
 		int attempts() {
@@ -202,7 +243,10 @@ class ResultPersistenceListenerTest {
 		private void attempt() {
 			attempts++;
 			if (attempts <= failUntilAttempt) {
-				throw new RuntimeException("DB 장애");
+				if (transientFailure) {
+					throw new TransientDataAccessResourceException("DB 장애(일시적)");
+				}
+				throw new IllegalStateException("DB 장애(일시적이지 않음)");
 			}
 			succeeded = true;
 		}

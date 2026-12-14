@@ -324,7 +324,7 @@ public interface SnapshotPart {
 | id | bigint PK |  |
 | game\_id | uuid FK |  |
 | seat | smallint | 방 안의 자리 번호 (0\~3) |
-| user\_id | bigint FK, null 가능 | 손님이면 null |
+| user\_id | bigint, null 가능 | users.id를 가리키지만 DB에 FK 제약은 걸지 않음(아래 참고). 손님이면 null |
 | guest\_id | uuid, null 가능 | 손님 식별자 |
 | nickname | varchar(12) | 그 판에서 쓴 이름 |
 | mode | SINGLE, MULTI | 순위표 조회용으로 games에서 복사 |
@@ -333,7 +333,9 @@ public interface SnapshotPart {
 | outcome | SURVIVED, BARELY, BANKRUPT | 생존, 겨우 버팀, 파산 |
 | finished\_connected | boolean | 끝날 때 접속해 있었는지 |
 
-제약과 인덱스: `unique(game_id, seat)`, `index(user_id, mode)`, `index(mode, final_asset desc)`.
+제약과 인덱스: `unique(game_id, seat)`, `index(user_id, mode)`, `index(mode, final_asset desc)`, `check(user_id/guest_id 중 정확히 하나만)`.
+
+`user_id`는 FK를 걸지 않습니다 — users에 INSERT하는 코드가 아직 없어서(카카오 로그인 미구현), FK를 걸면 회원이 한 명이라도 섞인 판을 저장할 때 그 판 전체가 트랜잭션 롤백으로 조용히 사라질 수 있습니다(이슈 #62).
 
 **trades** — 거래 기록. 화면에는 쓰지 않지만 버그를 추적하고 밸런스를 볼 때 필요합니다.
 

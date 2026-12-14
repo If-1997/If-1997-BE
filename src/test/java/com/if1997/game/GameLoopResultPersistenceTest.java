@@ -7,10 +7,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -93,7 +95,8 @@ class GameLoopResultPersistenceTest {
 
 		assertThat(room.status()).isEqualTo(RoomStatus.FINISHED);
 		UUID id = UUID.fromString(gameId);
-		Map<String, Object> game = jdbcTemplate.queryForMap("SELECT * FROM games WHERE id = ?", id);
+		// 10a의 실제 DB 쓰기는 전용 스레드풀로 넘어가 비동기로 끝난다 — 행이 보일 때까지 짧게 기다린다.
+		Map<String, Object> game = awaitResult(() -> jdbcTemplate.queryForMap("SELECT * FROM games WHERE id = ?", id));
 		assertThat(game.get("STATUS")).isEqualTo("FINISHED");
 		assertThat(game.get("MODE")).isEqualTo("MULTI");
 		assertThat(game.get("SEED")).isNotNull();
@@ -108,5 +111,25 @@ class GameLoopResultPersistenceTest {
 		Integer tradeCount =
 				jdbcTemplate.queryForObject("SELECT COUNT(*) FROM trades WHERE game_id = ?", Integer.class, id);
 		assertThat(tradeCount).isZero();
+	}
+
+	/** games 행이 resultSaveExecutor(비동기)로 올라올 때까지 최대 2초, 20ms 간격으로 기다린다. */
+	private static <T> T awaitResult(Supplier<T> query) {
+		long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+		while (true) {
+			try {
+				return query.get();
+			} catch (EmptyResultDataAccessException e) {
+				if (System.nanoTime() > deadline) {
+					throw e;
+				}
+				try {
+					Thread.sleep(20);
+				} catch (InterruptedException ie) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException(ie);
+				}
+			}
+		}
 	}
 }
