@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.simp.stomp.StompHeaders;
@@ -19,6 +20,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
+import org.springframework.test.context.ActiveProfiles;
 
 import com.if1997.auth.AuthCookie;
 import com.if1997.auth.JwtService;
@@ -27,6 +29,8 @@ import com.if1997.contract.model.PrincipalType;
 
 /** 실제 서버에 연결해서, 서버가 CONNECTED 응답으로 알려 주는 하트비트가 10초인지 확인한다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(RecordingBroadcasterConfig.class)
+@ActiveProfiles("test")
 class WebSocketHeartbeatTest {
 
 	@LocalServerPort

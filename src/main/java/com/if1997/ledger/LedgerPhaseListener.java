@@ -9,7 +9,6 @@ import java.util.concurrent.ConcurrentMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
@@ -48,7 +47,6 @@ import com.if1997.market.CompanyService;
  * 9가 그 경로를 안 타므로 바로 지워도 안전하다. 정상 종료된 방의 메모리 정리는 10a/12에서 다룰 문제다.
  */
 @Service
-@Profile("!fake")
 @Order(PhaseListenerOrder.LEDGER)
 public class LedgerPhaseListener implements PhaseListener, LedgerView {
 
@@ -56,7 +54,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 
 	/** 초기 자산: 현금 1,000만 원, 주식 없음 (기획 의도 "초기 자산"). */
 	static final long STARTING_CASH = 10_000_000L;
-	/** 한 판의 긴급 매도 횟수 (PRD, EmptyLedgerView와 같은 값). */
+	/** 한 판의 긴급 매도 횟수 (PRD). */
 	static final int EMERGENCY_SELLS_PER_GAME = 3;
 	/** 수수료율 0.1%를 부동소수점 없이 올림 나눗셈으로 계산한다 (AGENTS.md 절대 규칙 1). */
 	private static final long FEE_DIVISOR = 1000L;

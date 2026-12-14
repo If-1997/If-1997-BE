@@ -22,9 +22,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.test.context.ActiveProfiles;
 
 /** 실제 보안 설정과 컨트롤러를 모두 올려서, 쿠키로 사람이 구분되는지 요청 단위로 확인한다. */
 @SpringBootTest
+@ActiveProfiles("test")
 class AuthSecurityTest {
 
 	@Autowired

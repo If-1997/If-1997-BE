@@ -13,6 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
@@ -26,6 +27,7 @@ import org.springframework.util.MimeTypeUtils;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
+import org.springframework.test.context.ActiveProfiles;
 
 import com.if1997.auth.AuthCookie;
 import com.if1997.auth.JwtService;
@@ -37,11 +39,13 @@ import com.if1997.room.Room;
 import com.if1997.room.RoomService;
 
 /**
- * 실제 서버에 STOMP로 연결해 채팅 입구를 확인한다 (기본 fake 프로파일).
+ * 실제 서버에 STOMP로 연결해 채팅 입구를 확인한다 (test 프로파일, 방송기는 가짜).
  * 방 전체로 가는 CHAT은 fake 방송기가 기록하므로 그 기록으로 확인하고,
  * 보낸 사람에게 가는 ERROR는 진짜 /user/queue/events로 받아서 확인한다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(RecordingBroadcasterConfig.class)
+@ActiveProfiles("test")
 class WebSocketChatTest {
 
 	@LocalServerPort
