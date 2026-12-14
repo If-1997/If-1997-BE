@@ -171,6 +171,27 @@ class JpaGameRecordWriterTest {
 		assertThat(tradeRepository.findByGameId(UUID.fromString(gameId))).isEmpty();
 	}
 
+	/**
+	 * Room.uniqueNickname()은 방 안에서 닉네임이 겹치면 "#2"~"#4"(방 정원 4명)를 붙인다 — 원래 닉네임이
+	 * 12자여도 표시용 이름은 최대 14자가 된다(PRD "닉네임은 2~12자... 12자 제한은 원래 닉네임에만 적용").
+	 * nickname 컬럼이 12자였을 때는 이런 판이 제약 위반으로 통째로 롤백됐다(리뷰에서 지적됨).
+	 */
+	@Test
+	void 방에서_겹쳐_14자가_된_닉네임도_저장된다() {
+		String gameId = UUID.randomUUID().toString();
+		String fourteenChars = "aaaaaaaaaaaa#2";
+		assertThat(fourteenChars).hasSize(14);
+		PlayerResult player = new PlayerResult(0, new Principal(PrincipalType.GUEST, UUID.randomUUID().toString(),
+				fourteenChars), fourteenChars, 1_000_000L, 1_000_000L, 1, Outcome.SURVIVED, true);
+		GameResult result = new GameResult(gameId, "room-1", GameMode.MULTI, new Reveal(SCENARIO, List.of()),
+				List.of(player));
+
+		writer.saveFinished(result, 1L, List.of(), STARTED_AT, FINISHED_AT);
+
+		GamePlayerEntity saved = gamePlayerRepository.findByGameId(UUID.fromString(gameId)).getFirst();
+		assertThat(saved.nickname()).isEqualTo(fourteenChars);
+	}
+
 	@Test
 	void alreadySaved는_games_행이_있으면_true_없으면_false다() {
 		String gameId = UUID.randomUUID().toString();

@@ -8,7 +8,11 @@ CREATE TABLE game_players (
     seat SMALLINT NOT NULL,
     user_id BIGINT,
     guest_id UUID,
-    nickname VARCHAR(12) NOT NULL,
+    -- 원래 닉네임은 2~12자지만, 방 안에서 겹치면 Room.uniqueNickname()이 "#2"~"#4"(방 정원 4명)를
+    -- 붙인다(PRD "닉네임은 2~12자... 12자 제한은 원래 닉네임에만 적용") — 여기 저장하는 건 그 표시용
+    -- 이름이라 최대 14자다. 12로 두면 겹친 판 저장이 제약 위반으로 실패해 그 판 전체가 롤백된다
+    -- (리뷰에서 지적됨).
+    nickname VARCHAR(14) NOT NULL,
     mode VARCHAR(10) NOT NULL,
     final_cash BIGINT NOT NULL,
     final_asset BIGINT NOT NULL,

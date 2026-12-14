@@ -73,6 +73,13 @@ import com.if1997.game.PhaseListenerOrder;
  * 람다 밖(동기 구간)에서 미리 읽어 둔다 — 람다 안에서 늦게 읽으면, 지금은 mode가 안 바뀌어 안전해도
  * 나중에 모드가 바뀔 수 있는 기능이 생기면 레이스가 생길 자리였다(둘 다 리뷰에서 지적됨).
  *
+ * <p><b>정상 종료된 방의 6·8 상태도 10a가 대신 정리한다.</b> {@link com.if1997.market.MarketPhaseListener}와
+ * {@link com.if1997.ledger.LedgerPhaseListener}는 정상 종료된 방의 상태를 스스로 안 지운다 — 9·10a가
+ * 끝날 때까지 읽어야 하기 때문이다. {@code PhaseListener}엔 "모든 리스너가 끝난 뒤" 훅이 없어서, 제일
+ * 마지막인 10a가 다 읽은 직후(비동기 저장을 보내기 전, 동기 구간에서) {@link MarketView#release}/
+ * {@link LedgerView#release}로 대신 정리한다 — 그렇지 않으면 정상 종료된 방이 쌓일 때마다 두 상태가
+ * 서버가 떠 있는 동안 계속 메모리에 남는다(리뷰에서 지적됨).
+ *
  * <p><b>알려진 한계 (이번 이슈 범위 밖, 후속 이슈로 제안)</b>
  * <ul>
  * <li>{@link #saveExecutor}가 DB 장애 동안 계속 쌓이는 상황(아주 많은 방이 동시에 끝나는 경우)까지는
@@ -162,15 +169,27 @@ public class ResultPersistenceListener implements PhaseListener {
 	 * 해도 된다.
 	 */
 	private Runnable finishedSaveAction(RoomContext room, GameTracker tracker, Instant finishedAt) {
+		String roomId = room.roomId();
 		Optional<GameResult> result = gameResultView.result(tracker.gameId());
 		if (result.isEmpty()) {
 			log.error("정상 종료했지만 순위·결과(9)가 먼저 실패해 결과가 없다 — 이 판의 기록은 남지 않는다: "
-					+ "roomId={}, gameId={}", room.roomId(), tracker.gameId());
+					+ "roomId={}, gameId={}", roomId, tracker.gameId());
+			releaseMarketAndLedgerState(roomId);
 			return null;
 		}
-		long seed = marketView.seed(room.roomId());
-		List<Trade> trades = ledgerView.trades(room.roomId());
+		long seed = marketView.seed(roomId);
+		List<Trade> trades = ledgerView.trades(roomId);
+		// 6(시장)·8(장부)는 정상 종료된 방의 상태를 9·10a가 다 읽을 때까지 남겨 둔다 — 제일 마지막인
+		// 10a가 다 읽은 지금, 더는 아무도 안 읽으므로 정리한다(리뷰에서 지적됨 — 전엔 아무도 안 지워
+		// 서버가 떠 있는 동안 방마다 계속 쌓였다). DB 쓰기가 나중에(비동기로) 실패해도 이 메모리 정리와는
+		// 무관하다 — 이미 다 읽었으니 여기서 지워도 안전하다.
+		releaseMarketAndLedgerState(roomId);
 		return () -> writer.saveFinished(result.get(), seed, trades, tracker.startedAt(), finishedAt);
+	}
+
+	private void releaseMarketAndLedgerState(String roomId) {
+		marketView.release(roomId);
+		ledgerView.release(roomId);
 	}
 
 	private void saveWithRetry(Runnable save, String roomId, GameTracker tracker, boolean aborted) {

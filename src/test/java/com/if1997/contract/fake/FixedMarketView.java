@@ -45,4 +45,8 @@ public class FixedMarketView implements MarketView {
 	public long seed(String roomId) {
 		return 0L;
 	}
+
+	@Override
+	public void release(String roomId) {
+	}
 }

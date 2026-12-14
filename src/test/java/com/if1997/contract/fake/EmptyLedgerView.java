@@ -23,4 +23,8 @@ public class EmptyLedgerView implements LedgerView {
 	public List<Trade> trades(String roomId) {
 		return List.of();
 	}
+
+	@Override
+	public void release(String roomId) {
+	}
 }

@@ -85,6 +85,10 @@ class ResultPersistenceListenerTest {
 			assertThat(call.startedAt()).isEqualTo(STARTED_AT);
 			assertThat(call.finishedAt()).isEqualTo(FINISHED_AT);
 		});
+		// 6(시장)·8(장부)는 정상 종료된 방의 상태를 스스로 안 지우므로, 10a가 다 읽은 뒤 대신 정리해야
+		// 한다(리뷰에서 지적됨 — 전엔 아무도 안 지워 서버가 떠 있는 동안 계속 쌓였다).
+		assertThat(marketView.releasedRoomId()).isEqualTo(TestRoom.ROOM_ID);
+		assertThat(ledgerView.releasedRoomId()).isEqualTo(TestRoom.ROOM_ID);
 	}
 
 	/**
@@ -101,6 +105,9 @@ class ResultPersistenceListenerTest {
 
 		assertThat(writer.finishedCalls()).isEmpty();
 		assertThat(writer.abortedCalls()).isEmpty();
+		// 9가 먼저 실패해 저장은 포기하지만, 6·8의 메모리는 그래도 정리해야 한다 — 어차피 다시는 안 읽는다.
+		assertThat(marketView.releasedRoomId()).isEqualTo(TestRoom.ROOM_ID);
+		assertThat(ledgerView.releasedRoomId()).isEqualTo(TestRoom.ROOM_ID);
 	}
 
 	@Test

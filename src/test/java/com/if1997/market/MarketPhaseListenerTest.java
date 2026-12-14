@@ -559,6 +559,22 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
+	@DisplayName("release()를 부르면 정상 종료된 방의 상태도 지워져 더 이상 조회가 안 된다 (10a가 다 읽은 뒤에 부름)")
+	void releaseCleansUpStateOfANormallyEndedGame() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+		listener.onGameEnd(room, false);
+		assertThat(listener.seed(FixedRoomContext.ROOM_ID)).isNotNull();
+
+		listener.release(FixedRoomContext.ROOM_ID);
+
+		assertThatThrownBy(() -> listener.seed(FixedRoomContext.ROOM_ID))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("시작하지 않은 게임");
+	}
+
+	@Test
 	@DisplayName("중단(aborted)으로 끝나면 MarketState가 바로 정리돼 reveal()도 더 이상 안 된다")
 	void abortedGameCleansUpMarketStateImmediately() {
 		MarketPhaseListener listener = listener();

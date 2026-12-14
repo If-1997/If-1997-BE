@@ -326,7 +326,7 @@ public interface SnapshotPart {
 | seat | smallint | 방 안의 자리 번호 (0\~3) |
 | user\_id | bigint, null 가능 | users.id를 가리키지만 DB에 FK 제약은 걸지 않음(아래 참고). 손님이면 null |
 | guest\_id | uuid, null 가능 | 손님 식별자 |
-| nickname | varchar(12) | 그 판에서 쓴 이름 |
+| nickname | varchar(14) | 그 판에서 쓴 이름(방 안에서 겹쳐 "#2"~"#4"가 붙은 표시용 이름까지 담느라 원래 닉네임 제한(12자)보다 넓음) |
 | mode | SINGLE, MULTI | 순위표 조회용으로 games에서 복사 |
 | final\_cash, final\_asset | bigint | 최종 현금, 최종 자산 |
 | rank | smallint | 그 판의 순위 |

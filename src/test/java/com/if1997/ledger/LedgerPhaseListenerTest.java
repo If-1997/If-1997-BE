@@ -334,4 +334,18 @@ class LedgerPhaseListenerTest {
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.GAME_NOT_FOUND);
 	}
+
+	@Test
+	@DisplayName("release()를 부르면 정상 종료된 방의 장부 상태도 지워진다 (10a가 다 읽은 뒤에 부름)")
+	void releaseCleansUpStateOfANormallyEndedGame() {
+		TestRoom room = startTrading(1, 0);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		listener.onGameEnd(room, false);
+
+		listener.release(room.roomId());
+
+		Portfolio portfolio = listener.portfolio(room.roomId(), 0);
+		assertThat(portfolio.cash()).isZero();
+		assertThat(portfolio.holdings()).isEmpty();
+	}
 }

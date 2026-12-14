@@ -6,13 +6,18 @@ import com.if1997.contract.LedgerView;
 import com.if1997.contract.model.Portfolio;
 import com.if1997.contract.model.Trade;
 
-/** trades만 정할 수 있는 테스트용 장부. 이 테스트에서는 trades()만 쓴다. */
+/** trades만 정할 수 있는 테스트용 장부. 이 테스트에서는 trades()와 release()만 쓴다. */
 class StubLedgerView implements LedgerView {
 
 	private List<Trade> trades = List.of();
+	private String releasedRoomId;
 
 	void setTrades(List<Trade> trades) {
 		this.trades = trades;
+	}
+
+	String releasedRoomId() {
+		return releasedRoomId;
 	}
 
 	@Override
@@ -23,5 +28,10 @@ class StubLedgerView implements LedgerView {
 	@Override
 	public List<Trade> trades(String roomId) {
 		return trades;
+	}
+
+	@Override
+	public void release(String roomId) {
+		this.releasedRoomId = roomId;
 	}
 }
