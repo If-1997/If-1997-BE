@@ -56,6 +56,13 @@ import com.if1997.game.PhaseListenerOrder;
  * {@link #saveExecutor} 스레드를 붙잡지 않는다) — 이전에는 이 경우를 WARN 로그만 남기고 "정상 종료"로
  * 취급해 버려서, 9가 먼저 실패하면 10a의 재시도도 전혀 작동하지 않는 사각지대가 있었다(리뷰에서 지적됨).
  *
+ * <p><b>"실패로 남기기 전에, 정말 실패했는지 한 번 더 확인한다."</b> games.id는 DB가 생성하는 게 아니라
+ * 애플리케이션이 미리 정한 UUID라 멱등성이 없다 — 1차 시도가 실제로는 커밋됐는데 그 확인 응답만
+ * 타임아웃(재시도 대상)났다면, 재시도는 같은 내용을 다시 insert하다가 제약 위반(재시도 대상 아님)으로
+ * 바로 포기해 버린다. 실제로는 저장됐는데 "기록이 남지 않는다"는 거짓 ERROR가 찍히는 셈이다(리뷰에서
+ * 지적됨) — 그래서 포기하기 전에 {@link GameRecordWriter#alreadySaved}로 games 행이 실제로 있는지
+ * 한 번 더 확인하고, 있으면 ERROR 대신 "실은 이미 저장됐다"로 바로잡아 로그를 남긴다.
+ *
  * <p><b>알려진 한계 (이번 이슈 범위 밖, 후속 이슈로 제안)</b>
  * <ul>
  * <li>{@link #saveExecutor}가 DB 장애 동안 계속 쌓이는 상황(아주 많은 방이 동시에 끝나는 경우)까지는
@@ -155,6 +162,11 @@ public class ResultPersistenceListener implements PhaseListener {
 			} catch (RuntimeException e) {
 				boolean retryable = e instanceof TransientDataAccessException;
 				if (!retryable || attempt == MAX_SAVE_ATTEMPTS) {
+					if (writer.alreadySaved(tracker.gameId())) {
+						log.warn("게임 결과 저장 실패로 보였지만 실제로는 이미 저장돼 있었다(거짓 경보): "
+								+ "roomId={}, gameId={}, aborted={}", room.roomId(), tracker.gameId(), aborted, e);
+						return;
+					}
 					log.error("게임 결과 저장 실패({}) — 이 판의 기록은 남지 않는다: roomId={}, gameId={}, aborted={}",
 							retryable ? attempt + "번 재시도 모두 실패" : "재시도 대상이 아닌 오류", room.roomId(),
 							tracker.gameId(), aborted, e);

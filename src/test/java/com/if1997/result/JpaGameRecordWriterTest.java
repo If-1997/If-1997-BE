@@ -172,6 +172,15 @@ class JpaGameRecordWriterTest {
 	}
 
 	@Test
+	void alreadySaved는_games_행이_있으면_true_없으면_false다() {
+		String gameId = UUID.randomUUID().toString();
+		writer.saveAbortedMulti(gameId, GameMode.MULTI, STARTED_AT, FINISHED_AT);
+
+		assertThat(writer.alreadySaved(gameId)).isTrue();
+		assertThat(writer.alreadySaved(UUID.randomUUID().toString())).isFalse();
+	}
+
+	@Test
 	void 저장_도중_실패하면_games_행도_남지_않는다() {
 		String gameId = UUID.randomUUID().toString();
 		// 같은 자리 번호 두 명 — game_players의 unique(game_id, seat) 제약을 어긴다.

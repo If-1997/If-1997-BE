@@ -20,4 +20,12 @@ interface GameRecordWriter {
 
 	/** 중단(aborted) + MULTI. games만 ABORTED로 남긴다 — seed/시나리오는 이미 알 수 없어 null이다. */
 	void saveAbortedMulti(String gameId, GameMode mode, Instant startedAt, Instant finishedAt);
+
+	/**
+	 * 이 gameId로 games 행이 이미 있는지. 재시도가 "사실은 성공했던 저장"을 실패로 잘못 보고하지 않으려고
+	 * 쓴다 — 1차 시도가 실제로는 커밋됐는데 커밋 확인 응답만 타임아웃났다면, 재시도는 같은 INSERT를 다시
+	 * 시도하다가 제약 위반(TransientDataAccessException이 아님)으로 바로 포기해 버린다. 포기하기 전에
+	 * 이걸로 "정말 안 남았는지" 한 번 더 확인한다.
+	 */
+	boolean alreadySaved(String gameId);
 }

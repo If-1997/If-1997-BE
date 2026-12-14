@@ -211,25 +211,48 @@ class ResultPersistenceListenerTest {
 		assertThat(nonTransient.succeeded()).isFalse();
 	}
 
+	/**
+	 * games.id는 멱등성이 없는 수동 할당 UUID다 — 1차 시도가 실제로는 커밋됐는데 응답만 타임아웃나면, 재시도가
+	 * 같은 내용을 다시 insert하다가 제약 위반(재시도 대상 아님)으로 "기록이 안 남았다"고 잘못 포기할 수
+	 * 있다. 포기하기 전에 writer.alreadySaved()로 다시 확인해서, 실제로는 저장돼 있으면 거짓 경보로 처리한다.
+	 */
+	@Test
+	void 사실은_이미_저장됐는데_실패로_보이면_거짓_경보로_처리하고_포기하지_않는다() {
+		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
+		CountingWriter actuallySaved = CountingWriter.failNonTransientlyButAlreadySaved();
+		listener = newListener(actuallySaved);
+		listener.onGameStart(room, GAME_ID);
+
+		listener.onGameEnd(room, true);
+
+		assertThat(actuallySaved.attempts()).isEqualTo(1);
+	}
+
 	/** failUntilAttempt번째 시도까지는 실패하고, 그다음부터는 성공한다. */
 	private static final class CountingWriter implements GameRecordWriter {
 
 		private final int failUntilAttempt;
 		private final boolean transientFailure;
+		private final boolean actuallyAlreadySaved;
 		private int attempts = 0;
 		private boolean succeeded = false;
 
-		private CountingWriter(int failUntilAttempt, boolean transientFailure) {
+		private CountingWriter(int failUntilAttempt, boolean transientFailure, boolean actuallyAlreadySaved) {
 			this.failUntilAttempt = failUntilAttempt;
 			this.transientFailure = transientFailure;
+			this.actuallyAlreadySaved = actuallyAlreadySaved;
 		}
 
 		static CountingWriter failTransiently(int failUntilAttempt) {
-			return new CountingWriter(failUntilAttempt, true);
+			return new CountingWriter(failUntilAttempt, true, false);
 		}
 
 		static CountingWriter failNonTransiently() {
-			return new CountingWriter(Integer.MAX_VALUE, false);
+			return new CountingWriter(Integer.MAX_VALUE, false, false);
+		}
+
+		static CountingWriter failNonTransientlyButAlreadySaved() {
+			return new CountingWriter(Integer.MAX_VALUE, false, true);
 		}
 
 		int attempts() {
@@ -260,6 +283,11 @@ class ResultPersistenceListenerTest {
 		@Override
 		public void saveAbortedMulti(String gameId, GameMode mode, Instant startedAt, Instant finishedAt) {
 			attempt();
+		}
+
+		@Override
+		public boolean alreadySaved(String gameId) {
+			return actuallyAlreadySaved;
 		}
 	}
 }

@@ -33,6 +33,12 @@ class RecordingGameRecordWriter implements GameRecordWriter {
 		abortedCalls.add(new Aborted(gameId, mode, startedAt, finishedAt));
 	}
 
+	@Override
+	public boolean alreadySaved(String gameId) {
+		return finishedCalls.stream().anyMatch(call -> call.result().gameId().equals(gameId))
+				|| abortedCalls.stream().anyMatch(call -> call.gameId().equals(gameId));
+	}
+
 	record Finished(GameResult result, long seed, List<Trade> trades, Instant startedAt, Instant finishedAt) {
 	}
 

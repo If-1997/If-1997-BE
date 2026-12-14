@@ -65,4 +65,9 @@ class JpaGameRecordWriter implements GameRecordWriter {
 		return new TradeEntity(gameId, trade.seat(), trade.turn(), trade.week(), trade.companyCode(), trade.side(),
 				trade.quantity(), trade.price(), trade.fee(), trade.emergency(), trade.createdAt());
 	}
+
+	@Override
+	public boolean alreadySaved(String gameId) {
+		return gameRepository.existsById(UUID.fromString(gameId));
+	}
 }
