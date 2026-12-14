@@ -26,6 +26,7 @@ import com.if1997.contract.MarketView;
 import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.RoomContext;
+import com.if1997.contract.SnapshotPart;
 import com.if1997.contract.model.Candle;
 import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.GameScript;
@@ -42,6 +43,7 @@ import com.if1997.game.PhaseListenerOrder;
 import com.if1997.market.dto.CandlePayload;
 import com.if1997.market.dto.CandlePayload.CandleDto;
 import com.if1997.market.dto.CompanyDefaultedPayload;
+import com.if1997.market.dto.MarketSnapshot;
 import com.if1997.market.dto.NewsPublishedPayload;
 import com.if1997.market.dto.NewsPublishedPayload.NewsItem;
 import com.if1997.market.dto.RumorReceivedPayload;
@@ -80,9 +82,11 @@ import com.if1997.market.dto.RumorReceivedPayload;
  */
 @Service
 @Order(PhaseListenerOrder.MARKET)
-public class MarketPhaseListener implements PhaseListener, MarketView {
+public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotPart {
 
 	private static final Logger log = LoggerFactory.getLogger(MarketPhaseListener.class);
+
+	static final String SNAPSHOT_KEY = "market";
 
 	private final GameScriptGenerator gameScriptGenerator;
 	private final ContentService contentService;
@@ -109,12 +113,13 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 
 	@Override
 	public void onPhaseStart(RoomContext room, int turn, Phase phase) {
-		if (phase != Phase.NEWS) {
-			return;
-		}
 		MarketState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
-			log.warn("시작하지 않은 게임의 뉴스·소문 배포 요청: roomId={}, turn={}", room.roomId(), turn);
+			log.warn("시작하지 않은 게임의 단계 전환: roomId={}, turn={}, phase={}", room.roomId(), turn, phase);
+			return;
+		}
+		state.enterPhase(turn, phase);
+		if (phase != Phase.NEWS) {
 			return;
 		}
 		publishNews(room.roomId(), state, turn);
@@ -155,6 +160,94 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 			// 방에서 새 게임이 시작됐으면(state가 바뀌었으면) 지우지 않는다.
 			statesByRoomId.remove(room.roomId(), state);
 		}
+	}
+
+	// ===== SnapshotPart (12 새로고침 복구가 읽는다) =====
+
+	@Override
+	public String key() {
+		return SNAPSHOT_KEY;
+	}
+
+	@Override
+	public Object snapshotFor(String roomId, int seat) {
+		MarketState state = statesByRoomId.get(roomId);
+		if (state == null) {
+			return null;
+		}
+		return new MarketSnapshot(
+				state.currentTurn(), state.currentPhase(),
+				revealedCandlesOf(state), pastNewsOf(state), myRumorsOf(state, seat), defaultedCompaniesOf(state));
+	}
+
+	private List<CandlePayload> revealedCandlesOf(MarketState state) {
+		int revealed = state.revealedGlobalWeek();
+		List<CandlePayload> candles = new ArrayList<>(revealed);
+		for (int globalWeek = 1; globalWeek <= revealed; globalWeek++) {
+			int turn = ((globalWeek - 1) / GameLoopService.WEEKS_PER_TURN) + 1;
+			int week = ((globalWeek - 1) % GameLoopService.WEEKS_PER_TURN) + 1;
+			candles.add(candlePayload(state.script(), turn, week));
+		}
+		return candles;
+	}
+
+	/** publishNews와 같은 선택 로직(pick/pickUnused/isAlreadyDefaulted/asMarketNews)을 재사용해 1~currentTurn의
+	 * 뉴스를 다시 구성한다 — 실제 전송이 섞인 publishNews 자체는 건드리지 않고, 순수 helper만 공유한다. */
+	private List<NewsPublishedPayload> pastNewsOf(MarketState state) {
+		GameScript script = state.script();
+		List<NewsPublishedPayload> history = new ArrayList<>(state.currentTurn());
+		for (int turn = 1; turn <= state.currentTurn(); turn++) {
+			List<NewsEvent> events = script.news().get(turn);
+			Map<String, Long> startPrices = turnStartPrices(state, turn);
+			List<NewsItem> items = new ArrayList<>(events.size());
+			Set<String> usedTemplateIds = new HashSet<>();
+			for (NewsEvent event : events) {
+				NewsEvent effective = isAlreadyDefaulted(state, event, turn) ? asMarketNews(event, script, turn) : event;
+				List<NewsTemplate> templates = contentService.findNewsTemplates(
+						effective.target(), effective.targetId(), effective.direction(), effective.strength());
+				NewsTemplate template = pickUnused(templates, usedTemplateIds,
+						turn, effective.target().name(), effective.targetId(), effective.direction().name(), effective.strength());
+				usedTemplateIds.add(template.id());
+				items.add(new NewsItem(effective.target(), effective.targetId(), effective.direction(),
+						effective.strength(), template.headline(), template.body()));
+			}
+			history.add(new NewsPublishedPayload(turn, items, startPrices));
+		}
+		return history;
+	}
+
+	/** seatNumbers.indexOf로 "실제 좌석 → 리스트 인덱스"를 바꾼 뒤 그 자리 몫만 다시 구성한다. */
+	private List<RumorReceivedPayload> myRumorsOf(MarketState state, int seat) {
+		List<Integer> seatNumbers = state.seatNumbers();
+		int index = seatNumbers.indexOf(seat);
+		if (index < 0) {
+			return List.of();
+		}
+		GameScript script = state.script();
+		List<RumorReceivedPayload> mine = new ArrayList<>();
+		for (int turn = 1; turn <= state.currentTurn(); turn++) {
+			List<RumorEvent> rumors = script.rumors().get(turn);
+			if (index >= rumors.size()) {
+				continue;
+			}
+			RumorEvent rumor = rumors.get(index);
+			String companyCode = effectiveRumorCompany(script, turn, index, rumor.companyCode());
+			List<RumorTemplate> templates = contentService.findRumorTemplates(companyCode, rumor.direction());
+			RumorTemplate template = pick(templates, turn, index, companyCode, rumor.direction().name());
+			mine.add(new RumorReceivedPayload(turn, template.text()));
+		}
+		return mine;
+	}
+
+	/** defaultWeek가 있어도 아직 공개된 주차를 지나지 않았으면 숨긴다 (S2). */
+	private Set<String> defaultedCompaniesOf(MarketState state) {
+		Set<String> defaulted = new HashSet<>();
+		for (Map.Entry<String, Integer> entry : state.script().defaults().entrySet()) {
+			if (entry.getValue() <= state.revealedGlobalWeek()) {
+				defaulted.add(entry.getKey());
+			}
+		}
+		return defaulted;
 	}
 
 	/** F6-5: 부도가 공개되는 바로 그 틱에 알린다 — 검증 규칙상 한 판에 부도는 최대 1개지만, 방어적으로 전부 확인한다. */

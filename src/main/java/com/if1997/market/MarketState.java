@@ -3,6 +3,7 @@ package com.if1997.market;
 import java.util.List;
 
 import com.if1997.contract.model.GameScript;
+import com.if1997.contract.model.Phase;
 import com.if1997.game.GameLoopService;
 
 /**
@@ -20,6 +21,8 @@ class MarketState {
 	private final List<Integer> seatNumbers;
 	private volatile int revealedGlobalWeek;
 	private volatile boolean ended;
+	private volatile int currentTurn;
+	private volatile Phase currentPhase;
 
 	MarketState(long seed, GameScript script, List<Integer> seatNumbers) {
 		this.seed = seed;
@@ -54,6 +57,24 @@ class MarketState {
 
 	boolean isEnded() {
 		return ended;
+	}
+
+	/** 스냅샷(SnapshotPart "market")이 "지금 몇 턴·어느 단계"를 보여주는 데 쓴다. LedgerState의 같은 패턴을 따른다. */
+	void enterPhase(int turn, Phase phase) {
+		this.currentTurn = turn;
+		this.currentPhase = phase;
+	}
+
+	int currentTurn() {
+		return currentTurn;
+	}
+
+	Phase currentPhase() {
+		return currentPhase;
+	}
+
+	int revealedGlobalWeek() {
+		return revealedGlobalWeek;
 	}
 
 	private static int globalWeek(int turn, int week) {

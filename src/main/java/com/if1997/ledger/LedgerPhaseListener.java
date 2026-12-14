@@ -18,6 +18,7 @@ import com.if1997.contract.LedgerView;
 import com.if1997.contract.MarketView;
 import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomContext;
+import com.if1997.contract.SnapshotPart;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Portfolio;
 import com.if1997.contract.model.Principal;
@@ -48,7 +49,7 @@ import com.if1997.market.CompanyService;
  */
 @Service
 @Order(PhaseListenerOrder.LEDGER)
-public class LedgerPhaseListener implements PhaseListener, LedgerView {
+public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotPart {
 
 	private static final Logger log = LoggerFactory.getLogger(LedgerPhaseListener.class);
 
@@ -56,6 +57,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 	static final long STARTING_CASH = 10_000_000L;
 	/** 한 판의 긴급 매도 횟수 (PRD). */
 	static final int EMERGENCY_SELLS_PER_GAME = 3;
+	static final String SNAPSHOT_KEY = "ledger";
 	/** 수수료율 0.1%를 부동소수점 없이 올림 나눗셈으로 계산한다 (AGENTS.md 절대 규칙 1). */
 	private static final long FEE_DIVISOR = 1000L;
 
@@ -122,6 +124,28 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 	public List<Trade> trades(String roomId) {
 		LedgerState state = statesByRoomId.get(roomId);
 		return state == null ? List.of() : state.trades();
+	}
+
+	// ===== SnapshotPart (12 새로고침 복구가 읽는다) =====
+
+	@Override
+	public String key() {
+		return SNAPSHOT_KEY;
+	}
+
+	@Override
+	public Object snapshotFor(String roomId, int seat) {
+		LedgerState state = statesByRoomId.get(roomId);
+		if (state == null) {
+			return null;
+		}
+		Portfolio portfolio = state.portfolioOf(seat);
+		if (portfolio == null) {
+			return null;
+		}
+		long valuation = valuationOf(roomId, portfolio, state.currentTurn());
+		return new PortfolioResponse(portfolio.cash(), portfolio.holdings(), portfolio.emergencySellsLeft(),
+				valuation, Math.addExact(portfolio.cash(), valuation));
 	}
 
 	// ===== REST(OrderController)에서 쓰는 주문 처리 =====
