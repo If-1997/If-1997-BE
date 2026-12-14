@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.if1997.common.error.ApiException;
@@ -706,6 +707,63 @@ class RoomServiceTest {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
 
 		assertThatThrownBy(() -> service.preview("ABC234"))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.ROOM_NOT_FOUND);
+	}
+
+	// ---- 로비 새로고침 복구 (#67) ----
+
+	@Test
+	@DisplayName("참가자는 그 방의 스냅샷을 받는다")
+	void snapshotOfReturnsTheRoomSnapshotForAParticipant() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+
+		var snapshot = service.snapshotOf(guest("host"), room.roomId(), new RoomSnapshotPart(registry));
+
+		assertThat(snapshot.hostSeat()).isZero();
+		assertThat(snapshot.mode()).isEqualTo(GameMode.MULTI);
+		assertThat(snapshot.inviteCode()).isEqualTo("ABC234");
+	}
+
+	@Test
+	@DisplayName("그 방 참가자가 아니면 NOT_IN_ROOM")
+	void snapshotOfFailsForANonParticipant() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+
+		assertThatThrownBy(() ->
+				service.snapshotOf(guest("stranger"), room.roomId(), new RoomSnapshotPart(registry)))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.NOT_IN_ROOM);
+	}
+
+	@Test
+	@DisplayName("모르는 방이면 ROOM_NOT_FOUND")
+	void snapshotOfFailsForAnUnknownRoom() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+
+		assertThatThrownBy(() ->
+				service.snapshotOf(guest("host"), "no-such-room", new RoomSnapshotPart(registry)))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.ROOM_NOT_FOUND);
+	}
+
+	@Test
+	@DisplayName("정리된 방이면 ROOM_NOT_FOUND (방을 찾은 뒤 락을 잡기 전에 정리돼도 마찬가지)")
+	void snapshotOfFailsForAClosedRoom() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Room room = service.createRoom(guest("host"), GameMode.SINGLE);
+		room.withLock(() -> {
+			room.close();
+			return null;
+		});
+
+		assertThatThrownBy(() ->
+				service.snapshotOf(guest("host"), room.roomId(), new RoomSnapshotPart(registry)))
 				.isInstanceOf(ApiException.class)
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.ROOM_NOT_FOUND);

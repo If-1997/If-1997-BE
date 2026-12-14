@@ -70,9 +70,10 @@
 | REST | GET /auth/kakao/login | 누구나 | 카카오 인가 페이지로 보냄 | 1 |
 | REST | GET /auth/kakao/callback?code= | 누구나 | 회원 생성 또는 조회, 회원 쿠키 발급 | 1 |
 | REST | POST /auth/logout | 회원, 손님 | 쿠키 삭제 | 1 |
-| REST | GET /me | 회원, 손님 | 내 정보와 지금 들어가 있는 방 | 1 |
+| REST | GET /me | 회원, 손님 | 내 정보(type, id, nickname)와 지금 들어가 있는 방(roomId, 없으면 null) | 1 |
 | REST | POST /rooms | MULTI는 회원 | 방 생성. body: mode. 응답: roomId, inviteCode | 3 |
 | REST | GET /rooms/by-code/{inviteCode} | 누구나 | 초대 링크 미리보기. 응답: hostNickname, playerCount, maxPlayers, status | 3 |
+| REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected}\], hostSeat, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
 | REST | POST /rooms/by-code/{inviteCode}/join | 회원, 손님 | 자리 배정. 응답: roomId, seat. 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER\_JOINED는 다시 보내지 않음 | 3 |
 | REST | POST /rooms/{roomId}/leave | 방 참가자 | 나가기. 응답: 204 No Content. 대기실에서만 자리를 비우고, 게임 중에는 자리를 그대로 둠 | 3 |
 | REST | POST /rooms/{roomId}/start | 방장 | 게임 시작. 응답: gameId | 4 |

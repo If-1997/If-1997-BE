@@ -62,4 +62,30 @@ class RoomSnapshotPartTest {
 	void keyIsRoom() {
 		assertThat(snapshotPart.key()).isEqualTo("room");
 	}
+
+	@Test
+	@DisplayName("같이 하기 방은 mode와 초대 코드를 그대로 담는다")
+	void snapshotIncludesModeAndInviteCodeForMultiRoom() {
+		Principal host = new Principal(PrincipalType.GUEST, "host", "손님1");
+		Room room = Room.create("room-3", "ABC123", GameMode.MULTI, host, Instant.now());
+		roomRegistry.save(room);
+
+		RoomSnapshot snapshot = (RoomSnapshot) snapshotPart.snapshotFor("room-3", 0);
+
+		assertThat(snapshot.mode()).isEqualTo(GameMode.MULTI);
+		assertThat(snapshot.inviteCode()).isEqualTo("ABC123");
+	}
+
+	@Test
+	@DisplayName("혼자 하기 방은 초대 코드가 null이다")
+	void snapshotHasNullInviteCodeForSingleRoom() {
+		Principal host = new Principal(PrincipalType.GUEST, "host", "손님1");
+		Room room = Room.create("room-4", null, GameMode.SINGLE, host, Instant.now());
+		roomRegistry.save(room);
+
+		RoomSnapshot snapshot = (RoomSnapshot) snapshotPart.snapshotFor("room-4", 0);
+
+		assertThat(snapshot.mode()).isEqualTo(GameMode.SINGLE);
+		assertThat(snapshot.inviteCode()).isNull();
+	}
 }

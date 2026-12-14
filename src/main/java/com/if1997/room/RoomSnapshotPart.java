@@ -38,6 +38,6 @@ public class RoomSnapshotPart implements SnapshotPart {
 		List<Participant> participants = room.seats().stream()
 				.map(s -> new Participant(s.seat(), s.nickname(), s.connected()))
 				.toList();
-		return new RoomSnapshot(participants, room.hostSeat(), room.status());
+		return new RoomSnapshot(participants, room.hostSeat(), room.status(), room.mode(), room.inviteCode());
 	}
 }

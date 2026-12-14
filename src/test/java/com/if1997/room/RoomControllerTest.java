@@ -12,6 +12,7 @@ import java.time.Clock;
 
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -37,7 +38,7 @@ class RoomControllerTest {
 		registry = new RoomRegistry();
 		RoomService roomService = new RoomService(
 				registry, new RandomInviteCodeGenerator(), new RecordingRoomBroadcaster(), Clock.systemUTC());
-		RoomController controller = new RoomController(roomService, () -> current);
+		RoomController controller = new RoomController(roomService, new RoomSnapshotPart(registry), () -> current);
 		mockMvc = MockMvcBuilders.standaloneSetup(controller)
 				.setControllerAdvice(new GlobalExceptionHandler())
 				.build();
@@ -251,6 +252,43 @@ class RoomControllerTest {
 	@Test
 	void 없는_초대_코드의_미리보기는_404_ROOM_NOT_FOUND() throws Exception {
 		mockMvc.perform(get("/api/rooms/by-code/{inviteCode}", "ZZZ999"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
+	}
+
+	// ---- 로비 새로고침 복구 (#67) ----
+
+	@Test
+	@DisplayName("참가자는 roomId만으로 참가자·방장·상태·모드·초대 코드를 받는다")
+	void roomByIdReturnsSnapshotForAParticipant() throws Exception {
+		String inviteCode = createMultiRoom();
+		String roomId = registry.findByInviteCode(inviteCode).orElseThrow().roomId();
+
+		mockMvc.perform(get("/api/rooms/{roomId}", roomId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.hostSeat").value(0))
+				.andExpect(jsonPath("$.status").value("LOBBY"))
+				.andExpect(jsonPath("$.mode").value("MULTI"))
+				.andExpect(jsonPath("$.inviteCode").value(inviteCode))
+				.andExpect(jsonPath("$.participants[0].nickname").value(GUEST.nickname()));
+	}
+
+	@Test
+	@DisplayName("참가자가 아니면 409 NOT_IN_ROOM")
+	void roomByIdRejectsANonParticipant() throws Exception {
+		String inviteCode = createMultiRoom();
+		String roomId = registry.findByInviteCode(inviteCode).orElseThrow().roomId();
+		current = guest("stranger");
+
+		mockMvc.perform(get("/api/rooms/{roomId}", roomId))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("NOT_IN_ROOM"));
+	}
+
+	@Test
+	@DisplayName("모르는 방이면 404 ROOM_NOT_FOUND")
+	void roomByIdFailsForAnUnknownRoom() throws Exception {
+		mockMvc.perform(get("/api/rooms/{roomId}", "no-such-room"))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
 	}
