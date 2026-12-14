@@ -60,7 +60,7 @@ class JpaGameRecordWriterTest {
 		return new PlayerResult(seat, principal, "손님" + seat, 500_000L, 300_000L, rank, Outcome.BARELY, false);
 	}
 
-	/** game_players.user_id는 users(id)를 참조하는 FK라, 테스트에서도 실제로 존재하는 회원 행이 있어야 한다. */
+	/** user_id는 users(id)를 FK로 걸지 않는다(의도적, 아래 테스트 참고) — 그래도 실존하는 회원을 흉내 내려고 넣어 둔다. */
 	private void givenMember(long userId) {
 		jdbcTemplate.update(
 				"INSERT INTO users (id, oauth_provider, oauth_id, nickname, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -116,6 +116,41 @@ class JpaGameRecordWriterTest {
 			assertThat(t.fee()).isEqualTo(100L);
 			assertThat(t.createdAt()).isEqualTo(FINISHED_AT);
 		});
+	}
+
+	/**
+	 * user_id에 REFERENCES users(id)를 걸면, 카카오 로그인이 실제로 붙어 회원이 한 명이라도 섞인 판에서 그
+	 * 회원의 users 행이 아직 없을 때 FK 위반으로 트랜잭션 전체가 롤백된다 — 같은 판의 손님들 기록까지
+	 * 통째로, 아무 알림도 없이 사라진다(onGameEnd의 리스너 예외는 로그만 남기고 삼켜진다). 그래서 user_id는
+	 * FK를 걸지 않는다 — 이 테스트는 users 행이 없는 회원이 섞여도 그 판 전체가 정상적으로 저장되는지 확인한다.
+	 */
+	@Test
+	void 회원의_users_행이_없어도_그_판_전체가_저장된다() {
+		String gameId = UUID.randomUUID().toString();
+		GameResult result = new GameResult(gameId, "room-1", GameMode.MULTI, new Reveal(SCENARIO, List.of()),
+				List.of(memberPlayer(0, 1), guestPlayer(1, 2)));
+
+		writer.saveFinished(result, 1L, List.of(), STARTED_AT, FINISHED_AT);
+
+		List<GamePlayerEntity> players = gamePlayerRepository.findByGameId(UUID.fromString(gameId));
+		assertThat(players).hasSize(2);
+		assertThat(gameRepository.findById(UUID.fromString(gameId))).isPresent();
+	}
+
+	/** user_id/guest_id 둘 다 비었거나 둘 다 채워진 행은 chk_game_players_user_xor_guest가 막는다. */
+	@Test
+	void user_id와_guest_id_중_정확히_하나만_있지_않으면_DB가_거부한다() {
+		UUID gameId = UUID.randomUUID();
+		gameRepository.save(new GameEntity(gameId, GameMode.MULTI, 1L, CrisisSeverity.WEAK, RecoverySpeed.FAST,
+				BoomSector.EXPORT, GameStatus.FINISHED, STARTED_AT, FINISHED_AT));
+
+		assertThatThrownBy(() -> gamePlayerRepository.saveAndFlush(new GamePlayerEntity(gameId, 0, null, null,
+				"손님0", GameMode.MULTI, 0L, 0L, 1, Outcome.BANKRUPT, true)))
+				.isInstanceOf(DataIntegrityViolationException.class);
+
+		assertThatThrownBy(() -> gamePlayerRepository.saveAndFlush(new GamePlayerEntity(gameId, 1, 1L,
+				UUID.randomUUID(), "손님1", GameMode.MULTI, 0L, 0L, 1, Outcome.BANKRUPT, true)))
+				.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test

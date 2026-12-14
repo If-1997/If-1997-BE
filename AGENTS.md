@@ -46,7 +46,7 @@ API와 테이블은 `docs/PRD.md`에 있는 명세대로 만들고, 명세에 �
 
 ## 6. 실행과 검증
 
-로컬 DB는 `docker compose up -d`로 띄웁니다 (Postgres, `docker-compose.yml`). `.env.example`을 복사해 `.env`를 만들고 값을 채운 뒤 `SPRING_PROFILES_ACTIVE=local`로 실행합니다.
+로컬 DB는 `docker compose up -d`로 띄웁니다 (Postgres, `docker-compose.yml`). `.env.example`을 복사해 `.env`를 만들고 `DB_URL=jdbc:postgresql://localhost:5432/if1997`과 원하는 `DB_USERNAME`/`DB_PASSWORD`(둘 다 docker-compose가 그대로 읽어 컨테이너 계정을 만드는 데 씀)를 채운 뒤 `SPRING_PROFILES_ACTIVE=local`로 실행합니다.
 
 | 작업 | 명령어 |
 | --- | --- |

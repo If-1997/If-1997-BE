@@ -3,6 +3,7 @@ package com.if1997.result;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,12 +38,12 @@ class JpaGameRecordWriter implements GameRecordWriter {
 		Scenario scenario = result.reveal().scenario();
 		gameRepository.save(new GameEntity(gameId, result.mode(), seed, scenario.crisis(), scenario.recovery(),
 				scenario.boomSector(), GameStatus.FINISHED, startedAt, finishedAt));
-		for (PlayerResult player : result.players()) {
-			gamePlayerRepository.save(toPlayerEntity(gameId, result.mode(), player));
-		}
-		for (Trade trade : trades) {
-			tradeRepository.save(toTradeEntity(gameId, trade, finishedAt));
-		}
+		gamePlayerRepository.saveAll(result.players().stream()
+				.map(player -> toPlayerEntity(gameId, result.mode(), player))
+				.collect(Collectors.toList()));
+		tradeRepository.saveAll(trades.stream()
+				.map(trade -> toTradeEntity(gameId, trade, finishedAt))
+				.collect(Collectors.toList()));
 	}
 
 	@Override

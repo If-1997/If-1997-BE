@@ -1,8 +1,12 @@
+-- user_id는 논리적으로 users(id)를 가리키지만 REFERENCES 제약은 걸지 않는다 — 아직 이 저장소 어디에도
+-- users에 INSERT하는 코드가 없어서(카카오 로그인 미구현), 10a가 FK로 걸어 두면 실제 회원이 한 명이라도
+-- 섞인 판을 저장할 때 그 판 전체(다른 손님들의 기록까지)가 트랜잭션 통째로 롤백되고 조용히 사라진다
+-- (onGameEnd 호출자는 리스너 예외를 로그만 남기고 삼킨다). 회원 존재 검증은 users를 실제로 쓰는 쪽(모듈 1)의 몫이다.
 CREATE TABLE game_players (
     id BIGSERIAL PRIMARY KEY,
     game_id UUID NOT NULL REFERENCES games (id),
     seat SMALLINT NOT NULL,
-    user_id BIGINT REFERENCES users (id),
+    user_id BIGINT,
     guest_id UUID,
     nickname VARCHAR(12) NOT NULL,
     mode VARCHAR(10) NOT NULL,
@@ -11,7 +15,8 @@ CREATE TABLE game_players (
     rank SMALLINT NOT NULL,
     outcome VARCHAR(10) NOT NULL,
     finished_connected BOOLEAN NOT NULL,
-    CONSTRAINT uq_game_players_game_seat UNIQUE (game_id, seat)
+    CONSTRAINT uq_game_players_game_seat UNIQUE (game_id, seat),
+    CONSTRAINT chk_game_players_user_xor_guest CHECK ((user_id IS NULL) <> (guest_id IS NULL))
 );
 
 CREATE INDEX idx_game_players_user_mode ON game_players (user_id, mode);
