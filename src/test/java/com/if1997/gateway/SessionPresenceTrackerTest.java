@@ -11,6 +11,9 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -195,6 +198,54 @@ class SessionPresenceTrackerTest {
 		failingTracker.onSessionDisconnect(disconnected("s1", ALICE));
 
 		assertThat(calls).containsExactly("disconnected:alice");
+	}
+
+	@Test
+	@DisplayName("같은 사람의 끊김과 재접속이 동시에 처리돼도, 알림 순서가 뒤바뀌지 않는다")
+	@SuppressWarnings("unchecked")
+	void sameIdentitysDisconnectAndReconnectAreNotReorderedWhenProcessedConcurrently() throws InterruptedException {
+		List<String> orderedCalls = new CopyOnWriteArrayList<>();
+		CountDownLatch disconnectStarted = new CountDownLatch(1);
+		CountDownLatch releaseDisconnect = new CountDownLatch(1);
+		SessionPresenceListener slowOnDisconnect = new SessionPresenceListener() {
+			@Override
+			public void onConnected(Principal principal) {
+				orderedCalls.add("connected:" + principal.id());
+			}
+
+			@Override
+			public void onDisconnected(Principal principal) {
+				orderedCalls.add("disconnected:" + principal.id());
+				disconnectStarted.countDown();
+				try {
+					// 리스너가 방 락을 잡거나 방송을 보내는 등 느린 일을 하는 상황을 흉내 낸다.
+					releaseDisconnect.await(5, TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}
+		};
+		ObjectProvider<SessionPresenceListener> provider = mock(ObjectProvider.class);
+		when(provider.orderedStream()).thenAnswer(invocation -> Stream.of(slowOnDisconnect));
+		SessionPresenceTracker raceTracker = new SessionPresenceTracker(provider, clock);
+		raceTracker.onSessionConnected(connected("s1", ALICE));
+		orderedCalls.clear(); // 위 첫 연결 자체의 알림은 경합과 무관하니 치운다.
+
+		Thread disconnectThread = new Thread(() -> raceTracker.onSessionDisconnect(disconnected("s1", ALICE)));
+		disconnectThread.start();
+		assertThat(disconnectStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+		Thread reconnectThread = new Thread(() -> raceTracker.onSessionConnected(connected("s2", ALICE)));
+		reconnectThread.start();
+		// 재접속 스레드가 같은 사람의 락에 막혀 아직 알리지 못했는지 확인한다.
+		Thread.sleep(200);
+		assertThat(orderedCalls).containsExactly("disconnected:alice");
+
+		releaseDisconnect.countDown();
+		disconnectThread.join(5000);
+		reconnectThread.join(5000);
+
+		assertThat(orderedCalls).containsExactly("disconnected:alice", "connected:alice");
 	}
 
 	private SessionConnectedEvent connected(String sessionId, Principal principal) {

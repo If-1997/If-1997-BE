@@ -11,7 +11,8 @@ import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.Seat;
 import com.if1997.room.Room;
 
-/** GameLoopService가 SessionPresenceListener로서 끊김·재접속에 반응하는지 (F12-2). */
+/** GameLoopService.reevaluateReadiness가 끊김·재접속에 반응하는지 (F12-2). 실제로는
+ * GameLoopPresenceListener가 SessionPresenceListener로서 이 메서드를 그대로 호출해 전달한다. */
 class GameLoopServicePresenceTest {
 
 	private final GameLoopFixture f = new GameLoopFixture();
@@ -22,7 +23,7 @@ class GameLoopServicePresenceTest {
 			seat.markConnected(false);
 			return null;
 		});
-		f.service.onDisconnected(principal);
+		f.service.reevaluateReadiness(principal);
 	}
 
 	@Test
@@ -77,7 +78,7 @@ class GameLoopServicePresenceTest {
 			room.seatOf(seat1).orElseThrow().markConnected(true);
 			return null;
 		});
-		f.service.onConnected(seat1);
+		f.service.reevaluateReadiness(seat1);
 
 		assertThat(f.state(gameId).phase()).isEqualTo(Phase.PLAYBACK);
 	}
@@ -85,6 +86,6 @@ class GameLoopServicePresenceTest {
 	@Test
 	@DisplayName("어느 방에도 없는 사람이 끊겨도 예외 없이 조용히 무시한다")
 	void ignoresSilentlyWhenPersonHasNoGame() {
-		f.service.onDisconnected(GameLoopFixture.guest("nobody"));
+		f.service.reevaluateReadiness(GameLoopFixture.guest("nobody"));
 	}
 }

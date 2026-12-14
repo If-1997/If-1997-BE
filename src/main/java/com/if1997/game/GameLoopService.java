@@ -15,15 +15,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomBroadcaster;
-import com.if1997.contract.SessionPresenceListener;
-import com.if1997.contract.SessionPresenceOrder;
 import com.if1997.contract.SnapshotPart;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Phase;
@@ -51,8 +48,7 @@ import com.if1997.room.RoomStatus;
  * 알림이나 리스너가 실패해도 로그만 남기고 진행한다. 한 모듈의 실패로 모든 플레이어의 게임이 멈추지 않게 하려는 것이다.
  */
 @Service
-@Order(SessionPresenceOrder.GAME_LOOP)
-public class GameLoopService implements RoomCloseListener, SnapshotPart, SessionPresenceListener {
+public class GameLoopService implements RoomCloseListener, SnapshotPart {
 
 	private static final Logger log = LoggerFactory.getLogger(GameLoopService.class);
 
@@ -162,20 +158,27 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart, Session
 			if (state.setReady(seat, ready)) {
 				notifyRoom(roomBroadcaster, room.roomId(), GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()));
 			}
-			if (state.allConnectedReady(connectedSeats(room))) {
-				enterPhase(game, state.turn(), Phase.PLAYBACK);
-			}
+			advanceToPlaybackIfAllConnectedReady(game, state, room);
 			return null;
 		});
+	}
+
+	/** 접속 중인 사람이 모두 준비했으면 지켜보기로 넘긴다. ready()와 reevaluateReadiness()가 같이 쓴다. */
+	private void advanceToPlaybackIfAllConnectedReady(ActiveGame game, GameLoopState state, Room room) {
+		if (state.allConnectedReady(connectedSeats(room))) {
+			enterPhase(game, state.turn(), Phase.PLAYBACK);
+		}
 	}
 
 	/**
 	 * 접속 상태가 바뀌면(F12-2) 그 사람의 방이 지금 사고팔기 중인지 다시 본다 — 접속 중인 사람이
 	 * 이미 모두 준비했는데 한 명이 더 끊겨서 "접속 중인 사람 전부 준비됨"이 된 경우, 다음 준비 완료
 	 * 요청이 올 때까지 기다리지 않고 바로 지켜보기로 넘어가게 한다.
-	 * RoomPresenceListener(@Order로 먼저 불림)가 Seat.connected를 이미 바꾼 뒤에 불린다.
+	 * {@link GameLoopPresenceListener}(SessionPresenceListener를 대신 구현)가 부른다 — 이 클래스 자체는
+	 * RoomCloseListener 순서(@Order)만 갖고 SessionPresenceListener 순서에는 끼어들지 않으려는 것이다.
+	 * RoomPresenceListener(모듈 3, @Order로 먼저 불림)가 Seat.connected를 이미 바꾼 뒤에 불린다.
 	 */
-	private void reevaluateReadiness(Principal principal) {
+	void reevaluateReadiness(Principal principal) {
 		roomRegistry.roomIdOfMember(principal.identityKey())
 				.flatMap(gameRegistry::findByRoomId)
 				.ifPresent(game -> {
@@ -185,23 +188,12 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart, Session
 							return null;
 						}
 						GameLoopState state = game.state();
-						if (!state.finished() && state.phase() == Phase.TRADING
-								&& state.allConnectedReady(connectedSeats(room))) {
-							enterPhase(game, state.turn(), Phase.PLAYBACK);
+						if (!state.finished() && state.phase() == Phase.TRADING) {
+							advanceToPlaybackIfAllConnectedReady(game, state, room);
 						}
 						return null;
 					});
 				});
-	}
-
-	@Override
-	public void onConnected(Principal principal) {
-		reevaluateReadiness(principal);
-	}
-
-	@Override
-	public void onDisconnected(Principal principal) {
-		reevaluateReadiness(principal);
 	}
 
 	/** 없는 게임이거나, 방이 정리되어 더 진행할 수 없는 게임이면 GAME_NOT_FOUND. */
