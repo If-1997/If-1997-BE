@@ -350,10 +350,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 
 	@Override
 	public Reveal reveal(String roomId) {
-		MarketState state = requireState(roomId);
-		if (!state.isEnded()) {
-			throw new IllegalStateException("게임이 끝나기 전에는 reveal()을 호출할 수 없습니다: roomId=" + roomId);
-		}
+		MarketState state = requireEndedState(roomId, "reveal");
 		GameScript script = state.script();
 		List<Integer> seatNumbers = state.seatNumbers();
 		List<RevealedRumor> revealed = new ArrayList<>();
@@ -379,11 +376,16 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 
 	@Override
 	public long seed(String roomId) {
+		return requireEndedState(roomId, "seed").seed();
+	}
+
+	/** reveal()/seed() 둘 다 쓰는 "게임이 끝난 뒤에만" 가드. 리뷰에서 중복이 지적돼 공통 헬퍼로 뽑았다. */
+	private MarketState requireEndedState(String roomId, String methodName) {
 		MarketState state = requireState(roomId);
 		if (!state.isEnded()) {
-			throw new IllegalStateException("게임이 끝나기 전에는 seed()를 호출할 수 없습니다: roomId=" + roomId);
+			throw new IllegalStateException("게임이 끝나기 전에는 " + methodName + "()을 호출할 수 없습니다: roomId=" + roomId);
 		}
-		return state.seed();
+		return state;
 	}
 
 	private MarketState requireState(String roomId) {

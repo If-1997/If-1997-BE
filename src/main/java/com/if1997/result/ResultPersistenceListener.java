@@ -67,6 +67,12 @@ import com.if1997.game.PhaseListenerOrder;
  * 지적됨) — 그래서 포기하기 전에 {@link GameRecordWriter#alreadySaved}로 games 행이 실제로 있는지
  * 한 번 더 확인하고, 있으면 ERROR 대신 "실은 이미 저장됐다"로 바로잡아 로그를 남긴다.
  *
+ * <p><b>비동기 람다는 꼭 필요한 값만 들고 간다.</b> {@link #saveExecutor}로 넘기는 람다는 {@code roomId}
+ * (문자열)만 캡처한다 — 재시도가 끝날 때까지 살아있는 {@link RoomContext} 전체를 붙잡아 둘 이유가 없다.
+ * 같은 이유로 {@link #abortedSaveAction}도 {@link #finishedSaveAction}과 똑같이 {@code room.mode()}를
+ * 람다 밖(동기 구간)에서 미리 읽어 둔다 — 람다 안에서 늦게 읽으면, 지금은 mode가 안 바뀌어 안전해도
+ * 나중에 모드가 바뀔 수 있는 기능이 생기면 레이스가 생길 자리였다(둘 다 리뷰에서 지적됨).
+ *
  * <p><b>알려진 한계 (이번 이슈 범위 밖, 후속 이슈로 제안)</b>
  * <ul>
  * <li>{@link #saveExecutor}가 DB 장애 동안 계속 쌓이는 상황(아주 많은 방이 동시에 끝나는 경우)까지는
@@ -123,6 +129,7 @@ public class ResultPersistenceListener implements PhaseListener {
 			log.warn("시작하지 않은 게임의 종료 요청: roomId={}, aborted={}", room.roomId(), aborted);
 			return;
 		}
+		String roomId = room.roomId();
 		Instant finishedAt = Instant.now(clock);
 		Runnable save = aborted
 				? abortedSaveAction(room, tracker, finishedAt)
@@ -130,15 +137,23 @@ public class ResultPersistenceListener implements PhaseListener {
 		if (save == null) {
 			return;
 		}
-		saveExecutor.execute(() -> saveWithRetry(save, room, tracker, aborted));
+		// 람다는 roomId(문자열)만 들고 간다 — 방 전체(RoomContext)를 재시도가 끝날 때까지 붙잡아 둘 이유가
+		// 없다(리뷰에서 지적됨).
+		saveExecutor.execute(() -> saveWithRetry(save, roomId, tracker, aborted));
 	}
 
-	/** 혼자 하기 방치 정리는 저장하지 않는다 (PRD) — 그 판단은 빨라서 바로 한다, DB까지 갈 필요가 없다. */
+	/**
+	 * 혼자 하기 방치 정리는 저장하지 않는다 (PRD) — 그 판단은 빨라서 바로 한다, DB까지 갈 필요가 없다.
+	 * mode는 {@link #finishedSaveAction}처럼 지금(동기 구간) 미리 읽어 둔다 — 람다 안에서 나중에(재시도
+	 * 도중) 읽으면 지금은 mode가 안 바뀌어 안전해도, 나중에 모드가 바뀔 수 있는 기능이 생기면 레이스가
+	 * 생길 자리였다(리뷰에서 지적됨).
+	 */
 	private Runnable abortedSaveAction(RoomContext room, GameTracker tracker, Instant finishedAt) {
-		if (room.mode() == GameMode.SINGLE) {
+		GameMode mode = room.mode();
+		if (mode == GameMode.SINGLE) {
 			return null;
 		}
-		return () -> writer.saveAbortedMulti(tracker.gameId(), room.mode(), tracker.startedAt(), finishedAt);
+		return () -> writer.saveAbortedMulti(tracker.gameId(), mode, tracker.startedAt(), finishedAt);
 	}
 
 	/**
@@ -158,7 +173,7 @@ public class ResultPersistenceListener implements PhaseListener {
 		return () -> writer.saveFinished(result.get(), seed, trades, tracker.startedAt(), finishedAt);
 	}
 
-	private void saveWithRetry(Runnable save, RoomContext room, GameTracker tracker, boolean aborted) {
+	private void saveWithRetry(Runnable save, String roomId, GameTracker tracker, boolean aborted) {
 		for (int attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
 			try {
 				save.run();
@@ -168,16 +183,16 @@ public class ResultPersistenceListener implements PhaseListener {
 				if (!retryable || attempt == MAX_SAVE_ATTEMPTS) {
 					if (isActuallyAlreadySaved(tracker.gameId())) {
 						log.warn("게임 결과 저장 실패로 보였지만 실제로는 이미 저장돼 있었다(거짓 경보): "
-								+ "roomId={}, gameId={}, aborted={}", room.roomId(), tracker.gameId(), aborted, e);
+								+ "roomId={}, gameId={}, aborted={}", roomId, tracker.gameId(), aborted, e);
 						return;
 					}
 					log.error("게임 결과 저장 실패({}) — 이 판의 기록은 남지 않는다: roomId={}, gameId={}, aborted={}",
-							retryable ? attempt + "번 재시도 모두 실패" : "재시도 대상이 아닌 오류", room.roomId(),
+							retryable ? attempt + "번 재시도 모두 실패" : "재시도 대상이 아닌 오류", roomId,
 							tracker.gameId(), aborted, e);
 					return;
 				}
 				log.warn("게임 결과 저장 실패, {}번째 재시도 예정: roomId={}, gameId={}, aborted={}", attempt + 1,
-						room.roomId(), tracker.gameId(), aborted, e);
+						roomId, tracker.gameId(), aborted, e);
 				sleep(RETRY_BACKOFF);
 			}
 		}
