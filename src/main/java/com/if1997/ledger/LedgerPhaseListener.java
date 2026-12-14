@@ -63,6 +63,8 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	static final String SNAPSHOT_KEY = "ledger";
 	/** 수수료율 0.1%를 부동소수점 없이 올림 나눗셈으로 계산한다 (AGENTS.md 절대 규칙 1). */
 	private static final long FEE_DIVISOR = 1000L;
+	/** 긴급 매도의 멱등 캐시 키를 일반 주문과 분리하는 접두사 — 두 엔드포인트가 같은 clientOrderId를 써도 안 섞인다. */
+	private static final String EMERGENCY_ORDER_PREFIX = "emergency:";
 
 	private final MarketView marketView;
 	private final CompanyService companyService;
@@ -99,7 +101,12 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 
 	@Override
 	public void onPlaybackTick(RoomContext room, int turn, int week) {
-		// 장부는 지켜보기 틱에서 바뀌지 않는다.
+		LedgerState state = statesByRoomId.get(room.roomId());
+		if (state == null) {
+			log.warn("시작하지 않은 게임의 지켜보기 틱: roomId={}, turn={}, week={}", room.roomId(), turn, week);
+			return;
+		}
+		state.markWeek(week);
 	}
 
 	@Override
@@ -198,6 +205,53 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		});
 	}
 
+	/**
+	 * 긴급 매도 (F8-6). 지켜보기(PLAYBACK) 중에만, 보유분 전부를 공개된 마지막 주봉 종가로 팔 수 있고
+	 * 한 판에 {@value #EMERGENCY_SELLS_PER_GAME}번까지만 된다. 일반 매매(placeOrder)와 달리 가격·부도
+	 * 기준이 "지금 턴·지금까지 공개된 주차"(revealedClose/isDefaulted(turn, week))라 전년 종가 기준인
+	 * tradePrice/isDefaulted(turn-1, WEEKS_PER_TURN)를 그대로 재사용하면 안 된다.
+	 */
+	public OrderResponse emergencySell(Principal requester, String gameId, String clientOrderId, String companyCode) {
+		RoomContext room = roomOf(gameId);
+		return room.withLock(() -> {
+			LedgerState state = stateOf(room);
+			int seat = seatOf(room, requester);
+			String cacheKey = EMERGENCY_ORDER_PREFIX + clientOrderId;
+			OrderResponse cached = state.processedOrder(seat, cacheKey);
+			if (cached != null) {
+				return cached;
+			}
+			int turn = state.currentTurn();
+			int week = state.currentWeek();
+			if (state.currentPhase() != Phase.PLAYBACK || week < 1) {
+				throw new ApiException(ErrorCode.PHASE_CLOSED);
+			}
+			requireKnownCompany(companyCode);
+			if (marketView.isDefaulted(room.roomId(), companyCode, turn, week)) {
+				throw new ApiException(ErrorCode.COMPANY_DEFAULTED);
+			}
+			Portfolio before = state.portfolioOf(seat);
+			int owned = before.holdings().getOrDefault(companyCode, 0);
+			if (owned == 0) {
+				throw new ApiException(ErrorCode.INSUFFICIENT_SHARES);
+			}
+			if (before.emergencySellsLeft() <= 0) {
+				throw new ApiException(ErrorCode.NO_EMERGENCY_SELL_LEFT);
+			}
+			long price = marketView.revealedClose(room.roomId(), companyCode, turn, week);
+			long fee = Math.ceilDiv(Math.multiplyExact(price, (long) owned), FEE_DIVISOR);
+			Portfolio after = executeEmergencySell(before, companyCode, owned, price, fee);
+			state.updatePortfolio(seat, after);
+			Instant now = Instant.now(clock);
+			state.addTrade(new Trade(seat, turn, week, companyCode, Side.SELL, owned, price, fee, true, now));
+			room.recordActivity(now);
+
+			OrderResponse response = new OrderResponse(turn, price, fee, after);
+			state.rememberOrder(seat, cacheKey, response);
+			return response;
+		});
+	}
+
 	/** 내 포트폴리오 조회, 평가 금액·총자산을 더해서 돌려준다 (F8-5). */
 	public PortfolioResponse viewPortfolio(Principal requester, String gameId) {
 		RoomContext room = roomOf(gameId);
@@ -258,6 +312,14 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			holdings.put(companyCode, owned - intQuantity);
 		}
 		return new Portfolio(Math.addExact(before.cash(), proceeds), holdings, before.emergencySellsLeft());
+	}
+
+	/** 긴급 매도 체결: 보유분 전량을 비우고 현금을 늘리며, 남은 긴급 매도 횟수를 하나 줄인다. */
+	private Portfolio executeEmergencySell(Portfolio before, String companyCode, int quantity, long price, long fee) {
+		Map<String, Integer> holdings = new HashMap<>(before.holdings());
+		holdings.remove(companyCode);
+		long proceeds = Math.subtractExact(Math.multiplyExact(price, quantity), fee);
+		return new Portfolio(Math.addExact(before.cash(), proceeds), holdings, before.emergencySellsLeft() - 1);
 	}
 
 	private void requireKnownCompany(String companyCode) {

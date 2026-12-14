@@ -24,6 +24,8 @@ class LedgerState {
 	private final Map<String, OrderResponse> processedOrders = new HashMap<>();
 	private int currentTurn;
 	private Phase currentPhase;
+	/** PLAYBACK 중 공개된 가장 최근 주차. phase가 바뀔 때마다(NEWS/TRADING/PLAYBACK 전환) 0으로 리셋된다. */
+	private int currentWeek;
 
 	LedgerState(String gameId, Map<Integer, Portfolio> portfolios) {
 		this.gameId = gameId;
@@ -53,6 +55,7 @@ class LedgerState {
 	void enterPhase(int turn, Phase phase) {
 		this.currentTurn = turn;
 		this.currentPhase = phase;
+		this.currentWeek = 0;
 	}
 
 	int currentTurn() {
@@ -61,6 +64,14 @@ class LedgerState {
 
 	Phase currentPhase() {
 		return currentPhase;
+	}
+
+	void markWeek(int week) {
+		this.currentWeek = week;
+	}
+
+	int currentWeek() {
+		return currentWeek;
 	}
 
 	OrderResponse processedOrder(int seat, String clientOrderId) {

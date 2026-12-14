@@ -12,10 +12,15 @@ import com.if1997.contract.model.Reveal;
 class StubMarketView implements MarketView {
 
 	private final Map<String, Long> prices = new HashMap<>();
+	private final Map<String, Long> revealedCloses = new HashMap<>();
 	private final Set<String> defaultedCompanies = new HashSet<>();
 
 	void setPrice(String companyCode, long price) {
 		prices.put(companyCode, price);
+	}
+
+	void setRevealedClose(String companyCode, long price) {
+		revealedCloses.put(companyCode, price);
 	}
 
 	void setDefaulted(String companyCode) {
@@ -29,7 +34,10 @@ class StubMarketView implements MarketView {
 
 	@Override
 	public long revealedClose(String roomId, String companyCode, int turn, int week) {
-		return tradePrice(roomId, companyCode, turn);
+		if (defaultedCompanies.contains(companyCode)) {
+			return 0L;
+		}
+		return revealedCloses.getOrDefault(companyCode, prices.getOrDefault(companyCode, 0L));
 	}
 
 	@Override

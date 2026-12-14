@@ -20,6 +20,7 @@ import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Portfolio;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.Side;
+import com.if1997.contract.model.Trade;
 import com.if1997.ledger.dto.OrderResponse;
 import com.if1997.ledger.dto.PortfolioResponse;
 import com.if1997.market.CompanyService;
@@ -43,6 +44,15 @@ class LedgerPhaseListenerTest {
 		rooms.put("game-1", room);
 		listener.onGameStart(room, "game-1");
 		listener.onPhaseStart(room, turn, Phase.TRADING);
+		return room;
+	}
+
+	private TestRoom startPlayback(int turn, int week, int... seatNumbers) {
+		TestRoom room = TestRoom.withSeats(seatNumbers);
+		rooms.put("game-1", room);
+		listener.onGameStart(room, "game-1");
+		listener.onPhaseStart(room, turn, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, turn, week);
 		return room;
 	}
 
@@ -372,5 +382,231 @@ class LedgerPhaseListenerTest {
 	@DisplayName("시작하지 않은 방이면 null을 돌려준다")
 	void snapshotForUnknownRoomIsNull() {
 		assertThat(listener.snapshotFor("missing-room", 0)).isNull();
+	}
+
+	@Test
+	@DisplayName("지켜보기 중 긴급 매도는 보유분 전부를 공개된 종가로 팔고 긴급 매도 횟수를 하나 줄인다")
+	void emergencySellLiquidatesEntireHoldingAtRevealedCloseAndUsesOneSlot() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 100);
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, 1, 1);
+		marketView.setRevealedClose(TAESAN, 9_000L);
+
+		OrderResponse response = listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN);
+
+		long fee = Math.ceilDiv(9_000L * 100, 1000L);
+		assertThat(response.price()).isEqualTo(9_000L);
+		assertThat(response.fee()).isEqualTo(fee);
+		assertThat(response.portfolio().holdings()).doesNotContainKey(TAESAN);
+		assertThat(response.portfolio().emergencySellsLeft()).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("긴급 매도는 일반 매수와 다른 가격(공개된 종가)을 쓴다")
+	void emergencySellUsesRevealedCloseNotTradePrice() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, 1, 1);
+		marketView.setRevealedClose(TAESAN, 7_000L);
+
+		OrderResponse response = listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN);
+
+		assertThat(response.price()).isEqualTo(7_000L);
+	}
+
+	@Test
+	@DisplayName("지켜보기 단계가 아니면 긴급 매도도 PHASE_CLOSED")
+	void emergencySellOutsidePlaybackPhaseFails() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+
+		assertThatThrownBy(() ->
+				listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.PHASE_CLOSED);
+	}
+
+	@Test
+	@DisplayName("지켜보기에 들어갔지만 첫 틱이 아직 안 왔으면(week=0) PHASE_CLOSED")
+	void emergencySellBeforeFirstPlaybackTickFails() {
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onGameStart(room, "game-1");
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.onPhaseStart(room, 1, Phase.TRADING);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
+
+		assertThatThrownBy(() ->
+				listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.PHASE_CLOSED);
+	}
+
+	@Test
+	@DisplayName("보유가 없는 회사의 긴급 매도는 INSUFFICIENT_SHARES")
+	void emergencySellWithoutHoldingFails() {
+		startPlayback(1, 1, 0);
+
+		assertThatThrownBy(() ->
+				listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.INSUFFICIENT_SHARES);
+	}
+
+	@Test
+	@DisplayName("긴급 매도를 3번 다 쓰면 네 번째는 NO_EMERGENCY_SELL_LEFT")
+	void emergencySellFailsAfterUsingAllSlots() {
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onGameStart(room, "game-1");
+		marketView.setPrice(TAESAN, 10_000L);
+		marketView.setRevealedClose(TAESAN, 10_000L);
+
+		for (int i = 1; i <= 4; i++) {
+			listener.onPhaseStart(room, i, Phase.TRADING);
+			listener.placeOrder(TestRoom.principal(0), "game-1", "buy-" + i, TAESAN, Side.BUY, 10);
+			listener.onPhaseStart(room, i, Phase.PLAYBACK);
+			listener.onPlaybackTick(room, i, 1);
+			if (i < 4) {
+				listener.emergencySell(TestRoom.principal(0), "game-1", "emg-" + i, TAESAN);
+			}
+		}
+
+		assertThatThrownBy(() ->
+				listener.emergencySell(TestRoom.principal(0), "game-1", "emg-4", TAESAN))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.NO_EMERGENCY_SELL_LEFT);
+	}
+
+	@Test
+	@DisplayName("부도난 회사는 긴급 매도도 COMPANY_DEFAULTED")
+	void emergencySellOfADefaultedCompanyFails() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, 1, 1);
+		marketView.setDefaulted(TAESAN);
+
+		assertThatThrownBy(() ->
+				listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.COMPANY_DEFAULTED);
+	}
+
+	@Test
+	@DisplayName("모르는 회사 코드의 긴급 매도는 INVALID_REQUEST")
+	void emergencySellOfAnUnknownCompanyFails() {
+		startPlayback(1, 1, 0);
+
+		assertThatThrownBy(() ->
+				listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", "UNKNOWN"))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.INVALID_REQUEST);
+	}
+
+	@Test
+	@DisplayName("같은 clientOrderId로 다시 긴급 매도를 요청하면 한 번만 체결되고 같은 응답을 돌려준다")
+	void sameClientOrderIdOnlyFillsEmergencySellOnce() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, 1, 1);
+
+		OrderResponse first = listener.emergencySell(TestRoom.principal(0), "game-1", "dup-1", TAESAN);
+		OrderResponse second = listener.emergencySell(TestRoom.principal(0), "game-1", "dup-1", TAESAN);
+
+		assertThat(second).isEqualTo(first);
+		assertThat(listener.portfolio("room-1", 0).emergencySellsLeft()).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("일반 주문과 긴급 매도가 같은 clientOrderId를 각각 써도 서로 섞이지 않는다")
+	void placeOrderAndEmergencySellDoNotShareIdempotencyCache() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "same-id", TAESAN, Side.BUY, 20);
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, 1, 1);
+
+		OrderResponse emergencyResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "same-id", TAESAN);
+
+		assertThat(emergencyResponse.portfolio().holdings()).doesNotContainKey(TAESAN);
+	}
+
+	@Test
+	@DisplayName("긴급 매도 기록은 week와 emergency=true를 채운 Trade로 남는다")
+	void emergencySellRecordsTradeWithWeekAndEmergencyFlag() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, 1, 2);
+
+		listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN);
+
+		Trade trade = listener.trades(room.roomId()).get(1);
+		assertThat(trade.week()).isEqualTo(2);
+		assertThat(trade.emergency()).isTrue();
+		assertThat(trade.side()).isEqualTo(Side.SELL);
+	}
+
+	@Test
+	@DisplayName("긴급 매도도 방의 마지막 활동 시각을 남긴다")
+	void emergencySellRecordsRoomActivity() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, 1, 1);
+
+		listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN);
+
+		assertThat(room.lastActivity()).isNotNull();
+	}
+
+	@Test
+	@DisplayName("긴급 매도도 참가자가 아니면 NOT_IN_GAME, 없는 게임이면 GAME_NOT_FOUND")
+	void emergencySellValidatesParticipantAndGame() {
+		startPlayback(1, 1, 0);
+
+		assertThatThrownBy(() ->
+				listener.emergencySell(TestRoom.principal(99), "game-1", "emg-1", TAESAN))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.NOT_IN_GAME);
+
+		assertThatThrownBy(() ->
+				listener.emergencySell(TestRoom.principal(0), "no-such-game", "emg-1", TAESAN))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode())
+				.isEqualTo(ErrorCode.GAME_NOT_FOUND);
 	}
 }
