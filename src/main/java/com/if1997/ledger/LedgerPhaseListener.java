@@ -1,5 +1,6 @@
 package com.if1997.ledger;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -62,12 +63,15 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 	private final MarketView marketView;
 	private final CompanyService companyService;
 	private final GameRoomLookup gameRoomLookup;
+	private final Clock clock;
 	private final ConcurrentMap<String, LedgerState> statesByRoomId = new ConcurrentHashMap<>();
 
-	public LedgerPhaseListener(MarketView marketView, CompanyService companyService, GameRoomLookup gameRoomLookup) {
+	public LedgerPhaseListener(MarketView marketView, CompanyService companyService, GameRoomLookup gameRoomLookup,
+			Clock clock) {
 		this.marketView = marketView;
 		this.companyService = companyService;
 		this.gameRoomLookup = gameRoomLookup;
+		this.clock = clock;
 	}
 
 	@Override
@@ -154,8 +158,10 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView {
 			Portfolio before = state.portfolioOf(seat);
 			Portfolio after = execute(before, companyCode, side, quantity, price, fee);
 			state.updatePortfolio(seat, after);
-			state.addTrade(new Trade(seat, turn, null, companyCode, side, Math.toIntExact(quantity), price, fee, false));
-			room.recordActivity(Instant.now());
+			Instant now = Instant.now(clock);
+			state.addTrade(new Trade(seat, turn, null, companyCode, side, Math.toIntExact(quantity), price, fee,
+					false, now));
+			room.recordActivity(now);
 
 			OrderResponse response = new OrderResponse(turn, price, fee, after);
 			state.rememberOrder(seat, clientOrderId, response);

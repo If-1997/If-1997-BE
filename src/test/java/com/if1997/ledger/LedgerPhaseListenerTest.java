@@ -3,6 +3,9 @@ package com.if1997.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -32,7 +35,8 @@ class LedgerPhaseListenerTest {
 	/** GameRegistry 대신 테스트에서 gameId→RoomContext를 직접 채워 넣는 가짜 조회. */
 	private final Map<String, RoomContext> rooms = new HashMap<>();
 	private final LedgerPhaseListener listener = new LedgerPhaseListener(marketView,
-			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)));
+			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)),
+			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
 
 	private TestRoom startTrading(int turn, int... seatNumbers) {
 		TestRoom room = TestRoom.withSeats(seatNumbers);

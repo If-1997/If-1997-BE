@@ -59,7 +59,7 @@ class ResultPersistenceListenerTest {
 				List.of(player(0)));
 		gameResultView.put(result);
 		marketView.setSeed(777L);
-		Trade trade = new Trade(0, 1, null, "NEULBOM", Side.BUY, 10, 10_000L, 100L, false);
+		Trade trade = new Trade(0, 1, null, "NEULBOM", Side.BUY, 10, 10_000L, 100L, false, STARTED_AT);
 		ledgerView.setTrades(List.of(trade));
 		listener.onGameStart(room, GAME_ID);
 		clock.setInstant(FINISHED_AT);
@@ -156,23 +156,66 @@ class ResultPersistenceListenerTest {
 	}
 
 	@Test
-	void 저장이_실패하면_예외가_그대로_전파돼_호출하는_쪽의_로그에_남는다() {
+	void 계속_실패하면_정해진_횟수만큼_재시도한_뒤_예외가_전파돼_호출하는_쪽의_로그에_남는다() {
 		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
-		GameRecordWriter failing = new GameRecordWriter() {
-			@Override
-			public void saveFinished(GameResult result, long seed, List<Trade> trades, Instant startedAt,
-					Instant finishedAt) {
-				throw new RuntimeException("DB 장애");
-			}
-
-			@Override
-			public void saveAbortedMulti(String gameId, GameMode mode, Instant startedAt, Instant finishedAt) {
-				throw new RuntimeException("DB 장애");
-			}
-		};
+		CountingWriter failing = new CountingWriter(Integer.MAX_VALUE);
 		listener = new ResultPersistenceListener(gameResultView, marketView, ledgerView, failing, clock);
 		listener.onGameStart(room, GAME_ID);
 
 		assertThatThrownBy(() -> listener.onGameEnd(room, true)).hasMessage("DB 장애");
+
+		assertThat(failing.attempts()).isEqualTo(ResultPersistenceListener.MAX_SAVE_ATTEMPTS);
+	}
+
+	@Test
+	void 일시적으로_실패해도_재시도_중_성공하면_그대로_저장된다() {
+		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
+		CountingWriter flaky = new CountingWriter(ResultPersistenceListener.MAX_SAVE_ATTEMPTS - 1);
+		listener = new ResultPersistenceListener(gameResultView, marketView, ledgerView, flaky, clock);
+		listener.onGameStart(room, GAME_ID);
+
+		listener.onGameEnd(room, true);
+
+		assertThat(flaky.attempts()).isEqualTo(ResultPersistenceListener.MAX_SAVE_ATTEMPTS);
+		assertThat(flaky.succeeded()).isTrue();
+	}
+
+	/** failUntilAttempt번째 시도까지는 실패하고, 그다음부터는 성공한다. */
+	private static final class CountingWriter implements GameRecordWriter {
+
+		private final int failUntilAttempt;
+		private int attempts = 0;
+		private boolean succeeded = false;
+
+		CountingWriter(int failUntilAttempt) {
+			this.failUntilAttempt = failUntilAttempt;
+		}
+
+		int attempts() {
+			return attempts;
+		}
+
+		boolean succeeded() {
+			return succeeded;
+		}
+
+		private void attempt() {
+			attempts++;
+			if (attempts <= failUntilAttempt) {
+				throw new RuntimeException("DB 장애");
+			}
+			succeeded = true;
+		}
+
+		@Override
+		public void saveFinished(GameResult result, long seed, List<Trade> trades, Instant startedAt,
+				Instant finishedAt) {
+			attempt();
+		}
+
+		@Override
+		public void saveAbortedMulti(String gameId, GameMode mode, Instant startedAt, Instant finishedAt) {
+			attempt();
+		}
 	}
 }

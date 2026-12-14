@@ -36,6 +36,7 @@ class JpaGameRecordWriterTest {
 	private static final Scenario SCENARIO =
 			new Scenario(CrisisSeverity.STRONG, RecoverySpeed.SLOW, BoomSector.INTERNET);
 	private static final Instant STARTED_AT = Instant.parse("2026-01-01T00:00:00Z");
+	private static final Instant TRADED_AT = Instant.parse("2026-01-01T00:30:00Z");
 	private static final Instant FINISHED_AT = Instant.parse("2026-01-01T01:00:00Z");
 
 	@Autowired
@@ -75,7 +76,7 @@ class JpaGameRecordWriterTest {
 		PlayerResult guest = guestPlayer(1, 2);
 		GameResult result = new GameResult(gameId, "room-1", GameMode.MULTI, new Reveal(SCENARIO, List.of()),
 				List.of(member, guest));
-		Trade trade = new Trade(0, 3, null, "NEULBOM", Side.BUY, 10, 10_000L, 100L, false);
+		Trade trade = new Trade(0, 3, null, "NEULBOM", Side.BUY, 10, 10_000L, 100L, false, TRADED_AT);
 
 		writer.saveFinished(result, 777L, List.of(trade), STARTED_AT, FINISHED_AT);
 
@@ -114,7 +115,7 @@ class JpaGameRecordWriterTest {
 			assertThat(t.quantity()).isEqualTo(10);
 			assertThat(t.price()).isEqualTo(10_000L);
 			assertThat(t.fee()).isEqualTo(100L);
-			assertThat(t.createdAt()).isEqualTo(FINISHED_AT);
+			assertThat(t.createdAt()).isEqualTo(TRADED_AT);
 		});
 	}
 

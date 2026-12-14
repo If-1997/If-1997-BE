@@ -14,10 +14,7 @@ import jakarta.persistence.Table;
 
 import com.if1997.contract.model.Side;
 
-/**
- * trades 테이블 (PRD). createdAt은 그 거래의 실제 시각이 아니라 이 게임의 finishedAt을 그대로 쓴다 —
- * {@link com.if1997.contract.model.Trade}에 생성 시각이 없어서 v1은 정밀도를 희생한다(PR에 한계로 명시).
- */
+/** trades 테이블 (PRD). createdAt은 {@link com.if1997.contract.model.Trade#createdAt()}, 즉 실제 체결 시각이다. */
 @Entity
 @Table(name = "trades")
 public class TradeEntity {

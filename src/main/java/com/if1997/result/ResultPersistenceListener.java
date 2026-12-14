@@ -1,6 +1,7 @@
 package com.if1997.result;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -41,10 +42,12 @@ import com.if1997.game.PhaseListenerOrder;
  * 다른 요청(채팅, 포트폴리오 조회 등)이 DB가 느려지는 동안 함께 막힐 수 있다. 제대로 고치려면
  * 게임 루프가 10a 저장을 락 밖(비동기)으로 빼야 하는데, 그건 모듈 4의 설계 변경이라 이 이슈 범위를
  * 넘는다.
- * <li>게임 루프(4)의 {@code GameLoopService.callListeners}가 리스너 예외를 로그만 남기고 삼키므로, FK
- * 같은 데이터 문제가 아니라 일시적 DB 장애(커넥션 풀 고갈, 타임아웃 등)만으로도 그 판의 기록이 재시도
- * 없이 조용히 영구 소실될 수 있다. 저장 실패를 재시도하거나 별도로 알리는 건 이 이슈 범위 밖이다 —
- * 아래 {@code onGameEnd}는 최소한 어떤 게임이 왜 실패했는지 로그에 남긴다.
+ * <li>게임 루프(4)의 {@code GameLoopService.callListeners}가 리스너 예외를 로그만 남기고 삼키므로, 저장이
+ * 끝내 실패하면 그 판의 기록은 재시도 없이 조용히 영구 소실된다. 아래 {@code onGameEnd}는 커넥션 풀
+ * 고갈·타임아웃 같은 "일시적" DB 문제는 {@value #MAX_SAVE_ATTEMPTS}번까지 짧게 재시도해 넘기지만,
+ * DB가 그보다 오래 끊겨 있거나 데이터 자체가 잘못된 경우(제약 위반 등)까지 구해 주지는 못한다 —
+ * 그 경우 최소한 어떤 게임이 왜 실패했는지는 ERROR 로그로 남긴다. 더 확실한 보장(저장소에 쌓아 뒀다가
+ * 나중에 다시 트는 아웃박스류)은 이 이슈 범위를 넘는 인프라 변경이라 후속 이슈로 제안한다.
  * </ul>
  */
 @Service
@@ -52,6 +55,9 @@ import com.if1997.game.PhaseListenerOrder;
 public class ResultPersistenceListener implements PhaseListener {
 
 	private static final Logger log = LoggerFactory.getLogger(ResultPersistenceListener.class);
+	/** 일시적 DB 문제(커넥션 풀 고갈, 타임아웃 등)가 넘어갈 때까지 짧게 재시도하는 최대 횟수. */
+	static final int MAX_SAVE_ATTEMPTS = 3;
+	private static final Duration RETRY_BACKOFF = Duration.ofMillis(50);
 
 	private final GameResultView gameResultView;
 	private final MarketView marketView;
@@ -92,18 +98,43 @@ public class ResultPersistenceListener implements PhaseListener {
 			return;
 		}
 		Instant finishedAt = Instant.now(clock);
-		try {
-			if (aborted) {
-				saveAborted(room, tracker, finishedAt);
-			} else {
-				saveFinished(room, tracker, finishedAt);
+		saveWithRetry(room, tracker, aborted, finishedAt);
+	}
+
+	/**
+	 * 호출하는 쪽(GameLoopService)은 리스너 예외를 로그만 남기고 삼킨다 — 그래서 커넥션 풀 고갈·타임아웃
+	 * 같은 일시적 DB 문제만으로 기록이 통째로 날아가지 않게, 짧게 몇 번 더 시도해 본다. 그래도 끝내
+	 * 실패하면 적어도 어떤 게임이 왜 실패했는지는 남겨서 수동 복구의 단서가 되게 한다.
+	 */
+	private void saveWithRetry(RoomContext room, GameTracker tracker, boolean aborted, Instant finishedAt) {
+		for (int attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
+			try {
+				if (aborted) {
+					saveAborted(room, tracker, finishedAt);
+				} else {
+					saveFinished(room, tracker, finishedAt);
+				}
+				return;
+			} catch (RuntimeException e) {
+				if (attempt == MAX_SAVE_ATTEMPTS) {
+					log.error("게임 결과 저장 실패({}번 재시도 모두 실패) — 이 판의 기록은 남지 않는다: "
+							+ "roomId={}, gameId={}, aborted={}", MAX_SAVE_ATTEMPTS, room.roomId(), tracker.gameId(),
+							aborted, e);
+					throw e;
+				}
+				log.warn("게임 결과 저장 실패, {}번째 재시도 예정: roomId={}, gameId={}, aborted={}", attempt + 1,
+						room.roomId(), tracker.gameId(), aborted, e);
+				sleep(RETRY_BACKOFF);
 			}
-		} catch (RuntimeException e) {
-			// 호출하는 쪽(GameLoopService)은 리스너 예외를 로그만 남기고 삼킨다 — 적어도 어떤 게임의
-			// 기록이 저장되지 못했는지는 남겨서, 재시도는 못 해도 수동 복구의 단서는 남긴다.
-			log.error("게임 결과 저장 실패 — 이 판의 기록은 남지 않는다: roomId={}, gameId={}, aborted={}",
-					room.roomId(), tracker.gameId(), aborted, e);
-			throw e;
+		}
+	}
+
+	private void sleep(Duration duration) {
+		try {
+			Thread.sleep(duration.toMillis());
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("게임 결과 저장 재시도 중 인터럽트됨", e);
 		}
 	}
 

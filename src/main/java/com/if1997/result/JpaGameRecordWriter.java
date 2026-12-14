@@ -42,7 +42,7 @@ class JpaGameRecordWriter implements GameRecordWriter {
 				.map(player -> toPlayerEntity(gameId, result.mode(), player))
 				.collect(Collectors.toList()));
 		tradeRepository.saveAll(trades.stream()
-				.map(trade -> toTradeEntity(gameId, trade, finishedAt))
+				.map(trade -> toTradeEntity(gameId, trade))
 				.collect(Collectors.toList()));
 	}
 
@@ -61,8 +61,8 @@ class JpaGameRecordWriter implements GameRecordWriter {
 				player.finalCash(), player.finalAsset(), player.rank(), player.outcome(), player.finishedConnected());
 	}
 
-	private TradeEntity toTradeEntity(UUID gameId, Trade trade, Instant finishedAt) {
+	private TradeEntity toTradeEntity(UUID gameId, Trade trade) {
 		return new TradeEntity(gameId, trade.seat(), trade.turn(), trade.week(), trade.companyCode(), trade.side(),
-				trade.quantity(), trade.price(), trade.fee(), trade.emergency(), finishedAt);
+				trade.quantity(), trade.price(), trade.fee(), trade.emergency(), trade.createdAt());
 	}
 }

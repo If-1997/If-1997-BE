@@ -5,6 +5,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -33,7 +36,8 @@ class OrderControllerTest {
 	/** GameRegistry 대신 테스트에서 gameId→RoomContext를 직접 채워 넣는 가짜 조회. */
 	private final Map<String, RoomContext> rooms = new HashMap<>();
 	private final LedgerPhaseListener ledgerPhaseListener = new LedgerPhaseListener(marketView,
-			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)));
+			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)),
+			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
 	private MockMvc mockMvc;
 	/** 지금 요청을 보낸 사람. */
 	private Principal current = TestRoom.principal(0);
