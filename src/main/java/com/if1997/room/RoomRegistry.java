@@ -54,6 +54,11 @@ public class RoomRegistry {
 		return roomIdsByMember.putIfAbsent(memberKey, roomId) == null;
 	}
 
+	/** 이 사람이 지금 어느 방에 배정돼 있는지. 없으면 empty. 로비 새로고침(#67)이 /me에서 쓴다. */
+	public Optional<String> roomIdOfMember(String memberKey) {
+		return Optional.ofNullable(roomIdsByMember.get(memberKey));
+	}
+
 	/** 이 사람이 roomId 방에 배정되어 있을 때만 배정을 푼다. */
 	public void releaseMember(String memberKey, String roomId) {
 		roomIdsByMember.remove(memberKey, roomId);

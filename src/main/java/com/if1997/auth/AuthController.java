@@ -18,6 +18,7 @@ import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
+import com.if1997.room.RoomRegistry;
 
 @RestController
 @RequestMapping("/api")
@@ -29,12 +30,14 @@ public class AuthController {
 	private final JwtService jwtService;
 	private final AuthProperties properties;
 	private final SecurityContextPrincipalProvider principalProvider;
+	private final RoomRegistry roomRegistry;
 
 	public AuthController(JwtService jwtService, AuthProperties properties,
-			SecurityContextPrincipalProvider principalProvider) {
+			SecurityContextPrincipalProvider principalProvider, RoomRegistry roomRegistry) {
 		this.jwtService = jwtService;
 		this.properties = properties;
 		this.principalProvider = principalProvider;
+		this.roomRegistry = roomRegistry;
 	}
 
 	/**
@@ -47,7 +50,7 @@ public class AuthController {
 	public ResponseEntity<MeResponse> startAsGuest(@RequestBody(required = false) GuestLoginRequest request) {
 		Optional<Principal> existing = principalProvider.find();
 		if (existing.isPresent()) {
-			return ResponseEntity.ok(MeResponse.from(existing.get()));
+			return ResponseEntity.ok(meOf(existing.get()));
 		}
 		Principal guest = new Principal(PrincipalType.GUEST, UUID.randomUUID().toString(),
 				validNickname(request == null ? null : request.nickname()));
@@ -55,7 +58,7 @@ public class AuthController {
 				properties.cookieSecure());
 		return ResponseEntity.ok()
 				.header(HttpHeaders.SET_COOKIE, cookie.toString())
-				.body(MeResponse.from(guest));
+				.body(meOf(guest));
 	}
 
 	/** 쿠키를 지운다. 이미 낸 토큰을 서버에서 무효로 만들지는 않는다 (유효 기간 1일). */
@@ -69,7 +72,13 @@ public class AuthController {
 
 	@GetMapping("/me")
 	public MeResponse me() {
-		return MeResponse.from(principalProvider.current());
+		return meOf(principalProvider.current());
+	}
+
+	/** 로비 새로고침 복구(#67)용 roomId를 같이 담는다. 방이 없으면 null. */
+	private MeResponse meOf(Principal principal) {
+		String roomId = roomRegistry.roomIdOfMember(principal.identityKey()).orElse(null);
+		return MeResponse.from(principal, roomId);
 	}
 
 	/** 앞뒤 공백을 뺀 닉네임이 2~12자이고 제어 문자가 없어야 한다 (PRD "인증, 손님, 권한"). */

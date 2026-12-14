@@ -12,20 +12,25 @@ import org.springframework.web.bind.annotation.RestController;
 import com.if1997.contract.CurrentPrincipalProvider;
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.model.Principal;
 import com.if1997.room.dto.CreateRoomRequest;
 import com.if1997.room.dto.CreateRoomResponse;
 import com.if1997.room.dto.JoinRoomResponse;
 import com.if1997.room.dto.RoomPreviewResponse;
+import com.if1997.room.dto.RoomSnapshot;
 
 @RestController
 @RequestMapping("/api/rooms")
 public class RoomController {
 
 	private final RoomService roomService;
+	private final RoomSnapshotPart roomSnapshotPart;
 	private final CurrentPrincipalProvider currentPrincipalProvider;
 
-	public RoomController(RoomService roomService, CurrentPrincipalProvider currentPrincipalProvider) {
+	public RoomController(RoomService roomService, RoomSnapshotPart roomSnapshotPart,
+			CurrentPrincipalProvider currentPrincipalProvider) {
 		this.roomService = roomService;
+		this.roomSnapshotPart = roomSnapshotPart;
 		this.currentPrincipalProvider = currentPrincipalProvider;
 	}
 
@@ -41,6 +46,13 @@ public class RoomController {
 	@GetMapping("/by-code/{inviteCode}")
 	public RoomPreviewResponse previewRoom(@PathVariable("inviteCode") String inviteCode) {
 		return roomService.preview(inviteCode);
+	}
+
+	/** 로비 새로고침 복구 (#67). 초대 코드 없이 roomId만으로 조회한다. 참가자가 아니면 NOT_IN_ROOM. */
+	@GetMapping("/{roomId}")
+	public RoomSnapshot room(@PathVariable("roomId") String roomId) {
+		Principal principal = currentPrincipalProvider.current();
+		return roomService.snapshotOf(principal, roomId, roomSnapshotPart);
 	}
 
 	@PostMapping("/by-code/{inviteCode}/join")

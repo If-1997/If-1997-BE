@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.if1997.contract.model.GameMode;
@@ -68,5 +69,29 @@ class RoomRegistryTest {
 
 		assertThat(snapshot).containsExactly(first);
 		assertThat(registry.findAll()).hasSize(2);
+	}
+
+	@Test
+	@DisplayName("배정된 사람은 roomIdOfMember로 그 방을 찾는다")
+	void roomIdOfMemberReturnsTheAssignedRoom() {
+		registry.assignMember("member-1", "room-1");
+
+		assertThat(registry.roomIdOfMember("member-1")).contains("room-1");
+	}
+
+	@Test
+	@DisplayName("배정된 적 없는 사람은 roomIdOfMember가 비어 있다")
+	void roomIdOfMemberIsEmptyForAnUnassignedMember() {
+		assertThat(registry.roomIdOfMember("nobody")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("배정이 풀리면 roomIdOfMember도 더는 그 방을 찾지 못한다")
+	void roomIdOfMemberIsEmptyAfterRelease() {
+		registry.assignMember("member-1", "room-1");
+
+		registry.releaseMember("member-1", "room-1");
+
+		assertThat(registry.roomIdOfMember("member-1")).isEmpty();
 	}
 }
