@@ -13,9 +13,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.annotation.Order;
-import org.springframework.dao.TransientDataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.CannotCreateTransactionException;
 
 import com.if1997.contract.GameResultView;
 import com.if1997.contract.LedgerView;
@@ -45,14 +44,15 @@ import com.if1997.game.PhaseListenerOrder;
  * {@link #saveExecutor}로 넘기고, onGameEnd는 필요한 값(seed, trades, 결과)만 메모리에서 빠르게 모아
  * 바로 돌아간다 — 그 값들은 아직 상태가 남아 있는 지금(order 1000, 제일 마지막) 안전하게 읽을 수 있다.
  *
- * <p><b>재시도는 "다시 해 볼 만한" 실패만 한다.</b> {@link TransientDataAccessException}(커넥션 풀
- * 고갈·타임아웃 등 Spring이 일시적이라고 분류하는 것)과 {@link CannotCreateTransactionException}만
- * {@value #MAX_SAVE_ATTEMPTS}번까지 짧게 재시도한다. 제약 위반처럼 다시 해도 똑같이 실패할 오류는
- * 재시도 없이 바로 실패로 남긴다 — 그렇지 않으면 복구 불가능한 실패도 매번 재시도 대기 시간만큼
- * {@link #saveExecutor}의 스레드를 더 붙잡게 된다(리뷰에서 지적됨). {@code CannotCreateTransactionException}은
- * {@code @Transactional}이 커넥션 자체를 못 얻을 때 나는데(풀 고갈 등 가장 흔한 DB 장애 모양인데도)
- * {@link org.springframework.dao.DataAccessException} 계층이 아니라 별개의 트랜잭션 예외 계층이라,
- * {@code TransientDataAccessException}만 보던 처음 구현은 이 경우를 놓치고 있었다(리뷰에서 지적됨).
+ * <p><b>재시도는 "분명히 다시 해도 똑같이 실패할" 것만 빼고 전부 한다.</b> 처음엔 반대로, "일시적이라고
+ * 알려진 예외 종류"만 허용 목록으로 골라 재시도했다({@code TransientDataAccessException},
+ * {@code CannotCreateTransactionException}). 그런데 커넥션이 끊기는 장애는 JDBC 드라이버·DB마다
+ * Spring이 어떤 예외 타입으로 번역하는지가 다르고, 심지어 {@code DataAccessResourceFailureException}처럼
+ * 이름은 "자원 실패"인데 Spring 분류상 {@code NonTransientDataAccessException}(일시적이지 않음)인
+ * 경우도 있다 — 허용 목록 방식은 이런 걸 놓치기 쉽다(리뷰에서 지적됨). 그래서 거꾸로, 우리가 실제로
+ * "다시 해도 절대 안 될 것"이라고 아는 {@link DataIntegrityViolationException}(제약 위반)만 재시도
+ * 대상에서 뺀다 — 나머지는 전부 재시도한다. 모르는 예외까지 재시도하는 비용(최대 수백ms, 전용 스레드)이
+ * 진짜 일시적 장애를 놓치고 기록을 영구히 잃는 비용보다 훨씬 싸다.
  *
  * <p><b>9(순위·결과)가 먼저 실패한 경우는 재시도하지 않는다.</b> 9의 {@code onGameEnd}가 먼저 실패하면
  * {@link GameResultView}에 결과가 안 남고, 9는 실패해도 자기 상태를 지운다 — 즉 그 결과는 나중에도
@@ -184,7 +184,7 @@ public class ResultPersistenceListener implements PhaseListener {
 	}
 
 	private boolean isRetryable(RuntimeException e) {
-		return e instanceof TransientDataAccessException || e instanceof CannotCreateTransactionException;
+		return !(e instanceof DataIntegrityViolationException);
 	}
 
 	/**
