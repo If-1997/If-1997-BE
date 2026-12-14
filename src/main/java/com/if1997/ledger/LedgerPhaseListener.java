@@ -214,7 +214,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		return room.withLock(() -> {
 			LedgerState state = stateOf(room);
 			int seat = seatOf(room, requester);
-			OrderResponse cached = state.processedEmergencySell(seat, clientOrderId);
+			OrderResponse cached = state.processedEmergencySell(seat, clientOrderId, companyCode);
 			if (cached != null) {
 				return cached;
 			}
@@ -245,7 +245,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			room.recordActivity(now);
 
 			OrderResponse response = new OrderResponse(turn, price, fee, after);
-			state.rememberEmergencySell(seat, clientOrderId, response);
+			state.rememberEmergencySell(seat, clientOrderId, companyCode, response);
 			return response;
 		});
 	}
@@ -287,7 +287,9 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		return total;
 	}
 
-	/** quantity는 placeOrder에서 이미 1~Integer.MAX_VALUE로 확인했으니 holdings·Trade의 int 수량으로 안전하게 좁혀진다. */
+	/** quantity는 항상 int 범위로 안전하게 좁혀진다 — placeOrder가 부르면 OrderController.validate가 이미
+	 * 1~Integer.MAX_VALUE로 확인한 클라이언트 입력이고, emergencySell이 부르면 서버가 들고 있는 보유 수량
+	 * (owned, 이미 int이고 0보다 큼을 emergencySell에서 먼저 확인)이라 둘 다 따로 검증이 필요 없다. */
 	private Portfolio execute(Portfolio before, String companyCode, Side side, long quantity, long price, long fee) {
 		Map<String, Integer> holdings = new HashMap<>(before.holdings());
 		int intQuantity = Math.toIntExact(quantity);

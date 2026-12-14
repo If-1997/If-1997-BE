@@ -561,6 +561,28 @@ class LedgerPhaseListenerTest {
 	}
 
 	@Test
+	@DisplayName("같은 clientOrderId를 다른 회사에 재사용하면 캐시된 응답이 아니라 그 회사를 실제로 판다")
+	void reusingClientOrderIdForADifferentCompanyDoesNotReturnTheOtherCompanysCachedResponse() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		marketView.setPrice(DAON, 20_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-taesan", TAESAN, Side.BUY, 10);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-daon", DAON, Side.BUY, 5);
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, 1, 1);
+
+		OrderResponse taesanResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "o1", TAESAN);
+		OrderResponse daonResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "o1", DAON);
+
+		assertThat(daonResponse).isNotEqualTo(taesanResponse);
+		assertThat(daonResponse.price()).isEqualTo(20_000L);
+		assertThat(daonResponse.portfolio().holdings()).doesNotContainKey(DAON);
+		assertThat(daonResponse.portfolio().emergencySellsLeft()).isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("일반 주문과 긴급 매도가 같은 clientOrderId를 각각 써도 서로 섞이지 않는다")
 	void placeOrderAndEmergencySellDoNotShareIdempotencyCache() {
 		startTrading(1, 0);

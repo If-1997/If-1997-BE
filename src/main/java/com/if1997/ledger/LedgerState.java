@@ -85,12 +85,17 @@ class LedgerState {
 		processedOrders.put(key(seat, clientOrderId), response);
 	}
 
-	OrderResponse processedEmergencySell(int seat, String clientOrderId) {
-		return processedEmergencySells.get(key(seat, clientOrderId));
+	/**
+	 * companyCode까지 키에 넣는다 — placeOrder와 달리 emergencySell은 side·quantity가 없어서 clientOrderId
+	 * 하나로 "무엇을 팔지"까지 정해지는데, companyCode가 키에 없으면 클라이언트가 실수로 같은
+	 * clientOrderId를 다른 회사에 재사용했을 때 엉뚱한 회사의 캐시된 응답을 그대로 돌려주게 된다.
+	 */
+	OrderResponse processedEmergencySell(int seat, String clientOrderId, String companyCode) {
+		return processedEmergencySells.get(key(seat, clientOrderId) + ":" + companyCode);
 	}
 
-	void rememberEmergencySell(int seat, String clientOrderId, OrderResponse response) {
-		processedEmergencySells.put(key(seat, clientOrderId), response);
+	void rememberEmergencySell(int seat, String clientOrderId, String companyCode, OrderResponse response) {
+		processedEmergencySells.put(key(seat, clientOrderId) + ":" + companyCode, response);
 	}
 
 	private String key(int seat, String clientOrderId) {
