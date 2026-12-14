@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -144,6 +145,29 @@ class AuthSecurityTest {
 	}
 
 	@Test
+	@DisplayName("방이 있으면 /me의 roomId에 그 방을 담는다 (로비 새로고침 복구, #67)")
+	void meIncludesRoomIdWhenInARoom() throws Exception {
+		Cookie cookie = guestCookie("동욱");
+		String roomId = JsonPath.read(
+				postRoom(cookie).andExpect(status().isOk()).andReturn().getResponse().getContentAsString(),
+				"$.roomId");
+
+		mockMvc.perform(get("/api/me").cookie(cookie))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.roomId").value(roomId));
+	}
+
+	@Test
+	@DisplayName("방이 없으면 /me의 roomId는 null이다")
+	void meHasNullRoomIdWhenNotInARoom() throws Exception {
+		Cookie cookie = guestCookie("동욱");
+
+		mockMvc.perform(get("/api/me").cookie(cookie))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.roomId").value(nullValue()));
+	}
+
+	@Test
 	void 쿠키가_없으면_401_UNAUTHENTICATED() throws Exception {
 		mockMvc.perform(get("/api/me"))
 				.andExpect(status().isUnauthorized())
@@ -189,6 +213,14 @@ class AuthSecurityTest {
 	@Test
 	void 로그인_없이_방을_만들면_401() throws Exception {
 		postRoom()
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+	}
+
+	@Test
+	@DisplayName("로그인 없이 GET /rooms/{roomId}를 부르면 401 (로비 새로고침, #67 — by-code 미리보기와 달리 로그인 필요)")
+	void roomByIdWithoutLoginIsUnauthorized() throws Exception {
+		mockMvc.perform(get("/api/rooms/{roomId}", "some-room-id"))
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 	}

@@ -63,7 +63,7 @@ public class AuthController {
 				properties.cookieSecure());
 		return ResponseEntity.ok()
 				.header(HttpHeaders.SET_COOKIE, cookie.toString())
-				.body(MeResponse.from(guest));
+				.body(meOf(guest));
 	}
 
 	/** 쿠키를 지운다. 이미 낸 토큰을 서버에서 무효로 만들지는 않는다 (유효 기간은 마지막 게임 활동 뒤 24시간). */

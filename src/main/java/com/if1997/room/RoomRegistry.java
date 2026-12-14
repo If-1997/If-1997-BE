@@ -54,7 +54,10 @@ public class RoomRegistry {
 		return roomIdsByMember.putIfAbsent(memberKey, roomId) == null;
 	}
 
-	/** 이 사람이 지금 배정된 방의 id. 어느 방에도 없으면 비어 있다. 끝난 방은 배정이 풀려 있어 나오지 않는다. */
+	/**
+	 * 이 사람이 지금 어느 방에 배정돼 있는지. 없으면 empty. 끝난 방은 배정이 풀려 있어 나오지 않는다.
+	 * /me가 로비 새로고침(#67)과 이어서 하기(#69)에 쓴다.
+	 */
 	public Optional<String> roomIdOfMember(String memberKey) {
 		return Optional.ofNullable(roomIdsByMember.get(memberKey));
 	}
