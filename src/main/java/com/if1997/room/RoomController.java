@@ -52,7 +52,8 @@ public class RoomController {
 	@GetMapping("/{roomId}")
 	public RoomSnapshot room(@PathVariable("roomId") String roomId) {
 		Principal principal = currentPrincipalProvider.current();
-		return roomService.snapshotOf(principal, roomId, roomSnapshotPart);
+		return roomService.withMemberLock(principal, roomId,
+				seat -> (RoomSnapshot) roomSnapshotPart.snapshotFor(roomId, seat));
 	}
 
 	@PostMapping("/by-code/{inviteCode}/join")

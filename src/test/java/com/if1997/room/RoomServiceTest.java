@@ -36,6 +36,7 @@ import com.if1997.contract.model.Seat;
 import com.if1997.room.dto.HostChangedPayload;
 import com.if1997.room.dto.PlayerEventPayload;
 import com.if1997.room.dto.RoomPreviewResponse;
+import com.if1997.room.dto.RoomSnapshot;
 
 class RoomServiceTest {
 
@@ -715,12 +716,26 @@ class RoomServiceTest {
 	// ---- 로비 새로고침 복구 (#67) ----
 
 	@Test
-	@DisplayName("참가자는 그 방의 스냅샷을 받는다")
-	void snapshotOfReturnsTheRoomSnapshotForAParticipant() {
+	@DisplayName("참가자면 action을 그 자리 번호로 실행해 결과를 돌려준다")
+	void withMemberLockRunsTheActionWithTheRequesterSeatForAParticipant() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
 		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		service.joinByInviteCode(guest("b"), "ABC234");
 
-		var snapshot = service.snapshotOf(guest("host"), room.roomId(), new RoomSnapshotPart(registry));
+		int seat = service.withMemberLock(guest("b"), room.roomId(), s -> s);
+
+		assertThat(seat).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("실제 조회처럼 RoomSnapshotPart와 같이 쓰면 그 자리 몫의 스냅샷을 돌려준다")
+	void withMemberLockCombinedWithRoomSnapshotPartReturnsTheRoomSnapshot() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		RoomSnapshotPart roomSnapshotPart = new RoomSnapshotPart(registry);
+
+		RoomSnapshot snapshot = service.withMemberLock(guest("host"), room.roomId(),
+				seat -> (RoomSnapshot) roomSnapshotPart.snapshotFor(room.roomId(), seat));
 
 		assertThat(snapshot.hostSeat()).isZero();
 		assertThat(snapshot.mode()).isEqualTo(GameMode.MULTI);
@@ -729,12 +744,11 @@ class RoomServiceTest {
 
 	@Test
 	@DisplayName("그 방 참가자가 아니면 NOT_IN_ROOM")
-	void snapshotOfFailsForANonParticipant() {
+	void withMemberLockFailsForANonParticipant() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
 		Room room = service.createRoom(guest("host"), GameMode.MULTI);
 
-		assertThatThrownBy(() ->
-				service.snapshotOf(guest("stranger"), room.roomId(), new RoomSnapshotPart(registry)))
+		assertThatThrownBy(() -> service.withMemberLock(guest("stranger"), room.roomId(), seat -> seat))
 				.isInstanceOf(ApiException.class)
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.NOT_IN_ROOM);
@@ -742,11 +756,10 @@ class RoomServiceTest {
 
 	@Test
 	@DisplayName("모르는 방이면 ROOM_NOT_FOUND")
-	void snapshotOfFailsForAnUnknownRoom() {
+	void withMemberLockFailsForAnUnknownRoom() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
 
-		assertThatThrownBy(() ->
-				service.snapshotOf(guest("host"), "no-such-room", new RoomSnapshotPart(registry)))
+		assertThatThrownBy(() -> service.withMemberLock(guest("host"), "no-such-room", seat -> seat))
 				.isInstanceOf(ApiException.class)
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.ROOM_NOT_FOUND);
@@ -754,7 +767,7 @@ class RoomServiceTest {
 
 	@Test
 	@DisplayName("정리된 방이면 ROOM_NOT_FOUND (방을 찾은 뒤 락을 잡기 전에 정리돼도 마찬가지)")
-	void snapshotOfFailsForAClosedRoom() {
+	void withMemberLockFailsForAClosedRoom() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
 		Room room = service.createRoom(guest("host"), GameMode.SINGLE);
 		room.withLock(() -> {
@@ -762,8 +775,7 @@ class RoomServiceTest {
 			return null;
 		});
 
-		assertThatThrownBy(() ->
-				service.snapshotOf(guest("host"), room.roomId(), new RoomSnapshotPart(registry)))
+		assertThatThrownBy(() -> service.withMemberLock(guest("host"), room.roomId(), seat -> seat))
 				.isInstanceOf(ApiException.class)
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.ROOM_NOT_FOUND);

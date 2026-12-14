@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 import static com.if1997.common.broadcast.RoomNotifications.notifyRoom;
@@ -27,7 +28,6 @@ import com.if1997.room.dto.HostChangedPayload;
 import com.if1997.room.dto.PlayerEventPayload;
 import com.if1997.room.dto.RoomClosedPayload;
 import com.if1997.room.dto.RoomPreviewResponse;
-import com.if1997.room.dto.RoomSnapshot;
 
 @Service
 public class RoomService {
@@ -128,23 +128,22 @@ public class RoomService {
 	}
 
 	/**
-	 * roomId의 로비 스냅샷을 돌려준다 (로비 새로고침, #67). 참가자 확인과 스냅샷 조립을 하나의 방 락
-	 * 안에서 같이 해서, 그 사이 방이 정리돼도(closeRoom) 어긋난 응답(200 + 빈 본문)이 나가지 않게
-	 * 한다 — closeRoom도 항상 같은 방 락 안에서만 불리므로(leave의 마지막 퇴장, 혼자 하기 방치 정리),
-	 * 이 블록이 끝날 때까지는 방이 사라질 수 없다 (리뷰에서 지적된 경합 수정).
+	 * roomId의 참가자인지 확인한 뒤, 그 자리 번호로 action을 방 락 안에서 실행해 결과를 돌려준다
+	 * (로비 새로고침, #67). 확인과 실행을 하나의 방 락으로 묶어서, 그 사이 방이 정리돼도(closeRoom)
+	 * action이 어긋난 상태(이미 지워진 방)를 보고 돌지 않게 한다 — closeRoom도 항상 같은 방 락
+	 * 안에서만 불리므로(leave의 마지막 퇴장, 혼자 하기 방치 정리), 이 블록이 끝날 때까지는 방이
+	 * 사라질 수 없다 (리뷰에서 지적된 경합 수정).
 	 * 모르는 방이거나 그 사이 정리됐으면 ROOM_NOT_FOUND, 참가자가 아니면 NOT_IN_ROOM.
 	 */
-	public RoomSnapshot snapshotOf(Principal principal, String roomId, RoomSnapshotPart roomSnapshotPart) {
+	public <T> T withMemberLock(Principal principal, String roomId, IntFunction<T> action) {
 		Room room = roomRegistry.findById(roomId)
 				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
 		return room.withLock(() -> {
-			if (room.isClosed()) {
-				throw new ApiException(ErrorCode.ROOM_NOT_FOUND);
-			}
+			requireOpen(room);
 			int seat = room.seatOf(principal)
 					.orElseThrow(() -> new ApiException(ErrorCode.NOT_IN_ROOM))
 					.seat();
-			return (RoomSnapshot) roomSnapshotPart.snapshotFor(roomId, seat);
+			return action.apply(seat);
 		});
 	}
 
