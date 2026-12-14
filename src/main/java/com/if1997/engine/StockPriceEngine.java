@@ -79,6 +79,13 @@ public class StockPriceEngine implements GameScriptGenerator {
 	private static final double MAX_LOG_RETURN = StrictMath.log(1 + MAX_WEEKLY_SWING);
 	private static final double MIN_LOG_RETURN = StrictMath.log(1 - MAX_WEEKLY_SWING);
 	/**
+	 * 뉴스 방향이 드리프트 부호(거시 성장률, 뜨는 업종 일치 여부)로 결정될 때 그 예상과 반대로
+	 * 나올 확률. 이게 0이면(원래 값) 한 판의 "크게 뜨는 업종"이 아닌 회사·업종은 10년 내내 단
+	 * 한 번도 호재를 못 받는다 — 방향에 무작위성이 전혀 없기 때문이다. 로컬 시뮬레이션으로 직접
+	 * 플레이해보고 발견함(이슈 #60). 플레이테스트 후 조정 가능한 placeholder다.
+	 */
+	private static final double NEWS_SURPRISE_PROBABILITY = 0.2;
+	/**
 	 * 검증 실패는 소문 방향 충돌 규칙(약 70%, 4인 기준, 변동성 스케일과 무관)이 지배적이고,
 	 * 회복·부도개수 규칙은 변동성 수정 후 거의 걸리지 않아(회복은 거의 항상 통과, 부도 2개
 	 * 이상은 최악 2%) 기대 재시도 횟수는 여전히 3~4회 수준이다 — 100이면 압도적으로 여유 있다.
@@ -242,14 +249,23 @@ public class StockPriceEngine implements GameScriptGenerator {
 	}
 
 	/**
-	 * drift가 0보다 크면 UP, 작으면 DOWN. 정확히 0이면(예: 위기 WEAK+회복 SLOW+4년차처럼 거시
-	 * 경로가 정확히 균형점을 지나는 경우) 동전 던지기로 정한다 — 방향을 정할 근거가 없기 때문이다.
+	 * drift가 0보다 크면 UP, 작으면 DOWN이 "예상" 방향이다. 정확히 0이면(예: 위기 WEAK+회복
+	 * SLOW+4년차처럼 거시 경로가 정확히 균형점을 지나는 경우) 동전 던지기로 정한다 — 방향을 정할
+	 * 근거가 없기 때문이다. 드리프트가 있을 때도 {@link #NEWS_SURPRISE_PROBABILITY} 확률로 예상과
+	 * 반대 방향을 내보낸다 — 아니면 크게 뜨는 업종이 아닌 회사·업종은 10년 내내 호재를 한 번도
+	 * 못 받는다(이슈 #60). {@link #applyShock}도 이 반환값을 그대로 받으므로, 가끔 나오는 반대
+	 * 방향 뉴스도 헤드라인과 실제 가격 움직임이 항상 일치한다. 패키지 전용 — 테스트에서 예상과
+	 * 반대 방향이 실제로 나오는지, drift==0일 때 동전 던지기가 유지되는지 직접 확인한다.
 	 */
-	private Direction directionFor(RandomGenerator rng, double drift) {
+	Direction directionFor(RandomGenerator rng, double drift) {
 		if (drift == 0.0) {
 			return rng.nextBoolean() ? Direction.UP : Direction.DOWN;
 		}
-		return drift > 0 ? Direction.UP : Direction.DOWN;
+		Direction expected = drift > 0 ? Direction.UP : Direction.DOWN;
+		if (rng.nextDouble() < NEWS_SURPRISE_PROBABILITY) {
+			return expected == Direction.UP ? Direction.DOWN : Direction.UP;
+		}
+		return expected;
 	}
 
 	/**

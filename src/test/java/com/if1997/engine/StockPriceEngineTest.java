@@ -373,6 +373,40 @@ class StockPriceEngineTest {
 	}
 
 	@Test
+	@DisplayName("directionFor는 drift가 0이 아니어도 가끔 예상과 반대 방향을 돌려준다 (이슈 #60)")
+	void directionForSometimesReturnsTheOppositeOfTheExpectedDirection() {
+		Random rng = new Random(777L);
+		int trials = 5_000;
+		long downCount = 0;
+		for (int i = 0; i < trials; i++) {
+			if (engine.directionFor(rng, 1.0) == Direction.DOWN) {
+				downCount++;
+			}
+		}
+
+		// NEWS_SURPRISE_PROBABILITY(0.2) 언저리인지 넉넉한 범위로만 확인한다 — 정확한 상수값에
+		// 테스트가 묶이면 플레이테스트 후 수치를 조정할 때마다 테스트도 고쳐야 한다.
+		double downRatio = (double) downCount / trials;
+		assertThat(downRatio).isGreaterThan(0.05).isLessThan(0.4);
+	}
+
+	@Test
+	@DisplayName("directionFor는 drift가 0이면 절반쯤은 UP, 절반쯤은 DOWN을 돌려준다")
+	void directionForIsACoinFlipWhenDriftIsExactlyZero() {
+		Random rng = new Random(777L);
+		int trials = 5_000;
+		long upCount = 0;
+		for (int i = 0; i < trials; i++) {
+			if (engine.directionFor(rng, 0.0) == Direction.UP) {
+				upCount++;
+			}
+		}
+
+		double upRatio = (double) upCount / trials;
+		assertThat(upRatio).isGreaterThan(0.4).isLessThan(0.6);
+	}
+
+	@Test
 	void 부도_기준선은_기준가가_아주_낮아도_항상_1원_이상이다() {
 		// floor_ratio(0.15) * basePrice가 0.5 미만으로 반올림돼 0이 되는 극단적인 기준가에서도
 		// 기준선이 0이 아니라 1이어야 한다 — 0이면 변동폭 캡 때문에 영원히 부도가 안 남(리뷰 지적).
