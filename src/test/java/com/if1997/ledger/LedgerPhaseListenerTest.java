@@ -425,6 +425,23 @@ class LedgerPhaseListenerTest {
 	}
 
 	@Test
+	@DisplayName("긴급 매도는 지금 턴·지금 공개된 주차로 공개 종가·부도 여부를 묻는다 (전년 종가 기준이 아니다)")
+	void emergencySellQueriesCurrentTurnAndRevealedWeek() {
+		startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		TestRoom room = TestRoom.withSeats(0);
+		rooms.put("game-1", room);
+		listener.onPhaseStart(room, 3, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, 3, 4);
+
+		listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN);
+
+		assertThat(marketView.lastRevealedCloseCall()).isEqualTo(new StubMarketView.Call(3, 4));
+		assertThat(marketView.lastIsDefaultedCall()).isEqualTo(new StubMarketView.Call(3, 4));
+	}
+
+	@Test
 	@DisplayName("지켜보기 단계가 아니면 긴급 매도도 PHASE_CLOSED")
 	void emergencySellOutsidePlaybackPhaseFails() {
 		startTrading(1, 0);

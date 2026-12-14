@@ -78,18 +78,22 @@ class LedgerState {
 	}
 
 	OrderResponse processedOrder(int seat, String clientOrderId) {
-		return processedOrders.get(seat + ":" + clientOrderId);
+		return processedOrders.get(key(seat, clientOrderId));
 	}
 
 	void rememberOrder(int seat, String clientOrderId, OrderResponse response) {
-		processedOrders.put(seat + ":" + clientOrderId, response);
+		processedOrders.put(key(seat, clientOrderId), response);
 	}
 
 	OrderResponse processedEmergencySell(int seat, String clientOrderId) {
-		return processedEmergencySells.get(seat + ":" + clientOrderId);
+		return processedEmergencySells.get(key(seat, clientOrderId));
 	}
 
 	void rememberEmergencySell(int seat, String clientOrderId, OrderResponse response) {
-		processedEmergencySells.put(seat + ":" + clientOrderId, response);
+		processedEmergencySells.put(key(seat, clientOrderId), response);
+	}
+
+	private String key(int seat, String clientOrderId) {
+		return seat + ":" + clientOrderId;
 	}
 }

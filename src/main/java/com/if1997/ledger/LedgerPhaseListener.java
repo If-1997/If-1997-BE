@@ -61,7 +61,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	/** 한 판의 긴급 매도 횟수 (PRD). */
 	static final int EMERGENCY_SELLS_PER_GAME = 3;
 	static final String SNAPSHOT_KEY = "ledger";
-	/** 수수료율 0.1%를 부동소수점 없이 올림 나눗셈으로 계산한다 (AGENTS.md 절대 규칙 1). */
+	/** 수수료율 0.1% ({@link #feeFor}에서 씀). */
 	private static final long FEE_DIVISOR = 1000L;
 
 	private final MarketView marketView;
@@ -188,7 +188,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 				throw new ApiException(ErrorCode.COMPANY_DEFAULTED);
 			}
 			long price = marketView.tradePrice(room.roomId(), companyCode, turn);
-			long fee = Math.ceilDiv(Math.multiplyExact(price, quantity), FEE_DIVISOR);
+			long fee = feeFor(price, quantity);
 			Portfolio before = state.portfolioOf(seat);
 			Portfolio after = execute(before, companyCode, side, quantity, price, fee);
 			state.updatePortfolio(seat, after);
@@ -236,8 +236,9 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 				throw new ApiException(ErrorCode.NO_EMERGENCY_SELL_LEFT);
 			}
 			long price = marketView.revealedClose(room.roomId(), companyCode, turn, week);
-			long fee = Math.ceilDiv(Math.multiplyExact(price, (long) owned), FEE_DIVISOR);
-			Portfolio after = executeEmergencySell(before, companyCode, owned, price, fee);
+			long fee = feeFor(price, owned);
+			Portfolio sold = execute(before, companyCode, Side.SELL, owned, price, fee);
+			Portfolio after = new Portfolio(sold.cash(), sold.holdings(), sold.emergencySellsLeft() - 1);
 			state.updatePortfolio(seat, after);
 			Instant now = Instant.now(clock);
 			state.addTrade(new Trade(seat, turn, week, companyCode, Side.SELL, owned, price, fee, true, now));
@@ -311,12 +312,10 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		return new Portfolio(Math.addExact(before.cash(), proceeds), holdings, before.emergencySellsLeft());
 	}
 
-	/** 긴급 매도 체결: 보유분 전량을 비우고 현금을 늘리며, 남은 긴급 매도 횟수를 하나 줄인다. */
-	private Portfolio executeEmergencySell(Portfolio before, String companyCode, int quantity, long price, long fee) {
-		Map<String, Integer> holdings = new HashMap<>(before.holdings());
-		holdings.remove(companyCode);
-		long proceeds = Math.subtractExact(Math.multiplyExact(price, quantity), fee);
-		return new Portfolio(Math.addExact(before.cash(), proceeds), holdings, before.emergencySellsLeft() - 1);
+	/** 수수료율 0.1%를 부동소수점 없이 올림 나눗셈으로 계산한다 (AGENTS.md 절대 규칙 1). placeOrder와
+	 * emergencySell이 같은 규칙을 쓰므로 한곳에 모아 둔다. */
+	private long feeFor(long price, long quantity) {
+		return Math.ceilDiv(Math.multiplyExact(price, quantity), FEE_DIVISOR);
 	}
 
 	private void requireKnownCompany(String companyCode) {
