@@ -367,6 +367,11 @@ class RankingServiceTest {
 		public Reveal reveal(String roomId) {
 			return reveal;
 		}
+
+		@Override
+		public long seed(String roomId) {
+			throw new UnsupportedOperationException("이 테스트에서는 쓰지 않는다.");
+		}
 	}
 
 	/** 자리별 포트폴리오를 정할 수 있는 장부. 정하지 않은 자리는 빈 포트폴리오다. */

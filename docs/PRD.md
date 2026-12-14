@@ -297,9 +297,12 @@ public interface SnapshotPart {
 | 컬럼 | 타입 | 설명 |
 | --- | --- | --- |
 | id | bigint PK |  |
-| kakao\_id | varchar, unique | 카카오 회원번호 |
+| oauth\_provider | varchar | 로그인 공급자 (KAKAO, GOOGLE, NAVER 등. 카카오 외 공급자는 아직 미구현) |
+| oauth\_id | varchar | 그 공급자 안에서의 회원번호 |
 | nickname | varchar(12) | 게임 안에서 쓰는 이름 |
 | created\_at | timestamptz |  |
+
+제약: `unique(oauth_provider, oauth_id)`.
 
 **games** — 한 판. 게임이 끝나거나 중단될 때 10a 결과 저장 모듈이 한 번에 저장합니다. users는 1 인증이, games·game\_players·trades는 10a가 쓰고 10b가 읽습니다.
 

@@ -544,6 +544,21 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
+	@DisplayName("seed는 onGameStart에서 뽑은 값을 게임이 끝난 뒤에 그대로 돌려주고, 끝나기 전엔 예외가 난다")
+	void seedReturnsTheSameValueAfterTheGameEndsAndBlocksBeforeThat() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		assertThatThrownBy(() -> listener.seed(FixedRoomContext.ROOM_ID)).isInstanceOf(IllegalStateException.class);
+
+		listener.onGameEnd(room, false);
+
+		long seed = listener.seed(FixedRoomContext.ROOM_ID);
+		assertThat(listener.seed(FixedRoomContext.ROOM_ID)).isEqualTo(seed);
+	}
+
+	@Test
 	@DisplayName("중단(aborted)으로 끝나면 MarketState가 바로 정리돼 reveal()도 더 이상 안 된다")
 	void abortedGameCleansUpMarketStateImmediately() {
 		MarketPhaseListener listener = listener();

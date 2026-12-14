@@ -22,4 +22,7 @@ public interface MarketView {
 
 	/** 경제 시나리오와 소문 진위. 게임이 끝난 뒤에만 부른다 (S2). */
 	Reveal reveal(String roomId);
+
+	/** 이 판의 주가 엔진 seed. 10a가 games.seed 저장용으로만 쓴다. reveal()과 같은 가드 — 게임이 끝난 뒤에만 부른다. */
+	long seed(String roomId);
 }

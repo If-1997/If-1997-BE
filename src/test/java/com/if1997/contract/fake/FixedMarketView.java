@@ -40,4 +40,9 @@ public class FixedMarketView implements MarketView {
 	public Reveal reveal(String roomId) {
 		return new Reveal(FIXED_SCENARIO, List.of());
 	}
+
+	@Override
+	public long seed(String roomId) {
+		return 0L;
+	}
 }

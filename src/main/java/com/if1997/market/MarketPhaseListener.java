@@ -377,6 +377,15 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		return new Reveal(script.scenario(), revealed);
 	}
 
+	@Override
+	public long seed(String roomId) {
+		MarketState state = requireState(roomId);
+		if (!state.isEnded()) {
+			throw new IllegalStateException("게임이 끝나기 전에는 seed()를 호출할 수 없습니다: roomId=" + roomId);
+		}
+		return state.seed();
+	}
+
 	private MarketState requireState(String roomId) {
 		MarketState state = statesByRoomId.get(roomId);
 		if (state == null) {
