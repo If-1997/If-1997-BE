@@ -41,4 +41,9 @@ public class Seat {
 	public boolean connected() {
 		return connected;
 	}
+
+	/** connected 값을 바꾼다. Room.withLock 안에서만 불러야 한다 (클래스 설명 참고). */
+	public void markConnected(boolean connected) {
+		this.connected = connected;
+	}
 }

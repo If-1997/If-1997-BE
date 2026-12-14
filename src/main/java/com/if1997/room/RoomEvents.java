@@ -7,6 +7,7 @@ public final class RoomEvents {
 	public static final String PLAYER_LEFT = "PLAYER_LEFT";
 	public static final String HOST_CHANGED = "HOST_CHANGED";
 	public static final String ROOM_CLOSED = "ROOM_CLOSED";
+	public static final String PLAYER_CONNECTION = "PLAYER_CONNECTION";
 
 	private RoomEvents() {
 	}
