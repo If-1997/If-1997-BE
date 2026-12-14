@@ -26,6 +26,7 @@ import com.if1997.contract.MarketView;
 import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.RoomContext;
+import com.if1997.contract.SnapshotPart;
 import com.if1997.contract.model.Candle;
 import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.GameScript;
@@ -42,6 +43,7 @@ import com.if1997.game.PhaseListenerOrder;
 import com.if1997.market.dto.CandlePayload;
 import com.if1997.market.dto.CandlePayload.CandleDto;
 import com.if1997.market.dto.CompanyDefaultedPayload;
+import com.if1997.market.dto.MarketSnapshot;
 import com.if1997.market.dto.NewsPublishedPayload;
 import com.if1997.market.dto.NewsPublishedPayload.NewsItem;
 import com.if1997.market.dto.RumorReceivedPayload;
@@ -80,9 +82,11 @@ import com.if1997.market.dto.RumorReceivedPayload;
  */
 @Service
 @Order(PhaseListenerOrder.MARKET)
-public class MarketPhaseListener implements PhaseListener, MarketView {
+public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotPart {
 
 	private static final Logger log = LoggerFactory.getLogger(MarketPhaseListener.class);
+
+	static final String SNAPSHOT_KEY = "market";
 
 	private final GameScriptGenerator gameScriptGenerator;
 	private final ContentService contentService;
@@ -109,12 +113,13 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 
 	@Override
 	public void onPhaseStart(RoomContext room, int turn, Phase phase) {
-		if (phase != Phase.NEWS) {
-			return;
-		}
 		MarketState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
-			log.warn("시작하지 않은 게임의 뉴스·소문 배포 요청: roomId={}, turn={}", room.roomId(), turn);
+			log.warn("시작하지 않은 게임의 단계 전환: roomId={}, turn={}, phase={}", room.roomId(), turn, phase);
+			return;
+		}
+		state.enterPhase(turn, phase);
+		if (phase != Phase.NEWS) {
 			return;
 		}
 		publishNews(room.roomId(), state, turn);
@@ -157,6 +162,81 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 		}
 	}
 
+	// ===== SnapshotPart (12 새로고침 복구가 읽는다) =====
+
+	@Override
+	public String key() {
+		return SNAPSHOT_KEY;
+	}
+
+	@Override
+	public Object snapshotFor(String roomId, int seat) {
+		MarketState state = statesByRoomId.get(roomId);
+		if (state == null) {
+			return null;
+		}
+		return new MarketSnapshot(
+				state.currentTurn(), state.currentPhase(),
+				revealedCandlesOf(state), pastNewsOf(state), myRumorsOf(state, seat), defaultedCompaniesOf(state));
+	}
+
+	private List<CandlePayload> revealedCandlesOf(MarketState state) {
+		int revealed = state.revealedGlobalWeek();
+		List<CandlePayload> candles = new ArrayList<>(revealed);
+		for (int globalWeek = 1; globalWeek <= revealed; globalWeek++) {
+			int turn = ((globalWeek - 1) / GameLoopService.WEEKS_PER_TURN) + 1;
+			int week = ((globalWeek - 1) % GameLoopService.WEEKS_PER_TURN) + 1;
+			candles.add(candlePayload(state.script(), turn, week));
+		}
+		return candles;
+	}
+
+	/** publishNews와 같은 newsItemsOf를 그대로 써서 1~currentTurn의 뉴스를 다시 구성한다 —
+	 * 실제 전송이 섞인 publishNews 자체는 건드리지 않는다. */
+	private List<NewsPublishedPayload> pastNewsOf(MarketState state) {
+		List<NewsPublishedPayload> history = new ArrayList<>(state.currentTurn());
+		for (int turn = 1; turn <= state.currentTurn(); turn++) {
+			Map<String, Long> startPrices = turnStartPrices(state, turn);
+			List<NewsItem> items = newsItemsOf(state, turn);
+			history.add(new NewsPublishedPayload(turn, items, startPrices));
+		}
+		return history;
+	}
+
+	/** seatNumbers.indexOf로 "실제 좌석 → 리스트 인덱스"를 바꾼 뒤 그 자리 몫만 다시 구성한다. */
+	private List<RumorReceivedPayload> myRumorsOf(MarketState state, int seat) {
+		List<Integer> seatNumbers = state.seatNumbers();
+		int index = seatNumbers.indexOf(seat);
+		if (index < 0) {
+			return List.of();
+		}
+		GameScript script = state.script();
+		List<RumorReceivedPayload> mine = new ArrayList<>();
+		for (int turn = 1; turn <= state.currentTurn(); turn++) {
+			List<RumorEvent> rumors = script.rumors().get(turn);
+			if (index >= rumors.size()) {
+				continue;
+			}
+			RumorEvent rumor = rumors.get(index);
+			String companyCode = effectiveRumorCompany(script, turn, index, rumor.companyCode());
+			List<RumorTemplate> templates = contentService.findRumorTemplates(companyCode, rumor.direction());
+			RumorTemplate template = pick(templates, turn, index, companyCode, rumor.direction().name());
+			mine.add(new RumorReceivedPayload(turn, template.text()));
+		}
+		return mine;
+	}
+
+	/** defaultWeek가 있어도 아직 공개된 주차를 지나지 않았으면 숨긴다 (S2). */
+	private Set<String> defaultedCompaniesOf(MarketState state) {
+		Set<String> defaulted = new HashSet<>();
+		for (Map.Entry<String, Integer> entry : state.script().defaults().entrySet()) {
+			if (entry.getValue() <= state.revealedGlobalWeek()) {
+				defaulted.add(entry.getKey());
+			}
+		}
+		return defaulted;
+	}
+
 	/** F6-5: 부도가 공개되는 바로 그 틱에 알린다 — 검증 규칙상 한 판에 부도는 최대 1개지만, 방어적으로 전부 확인한다. */
 	private void notifyJustDefaulted(String roomId, GameScript script, int turn, int week) {
 		int globalWeek = (turn - 1) * GameLoopService.WEEKS_PER_TURN + week;
@@ -175,9 +255,21 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 	 * 하나를 제외해도 항상 고를 후보가 남는다.
 	 */
 	private void publishNews(String roomId, MarketState state, int turn) {
+		Map<String, Long> startPrices = turnStartPrices(state, turn); // 미공개 주차 가드 포함 — tradePrice와 같은 값
+		List<NewsItem> items = newsItemsOf(state, turn);
+		notifyRoom(roomBroadcaster, roomId, MarketEvents.NEWS_PUBLISHED,
+				new NewsPublishedPayload(turn, items, startPrices));
+	}
+
+	/**
+	 * 그 턴의 뉴스 항목(대상·방향·세기 선택 + 이미 부도난 회사 치환 + 문구 고르기)을 만든다.
+	 * publishNews(실제 방송)와 pastNewsOf(스냅샷 재구성)가 이 메서드 하나를 같이 써서, 나중에 선택
+	 * 규칙이 바뀌어도(예: #60처럼 치환 규칙 추가) 두 경로가 따로 고쳐지다 어긋나는 일이 없다
+	 * (리뷰에서 지적됨 — 전에는 반복문 전체가 두 곳에 복붙돼 있었다).
+	 */
+	private List<NewsItem> newsItemsOf(MarketState state, int turn) {
 		GameScript script = state.script();
 		List<NewsEvent> events = script.news().get(turn);
-		Map<String, Long> startPrices = turnStartPrices(state, turn); // 미공개 주차 가드 포함 — tradePrice와 같은 값
 		List<NewsItem> items = new ArrayList<>(events.size());
 		Set<String> usedTemplateIds = new HashSet<>();
 		for (NewsEvent event : events) {
@@ -191,8 +283,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView {
 					effective.target(), effective.targetId(), effective.direction(), effective.strength(),
 					template.headline(), template.body()));
 		}
-		notifyRoom(roomBroadcaster, roomId, MarketEvents.NEWS_PUBLISHED,
-				new NewsPublishedPayload(turn, items, startPrices));
+		return items;
 	}
 
 	/**

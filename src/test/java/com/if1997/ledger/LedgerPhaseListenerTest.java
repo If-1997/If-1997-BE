@@ -330,4 +330,29 @@ class LedgerPhaseListenerTest {
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.GAME_NOT_FOUND);
 	}
+
+	@Test
+	@DisplayName("key는 ledger이다")
+	void keyIsLedger() {
+		assertThat(listener.key()).isEqualTo("ledger");
+	}
+
+	@Test
+	@DisplayName("스냅샷은 viewPortfolio와 같은 모양으로 현금·보유·평가·총자산을 담는다")
+	void snapshotMatchesViewPortfolioShape() {
+		TestRoom room = startTrading(1, 0);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+
+		PortfolioResponse snapshot = (PortfolioResponse) listener.snapshotFor(room.roomId(), 0);
+		PortfolioResponse viewed = listener.viewPortfolio(TestRoom.principal(0), "game-1");
+
+		assertThat(snapshot).isEqualTo(viewed);
+	}
+
+	@Test
+	@DisplayName("시작하지 않은 방이면 null을 돌려준다")
+	void snapshotForUnknownRoomIsNull() {
+		assertThat(listener.snapshotFor("missing-room", 0)).isNull();
+	}
 }
