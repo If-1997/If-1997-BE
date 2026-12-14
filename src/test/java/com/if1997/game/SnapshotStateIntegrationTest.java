@@ -68,7 +68,7 @@ class SnapshotStateIntegrationTest {
 	private final MarketPhaseListener marketPhaseListener =
 			new MarketPhaseListener(fixedSeedGenerator, contentService, broadcaster);
 	private final LedgerPhaseListener ledgerPhaseListener =
-			new LedgerPhaseListener(marketPhaseListener, new CompanyService(new ObjectMapper()), gameRegistry);
+			new LedgerPhaseListener(marketPhaseListener, new CompanyService(new ObjectMapper()), gameRegistry, clock);
 	private final RankingService rankingService =
 			new RankingService(marketPhaseListener, ledgerPhaseListener, broadcaster, new GameResultStore());
 	private final ChatService chatService = new ChatService(roomRegistry, broadcaster, clock);

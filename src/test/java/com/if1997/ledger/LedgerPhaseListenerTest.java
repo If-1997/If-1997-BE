@@ -3,6 +3,9 @@ package com.if1997.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -32,7 +35,8 @@ class LedgerPhaseListenerTest {
 	/** GameRegistry 대신 테스트에서 gameId→RoomContext를 직접 채워 넣는 가짜 조회. */
 	private final Map<String, RoomContext> rooms = new HashMap<>();
 	private final LedgerPhaseListener listener = new LedgerPhaseListener(marketView,
-			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)));
+			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)),
+			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
 
 	private TestRoom startTrading(int turn, int... seatNumbers) {
 		TestRoom room = TestRoom.withSeats(seatNumbers);
@@ -329,6 +333,20 @@ class LedgerPhaseListenerTest {
 				.isInstanceOf(ApiException.class)
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.GAME_NOT_FOUND);
+	}
+
+	@Test
+	@DisplayName("release()를 부르면 정상 종료된 방의 장부 상태도 지워진다 (10a가 다 읽은 뒤에 부름)")
+	void releaseCleansUpStateOfANormallyEndedGame() {
+		TestRoom room = startTrading(1, 0);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 10);
+		listener.onGameEnd(room, false);
+
+		listener.release(room.roomId());
+
+		Portfolio portfolio = listener.portfolio(room.roomId(), 0);
+		assertThat(portfolio.cash()).isZero();
+		assertThat(portfolio.holdings()).isEmpty();
 	}
 
 	@Test

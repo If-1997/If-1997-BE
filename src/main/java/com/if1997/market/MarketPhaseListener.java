@@ -75,8 +75,9 @@ import com.if1997.market.dto.RumorReceivedPayload;
  * GameResultStore에 캐시돼 /result는 reveal()을 다시 안 부른다) 그 호출 순서(6→8→9→10a)가 이
  * 클래스의 onGameEnd "뒤"에 온다 — 같은 종료 처리 묶음 안에서 나보다 늦게 불리는 리스너가 아직 쓸
  * 데이터를, 내 onGameEnd에서 먼저 지워버릴 수는 없다는 뜻이다. 모든 리스너가 끝난 뒤에 정리할
- * 훅이 PhaseListener엔 없어서, 결국 정상 종료된 방은 서버가 떠 있는 동안 MarketState가 계속 남는다
- * (메모리 정리는 10a/12에서 다룰 문제). 중단(aborted=true)은 다르다 — RankingService가 그 경우
+ * 훅이 PhaseListener엔 없어서, 제일 마지막에 불리는 10a가 다 읽은 뒤 {@link #release}로 대신 정리한다
+ * ({@link com.if1997.contract.MarketView#release} 참고, 리뷰에서 지적되기 전까진 아무도 안 지워
+ * 서버가 떠 있는 동안 계속 쌓였다). 중단(aborted=true)은 다르다 — RankingService가 그 경우
  * reveal()을 아예 안 부르므로, 늦게 불리는 리스너가 쓸 데이터가 없어 바로 지워도 안전하다(리뷰에서
  * 제안받음) — {@link #onGameEnd} 구현 참고.
  */
@@ -441,10 +442,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 
 	@Override
 	public Reveal reveal(String roomId) {
-		MarketState state = requireState(roomId);
-		if (!state.isEnded()) {
-			throw new IllegalStateException("게임이 끝나기 전에는 reveal()을 호출할 수 없습니다: roomId=" + roomId);
-		}
+		MarketState state = requireEndedState(roomId, "reveal");
 		GameScript script = state.script();
 		List<Integer> seatNumbers = state.seatNumbers();
 		List<RevealedRumor> revealed = new ArrayList<>();
@@ -466,6 +464,29 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 			}
 		}
 		return new Reveal(script.scenario(), revealed);
+	}
+
+	@Override
+	public long seed(String roomId) {
+		return requireEndedState(roomId, "seed").seed();
+	}
+
+	/**
+	 * 정상 종료된 판은 onGameEnd에서 상태를 안 지우고 남겨 둔다(클래스 Javadoc 참고) — 9·10a가 다 읽고
+	 * 나면 10a가 이걸로 정리한다(리뷰에서 지적됨, 전엔 아무도 안 지워 서버가 떠 있는 동안 계속 쌓였다).
+	 */
+	@Override
+	public void release(String roomId) {
+		statesByRoomId.remove(roomId);
+	}
+
+	/** reveal()/seed() 둘 다 쓰는 "게임이 끝난 뒤에만" 가드. 리뷰에서 중복이 지적돼 공통 헬퍼로 뽑았다. */
+	private MarketState requireEndedState(String roomId, String methodName) {
+		MarketState state = requireState(roomId);
+		if (!state.isEnded()) {
+			throw new IllegalStateException("게임이 끝나기 전에는 " + methodName + "()을 호출할 수 없습니다: roomId=" + roomId);
+		}
+		return state;
 	}
 
 	private MarketState requireState(String roomId) {

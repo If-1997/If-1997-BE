@@ -46,10 +46,11 @@ API와 테이블은 `docs/PRD.md`에 있는 명세대로 만들고, 명세에 �
 
 ## 6. 실행과 검증
 
-<!-- TODO: DB·인프라 붙이면 로컬 전체 실행 명령(docker compose 등) 채우기 -->
+로컬 DB는 `docker compose up -d`로 띄웁니다 (Postgres, `docker-compose.yml`). `.env.example`을 복사해 `.env`를 만들고 `DB_URL=jdbc:postgresql://localhost:5432/if1997`과 원하는 `DB_USERNAME`/`DB_PASSWORD`(둘 다 docker-compose가 그대로 읽어 컨테이너 계정을 만드는 데 씀)를 채운 뒤 `SPRING_PROFILES_ACTIVE=local`로 실행합니다.
 
 | 작업 | 명령어 |
 | --- | --- |
+| 로컬 DB 실행 | `docker compose up -d` |
 | BE 빌드·테스트 | `./gradlew build` / `./gradlew test` |
 - 코드를 바꿨으면 관련 테스트를 돌리고 통과를 확인한 뒤 PR을 올립니다.
 - 시세 엔진을 바꿨으면 **같은 시드 → 같은 결과**인지 확인하는 테스트를 추가하거나 통과시킵니다.

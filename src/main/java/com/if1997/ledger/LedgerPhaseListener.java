@@ -1,5 +1,6 @@
 package com.if1997.ledger;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -45,7 +46,9 @@ import com.if1997.market.CompanyService;
  * onGameEnd가 이 리스너보다 늦게 불려({@link PhaseListenerOrder}의 LEDGER&lt;RANKING) 최종 순위를 계산할
  * 때 LedgerView로 이 판의 포트폴리오를 읽는데, 내가 먼저 지우면 그 조회가 비어 버린다
  * ({@link com.if1997.market.MarketPhaseListener}의 같은 순서 의존성과 같은 이유). 중단(aborted=true)이면
- * 9가 그 경로를 안 타므로 바로 지워도 안전하다. 정상 종료된 방의 메모리 정리는 10a/12에서 다룰 문제다.
+ * 9가 그 경로를 안 타므로 바로 지워도 안전하다. 정상 종료된 방은 제일 마지막에 불리는 10a가 다 읽은 뒤
+ * {@link #release}로 대신 정리한다({@link LedgerView#release} 참고, 리뷰에서 지적되기 전까진 아무도
+ * 안 지워 서버가 떠 있는 동안 계속 쌓였다).
  */
 @Service
 @Order(PhaseListenerOrder.LEDGER)
@@ -64,12 +67,15 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	private final MarketView marketView;
 	private final CompanyService companyService;
 	private final GameRoomLookup gameRoomLookup;
+	private final Clock clock;
 	private final ConcurrentMap<String, LedgerState> statesByRoomId = new ConcurrentHashMap<>();
 
-	public LedgerPhaseListener(MarketView marketView, CompanyService companyService, GameRoomLookup gameRoomLookup) {
+	public LedgerPhaseListener(MarketView marketView, CompanyService companyService, GameRoomLookup gameRoomLookup,
+			Clock clock) {
 		this.marketView = marketView;
 		this.companyService = companyService;
 		this.gameRoomLookup = gameRoomLookup;
+		this.clock = clock;
 	}
 
 	@Override
@@ -126,6 +132,11 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		return state == null ? List.of() : state.trades();
 	}
 
+	@Override
+	public void release(String roomId) {
+		statesByRoomId.remove(roomId);
+	}
+
 	// ===== SnapshotPart (12 새로고침 복구가 읽는다) =====
 
 	@Override
@@ -176,8 +187,10 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			Portfolio before = state.portfolioOf(seat);
 			Portfolio after = execute(before, companyCode, side, quantity, price, fee);
 			state.updatePortfolio(seat, after);
-			state.addTrade(new Trade(seat, turn, null, companyCode, side, Math.toIntExact(quantity), price, fee, false));
-			room.recordActivity(Instant.now());
+			Instant now = Instant.now(clock);
+			state.addTrade(new Trade(seat, turn, null, companyCode, side, Math.toIntExact(quantity), price, fee,
+					false, now));
+			room.recordActivity(now);
 
 			OrderResponse response = new OrderResponse(turn, price, fee, after);
 			state.rememberOrder(seat, clientOrderId, response);

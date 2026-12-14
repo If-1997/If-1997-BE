@@ -544,6 +544,37 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
+	@DisplayName("seed는 onGameStart에서 뽑은 값을 게임이 끝난 뒤에 그대로 돌려주고, 끝나기 전엔 예외가 난다")
+	void seedReturnsTheSameValueAfterTheGameEndsAndBlocksBeforeThat() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+
+		assertThatThrownBy(() -> listener.seed(FixedRoomContext.ROOM_ID)).isInstanceOf(IllegalStateException.class);
+
+		listener.onGameEnd(room, false);
+
+		long seed = listener.seed(FixedRoomContext.ROOM_ID);
+		assertThat(listener.seed(FixedRoomContext.ROOM_ID)).isEqualTo(seed);
+	}
+
+	@Test
+	@DisplayName("release()를 부르면 정상 종료된 방의 상태도 지워져 더 이상 조회가 안 된다 (10a가 다 읽은 뒤에 부름)")
+	void releaseCleansUpStateOfANormallyEndedGame() {
+		MarketPhaseListener listener = listener();
+		FixedRoomContext room = FixedRoomContext.twoPlayers();
+		listener.onGameStart(room, "game-1");
+		listener.onGameEnd(room, false);
+		assertThat(listener.seed(FixedRoomContext.ROOM_ID)).isNotNull();
+
+		listener.release(FixedRoomContext.ROOM_ID);
+
+		assertThatThrownBy(() -> listener.seed(FixedRoomContext.ROOM_ID))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("시작하지 않은 게임");
+	}
+
+	@Test
 	@DisplayName("중단(aborted)으로 끝나면 MarketState가 바로 정리돼 reveal()도 더 이상 안 된다")
 	void abortedGameCleansUpMarketStateImmediately() {
 		MarketPhaseListener listener = listener();

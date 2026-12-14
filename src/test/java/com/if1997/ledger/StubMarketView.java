@@ -41,4 +41,13 @@ class StubMarketView implements MarketView {
 	public Reveal reveal(String roomId) {
 		throw new UnsupportedOperationException("이 테스트에서는 쓰지 않는다.");
 	}
+
+	@Override
+	public long seed(String roomId) {
+		throw new UnsupportedOperationException("이 테스트에서는 쓰지 않는다.");
+	}
+
+	@Override
+	public void release(String roomId) {
+	}
 }
