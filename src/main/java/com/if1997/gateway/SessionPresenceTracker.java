@@ -1,0 +1,125 @@
+package com.if1997.gateway;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.event.EventListener;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.messaging.SessionConnectedEvent;
+import org.springframework.web.socket.messaging.SessionDisconnectEvent;
+
+import com.if1997.contract.SessionPresenceListener;
+import com.if1997.contract.model.Principal;
+
+/**
+ * 세션이 열리고 닫히는 것을 사람 기준으로 세어, 첫 세션과 마지막 세션일 때만 SessionPresenceListener에 알린다 (F2-3).
+ * 연결이 끊기는 것은 클라이언트가 닫았을 때뿐 아니라, 하트비트를 놓쳐 서버가 닫았을 때도 같은 이벤트로 온다.
+ * 같은 세션의 닫힘 이벤트가 두 번 와도 한 번만 센다.
+ *
+ * 연결 이벤트(SessionConnectedEvent)와 닫힘 이벤트(SessionDisconnectEvent)는 서로 다른 스레드에서 발행되어
+ * 순서가 보장되지 않는다. 닫힘이 먼저 처리되면 그 세션을 잠깐 기억해 두었다가, 뒤늦게 온 연결 이벤트를 무시한다.
+ * 그렇게 하지 않으면 이미 닫힌 세션이 열린 것으로 세어져, 그 사람은 끊김 알림을 다시 받지 못하고 계속 접속 중으로 남는다.
+ *
+ * 이 클래스는 Seat.connected를 바꾸지 않는다. 그건 알림을 받는 방 모듈이 한다.
+ */
+@Component
+public class SessionPresenceTracker {
+
+	private static final Logger log = LoggerFactory.getLogger(SessionPresenceTracker.class);
+
+	/**
+	 * 먼저 닫힌 세션을 기억해 두는 시간. 두 이벤트가 처리되는 시간 차이는 이보다 훨씬 짧다.
+	 * 연결 이벤트가 오지 않은 채 닫힌 세션(STOMP 연결 전에 끊긴 경우)도 기억하므로, 이 시간이 지나면 지워 쌓이지 않게 한다.
+	 */
+	static final Duration EARLY_CLOSE_MEMORY = Duration.ofMinutes(1);
+
+	private final ObjectProvider<SessionPresenceListener> listeners;
+	private final Clock clock;
+	private final Map<String, String> identityKeyBySessionId = new HashMap<>();
+	private final Map<String, Integer> sessionCountByIdentityKey = new HashMap<>();
+	/** 닫힘 이벤트가 연결 이벤트보다 먼저 온 세션과 그 시각. 넣은 순서대로 두어 오래된 것부터 지운다. */
+	private final Map<String, Instant> earlyClosedAtBySessionId = new LinkedHashMap<>();
+
+	public SessionPresenceTracker(ObjectProvider<SessionPresenceListener> listeners, Clock clock) {
+		this.listeners = listeners;
+		this.clock = clock;
+	}
+
+	@EventListener
+	public void onSessionConnected(SessionConnectedEvent event) {
+		if (!(event.getUser() instanceof GatewayUser user)) {
+			return;
+		}
+		String sessionId = SimpMessageHeaderAccessor.wrap(event.getMessage()).getSessionId();
+		if (sessionId == null) {
+			return;
+		}
+		String identityKey = user.principal().identityKey();
+		synchronized (this) {
+			forgetExpiredEarlyCloses(clock.instant());
+			if (earlyClosedAtBySessionId.remove(sessionId) != null) {
+				return;
+			}
+			if (identityKeyBySessionId.putIfAbsent(sessionId, identityKey) != null) {
+				return;
+			}
+			int count = sessionCountByIdentityKey.merge(identityKey, 1, Integer::sum);
+			if (count == 1) {
+				notifyListeners(listener -> listener.onConnected(user.principal()), user.principal(), "연결");
+			}
+		}
+	}
+
+	@EventListener
+	public void onSessionDisconnect(SessionDisconnectEvent event) {
+		if (!(event.getUser() instanceof GatewayUser user)) {
+			return;
+		}
+		synchronized (this) {
+			Instant now = clock.instant();
+			forgetExpiredEarlyCloses(now);
+			String identityKey = identityKeyBySessionId.remove(event.getSessionId());
+			if (identityKey == null) {
+				earlyClosedAtBySessionId.putIfAbsent(event.getSessionId(), now);
+				return;
+			}
+			int count = sessionCountByIdentityKey.merge(identityKey, -1, Integer::sum);
+			if (count <= 0) {
+				sessionCountByIdentityKey.remove(identityKey);
+				notifyListeners(listener -> listener.onDisconnected(user.principal()), user.principal(), "끊김");
+			}
+		}
+	}
+
+	/** 오래된 것부터 지운다. 넣은 순서대로 쌓이므로 아직 지나지 않은 것을 만나면 멈춘다. */
+	private void forgetExpiredEarlyCloses(Instant now) {
+		Iterator<Instant> iterator = earlyClosedAtBySessionId.values().iterator();
+		while (iterator.hasNext()) {
+			if (iterator.next().plus(EARLY_CLOSE_MEMORY).isAfter(now)) {
+				return;
+			}
+			iterator.remove();
+		}
+	}
+
+	private void notifyListeners(java.util.function.Consumer<SessionPresenceListener> call, Principal principal,
+			String what) {
+		for (SessionPresenceListener listener : listeners.orderedStream().toList()) {
+			try {
+				call.accept(listener);
+			} catch (RuntimeException e) {
+				log.warn("접속 {} 알림 처리 실패: principal={}, listener={}", what, principal.identityKey(),
+						listener.getClass().getName(), e);
+			}
+		}
+	}
+}
