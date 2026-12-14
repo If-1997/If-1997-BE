@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -30,6 +35,7 @@ class SessionPresenceTrackerTest {
 	private static final Principal BOB = new Principal(PrincipalType.GUEST, "bob", "밥");
 
 	private final List<String> calls = new ArrayList<>();
+	private final MutableClock clock = new MutableClock(Instant.parse("2026-12-14T00:00:00Z"));
 	private SessionPresenceTracker tracker;
 
 	@BeforeEach
@@ -48,7 +54,7 @@ class SessionPresenceTrackerTest {
 		};
 		ObjectProvider<SessionPresenceListener> provider = mock(ObjectProvider.class);
 		when(provider.orderedStream()).thenAnswer(invocation -> Stream.of(listener));
-		tracker = new SessionPresenceTracker(provider);
+		tracker = new SessionPresenceTracker(provider, clock);
 	}
 
 	@Test
@@ -124,6 +130,38 @@ class SessionPresenceTrackerTest {
 	}
 
 	@Test
+	@DisplayName("닫힘이 연결보다 먼저 처리돼도 닫힌 세션을 열린 것으로 세지 않는다")
+	void connect_isIgnored_whenSessionAlreadyClosed() {
+		tracker.onSessionDisconnect(disconnected("s1", ALICE));
+		tracker.onSessionConnected(connected("s1", ALICE));
+
+		assertThat(calls).isEmpty();
+	}
+
+	@Test
+	@DisplayName("닫힘이 먼저 처리된 세션이 있어도 그 사람의 다음 연결과 끊김은 정상으로 알린다")
+	void connect_notifiesNormally_afterSessionClosedBeforeConnected() {
+		tracker.onSessionDisconnect(disconnected("s1", ALICE));
+		tracker.onSessionConnected(connected("s1", ALICE));
+
+		tracker.onSessionConnected(connected("s2", ALICE));
+		tracker.onSessionDisconnect(disconnected("s2", ALICE));
+
+		assertThat(calls).containsExactly("connected:alice", "disconnected:alice");
+	}
+
+	@Test
+	@DisplayName("먼저 닫힌 세션의 기록은 정해진 시간이 지나면 지운다")
+	void connect_isCounted_whenEarlyCloseRecordHasExpired() {
+		tracker.onSessionDisconnect(disconnected("s1", ALICE));
+		clock.advance(SessionPresenceTracker.EARLY_CLOSE_MEMORY.plusSeconds(1));
+
+		tracker.onSessionConnected(connected("s1", ALICE));
+
+		assertThat(calls).containsExactly("connected:alice");
+	}
+
+	@Test
 	@DisplayName("인증된 사용자가 없는 이벤트는 무시한다")
 	void events_areIgnored_whenUserIsNotGatewayUser() {
 		Message<byte[]> message = message(StompCommand.CONNECTED, "s1");
@@ -151,7 +189,7 @@ class SessionPresenceTrackerTest {
 		};
 		ObjectProvider<SessionPresenceListener> provider = mock(ObjectProvider.class);
 		when(provider.orderedStream()).thenAnswer(invocation -> Stream.of(failing));
-		SessionPresenceTracker failingTracker = new SessionPresenceTracker(provider);
+		SessionPresenceTracker failingTracker = new SessionPresenceTracker(provider, clock);
 
 		failingTracker.onSessionConnected(connected("s1", ALICE));
 		failingTracker.onSessionDisconnect(disconnected("s1", ALICE));
@@ -172,5 +210,34 @@ class SessionPresenceTrackerTest {
 		StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
 		accessor.setSessionId(sessionId);
 		return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+	}
+
+	/** 시간을 직접 앞으로 보낼 수 있는 시계. */
+	private static final class MutableClock extends Clock {
+
+		private Instant now;
+
+		MutableClock(Instant now) {
+			this.now = now;
+		}
+
+		void advance(Duration duration) {
+			now = now.plus(duration);
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return ZoneOffset.UTC;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			return this;
+		}
+
+		@Override
+		public Instant instant() {
+			return now;
+		}
 	}
 }
