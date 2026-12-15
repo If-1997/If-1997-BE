@@ -106,15 +106,16 @@ class SocialMembers {
 	record RenameResult(Account account, boolean changed) {}
 
 	RenameResult rename(long user, String nickname) {
-		String name = AuthController.validNickname(nickname);
+		String name = AuthController.normalizeNickname(nickname);
 		try {
 			return transaction.execute(status -> {
 				lock(user);
 				Account current = account(user);
-				// 이전 가입자의 저장된 닉네임은 분해형일 수 있다.
+				// 이전 규칙으로 허용된 분해형 한 글자도 그대로 유지할 때는 변경으로 처리하지 않는다.
 				if (AuthController.normalizeNickname(current.nickname()).equals(name)) {
 					return new RenameResult(current, false);
 				}
+				AuthController.validateNormalizedNickname(name);
 				Instant now = clock.instant();
 				if (current.nicknameChangeAllowedAt() != null && now.isBefore(current.nicknameChangeAllowedAt())) {
 					throw new ApiException(ErrorCode.NICKNAME_COOLDOWN);

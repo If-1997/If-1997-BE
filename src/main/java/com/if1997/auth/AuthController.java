@@ -114,21 +114,25 @@ public class AuthController {
 	}
 
 	static String normalizeNickname(String nickname) {
-		return Normalizer.normalize(nickname.strip(), Normalizer.Form.NFC);
-	}
-
-	/** 한글 자모 입력 방식에 관계없이 NFC로 조합한 이름의 코드 포인트 수를 검사한다. */
-	static String validNickname(String nickname) {
 		if (nickname == null) {
 			throw invalidNickname();
 		}
+		return Normalizer.normalize(nickname.strip(), Normalizer.Form.NFC);
+	}
+
+	static String validNickname(String nickname) {
 		String normalized = normalizeNickname(nickname);
+		validateNormalizedNickname(normalized);
+		return normalized;
+	}
+
+	/** 한글 자모 입력 방식에 관계없이 NFC로 조합한 이름의 코드 포인트 수를 검사한다. */
+	static void validateNormalizedNickname(String normalized) {
 		int length = normalized.codePointCount(0, normalized.length());
 		if (length < NICKNAME_MIN_LENGTH || length > NICKNAME_MAX_LENGTH
 				|| normalized.codePoints().anyMatch(Character::isISOControl)) {
 			throw invalidNickname();
 		}
-		return normalized;
 	}
 
 	private static ApiException invalidNickname() {

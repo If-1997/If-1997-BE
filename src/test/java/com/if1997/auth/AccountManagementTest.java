@@ -17,6 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.net.URI;
 import java.text.Normalizer;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -35,6 +37,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -46,9 +51,11 @@ import org.springframework.web.context.WebApplicationContext;
 
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.PendingGameResults;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
+import com.if1997.game.MutableClock;
 import com.if1997.game.QueuedResultGame;
 import com.if1997.room.RoomRegistry;
 import com.if1997.stats.StatsService;
@@ -134,6 +141,34 @@ class AccountManagementTest {
 		assertThat(members.account(id)).isEqualTo(changed);
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM nickname_history WHERE user_id = ?", Long.class, id))
 				.isEqualTo(1L);
+	}
+
+	@Test
+	@DisplayName("이전 규칙으로 가입한 분해형 한 글자를 유지하면 서버 세션은 원래 시각에 만료된다")
+	void preservesLegacyNicknameWithoutExtendingSession() {
+		var user = members.findOrCreate(GOOGLE, "legacy-nfd", "기존분해형");
+		long id = Long.parseLong(user.id());
+		String legacy = Normalizer.normalize("가", Normalizer.Form.NFD);
+		jdbc.update("UPDATE users SET nickname = ?, nickname_key = ? WHERE id = ?", legacy, "가", id);
+		var principal = members.find(GOOGLE, "legacy-nfd").orElseThrow();
+		var clock = new MutableClock(Instant.now());
+		var service = new JwtService(context.getBean(JwtEncoder.class), context.getBean(JwtDecoder.class),
+				context.getBean(AuthProperties.class), clock);
+		var controller = new AccountController(members, service, rooms, flows, client,
+				new LoginRateLimiter(clock), context.getBean(PendingGameResults.class));
+		var session = service.authenticate(service.issue(principal)).orElseThrow();
+		var auth = UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of());
+		auth.setDetails(session);
+
+		clock.set(clock.instant().plus(Duration.ofMinutes(29)));
+		var response = controller.rename(auth, new AccountController.Rename("가"));
+		assertThat(response.getBody()).isEqualTo(members.account(id));
+		assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE)).isNull();
+		assertThat(members.account(id).nickname()).isEqualTo(legacy);
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> members.rename(id, "나"))
+				.isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
+		clock.set(clock.instant().plus(Duration.ofMinutes(1)));
+		assertThat(service.active(session)).isFalse();
 	}
 
 	@Test
