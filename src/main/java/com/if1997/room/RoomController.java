@@ -12,9 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.if1997.contract.CurrentPrincipalProvider;
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
-import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
-import com.if1997.contract.model.PrincipalType;
 import com.if1997.room.dto.CreateRoomRequest;
 import com.if1997.room.dto.CreateRoomResponse;
 import com.if1997.room.dto.JoinRoomResponse;
@@ -42,9 +40,6 @@ public class RoomController {
 			throw new ApiException(ErrorCode.INVALID_REQUEST, "mode는 SINGLE 또는 MULTI여야 합니다.");
 		}
 		Principal creator = currentPrincipalProvider.current();
-		if (request.mode() == GameMode.MULTI && creator.type() != PrincipalType.USER) {
-			throw new ApiException(ErrorCode.LOGIN_REQUIRED);
-		}
 		Room room = roomService.createRoom(creator, request.mode());
 		return CreateRoomResponse.from(room);
 	}

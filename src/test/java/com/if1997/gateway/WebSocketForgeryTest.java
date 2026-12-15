@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
-import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -84,7 +83,7 @@ class WebSocketForgeryTest {
 	@Test
 	@DisplayName("참가자가 방 토픽으로 직접 발행해도 구독자는 받지 못한다")
 	void send_isNotDelivered_whenParticipantPublishesToRoomTopic() throws Exception {
-		Principal host = new Principal(PrincipalType.GUEST, UUID.randomUUID().toString(), "방장");
+		Principal host = new Principal(PrincipalType.USER, "78040", "방장");
 		Room room = roomService.createRoom(host, GameMode.MULTI);
 		WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
 		client.setMessageConverter(new RawTextConverter());

@@ -137,8 +137,8 @@ class StompRoomBroadcasterDeliveryTest {
 	@Test
 	@DisplayName("방 전체 이벤트는 그 방 구독자에게만 순서대로 도착하고 다른 방에는 가지 않는다")
 	void toRoom_reachesOnlySameRoomSubscribers_whenTwoRoomsAreSubscribed() throws Exception {
-		Principal hostA = newGuest("A방장");
-		Principal hostB = newGuest("B방장");
+		Principal hostA = new Principal(PrincipalType.USER, "78010", "A방장");
+		Principal hostB = new Principal(PrincipalType.USER, "78011", "B방장");
 		Room roomA = roomService.createRoom(hostA, GameMode.MULTI);
 		Room roomB = roomService.createRoom(hostB, GameMode.MULTI);
 		EventCollector collectorA = new EventCollector();
@@ -168,7 +168,7 @@ class StompRoomBroadcasterDeliveryTest {
 	@Test
 	@DisplayName("개인 이벤트는 그 자리의 사람에게만 도착하고 방 번호에 영향을 주지 않는다")
 	void toSeat_reachesOnlyThatSeat_whenTwoPlayersAreSubscribed() throws Exception {
-		Principal host = newGuest("방장");
+		Principal host = new Principal(PrincipalType.USER, "78012", "방장");
 		Principal guest = newGuest("손님");
 		Room room = roomService.createRoom(host, GameMode.MULTI);
 		roomService.joinByInviteCode(guest, room.inviteCode());

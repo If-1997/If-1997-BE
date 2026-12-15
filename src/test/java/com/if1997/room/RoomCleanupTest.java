@@ -45,6 +45,10 @@ class RoomCleanupTest {
 	private final RoomService service = new RoomService(
 			registry, codesInOrder("ABC234", "DEF567", "GHJ892"), broadcaster, clock);
 
+	private static Principal member(String id) {
+		return new Principal(PrincipalType.USER, id, "회원" + id);
+	}
+
 	private static Principal guest(String id) {
 		return new Principal(PrincipalType.GUEST, id, "손님" + id);
 	}
@@ -98,7 +102,7 @@ class RoomCleanupTest {
 
 	@Test
 	void 마지막_사람이_나가면_방과_초대_코드를_더_찾을_수_없다() {
-		Principal host = guest("host");
+		Principal host = member("host");
 		Principal player = guest("b");
 		Room room = service.createRoom(host, GameMode.MULTI);
 		service.joinByInviteCode(player, "ABC234");
@@ -119,7 +123,7 @@ class RoomCleanupTest {
 
 	@Test
 	void 한_명이라도_남아_있으면_방은_그대로다() {
-		Principal host = guest("host");
+		Principal host = member("host");
 		Room room = service.createRoom(host, GameMode.MULTI);
 		service.joinByInviteCode(guest("b"), "ABC234");
 
@@ -143,7 +147,7 @@ class RoomCleanupTest {
 
 	@Test
 	void 사라진_방에서_나간_사람은_새_방을_만들_수_있다() {
-		Principal host = guest("host");
+		Principal host = member("host");
 		Room room = service.createRoom(host, GameMode.MULTI);
 		service.leave(host, room.roomId());
 
@@ -159,7 +163,7 @@ class RoomCleanupTest {
 			RoomRegistry roundRegistry = new RoomRegistry();
 			RoomService roundService = new RoomService(
 					roundRegistry, codesInOrder("ABC234"), new RecordingRoomBroadcaster(), clock);
-			Principal host = guest("host");
+			Principal host = member("host");
 			Principal joiner = guest("b");
 			Room room = roundService.createRoom(host, GameMode.MULTI);
 
@@ -248,8 +252,8 @@ class RoomCleanupTest {
 
 	@Test
 	void 같이_하기_방은_24시간이_지나도_정리하지_않는다() {
-		Room lobby = service.createRoom(guest("a"), GameMode.MULTI);
-		Room playing = service.createRoom(guest("b"), GameMode.MULTI);
+		Room lobby = service.createRoom(member("a"), GameMode.MULTI);
+		Room playing = service.createRoom(member("b"), GameMode.MULTI);
 		service.joinByInviteCode(guest("c"), playing.inviteCode());
 		markPlaying(playing);
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT.multipliedBy(3));
@@ -265,7 +269,7 @@ class RoomCleanupTest {
 		Room old = service.createRoom(guest("a"), GameMode.SINGLE);
 		clock.advance(Duration.ofHours(12));
 		Room fresh = service.createRoom(guest("b"), GameMode.SINGLE);
-		Room multi = service.createRoom(guest("c"), GameMode.MULTI);
+		Room multi = service.createRoom(member("c"), GameMode.MULTI);
 		clock.advance(Duration.ofHours(12));
 
 		int closed = service.closeIdleSingleRooms();
@@ -300,7 +304,7 @@ class RoomCleanupTest {
 
 	@Test
 	void 마지막_사람이_나가서_사라질_때는_받을_사람이_없으므로_ROOM_CLOSED를_보내지_않는다() {
-		Principal host = guest("host");
+		Principal host = member("host");
 		Room room = service.createRoom(host, GameMode.MULTI);
 		broadcaster.clear();
 
@@ -382,10 +386,10 @@ class RoomCleanupTest {
 					room.recordActivity(clock.instant()); // 락 밖이면 예외가 나서 아래 기록이 남지 않는다
 					closed.add(room.roomId() + ":" + room.isClosed() + ":" + registry.findById(room.roomId()).isEmpty());
 				}));
-		Room lobby = notifying.createRoom(guest("a"), GameMode.MULTI);
+		Room lobby = notifying.createRoom(member("a"), GameMode.MULTI);
 		Room idle = notifying.createRoom(guest("b"), GameMode.SINGLE);
 
-		notifying.leave(guest("a"), lobby.roomId());
+		notifying.leave(member("a"), lobby.roomId());
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
 		notifying.closeIdleSingleRooms();
 
@@ -468,8 +472,8 @@ class RoomCleanupTest {
 
 	@Test
 	void 같이_하기_방은_포기할_수_없고_방과_자리는_그대로다() {
-		Room lobby = service.createRoom(guest("a"), GameMode.MULTI);
-		Room playing = service.createRoom(guest("b"), GameMode.MULTI);
+		Room lobby = service.createRoom(member("a"), GameMode.MULTI);
+		Room playing = service.createRoom(member("b"), GameMode.MULTI);
 		service.joinByInviteCode(guest("c"), playing.inviteCode());
 		markPlaying(playing);
 		broadcaster.clear();
@@ -483,7 +487,7 @@ class RoomCleanupTest {
 		assertThat(registry.findAll()).containsExactlyInAnyOrder(lobby, playing);
 		assertThat(lobby.seats()).hasSize(1);
 		assertThat(playing.seats()).hasSize(2);
-		assertThat(registry.roomIdOfMember(guest("b").identityKey())).contains(playing.roomId());
+		assertThat(registry.roomIdOfMember(member("b").identityKey())).contains(playing.roomId());
 		assertThat(broadcaster.sent()).isEmpty();
 	}
 

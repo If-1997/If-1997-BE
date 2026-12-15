@@ -68,7 +68,7 @@ class GameLoopServiceTest {
 	void 방장이_시작하면_PLAYING이_되고_GAME_STARTED와_1턴_NEWS가_차례로_나간다() {
 		Room room = f.multiRoom(2);
 
-		String gameId = f.service.start(guest("0"), room.roomId());
+		String gameId = f.service.start(GameLoopFixture.host(), room.roomId());
 
 		assertThat(gameId).isNotBlank();
 		assertThat(room.status()).isEqualTo(RoomStatus.PLAYING);
@@ -79,7 +79,7 @@ class GameLoopServiceTest {
 				.containsExactly(GameEvents.GAME_STARTED, GameEvents.PHASE_CHANGED);
 		assertThat(gameEvents.get(0).roomId()).isEqualTo(room.roomId());
 		assertThat(gameEvents.get(0).payload()).isEqualTo(new GameStartedPayload(gameId, List.of(
-				new SeatSummary(0, "손님0"), new SeatSummary(1, "손님1"))));
+				new SeatSummary(0, "방장"), new SeatSummary(1, "손님1"))));
 		assertThat(gameEvents.get(1).payload())
 				.isEqualTo(new PhaseChangedPayload(1, Phase.NEWS, NOW.plus(NEWS).toEpochMilli()));
 	}
@@ -98,7 +98,7 @@ class GameLoopServiceTest {
 	void 같이_하기에서_1명이면_NOT_ENOUGH_PLAYERS로_거절한다() {
 		Room room = f.multiRoom(1);
 
-		assertThatThrownBy(() -> f.service.start(guest("0"), room.roomId()))
+		assertThatThrownBy(() -> f.service.start(GameLoopFixture.host(), room.roomId()))
 				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.NOT_ENOUGH_PLAYERS));
 		assertThat(room.status()).isEqualTo(RoomStatus.LOBBY);
 		assertThat(f.timer.pending()).isEmpty();
@@ -108,7 +108,7 @@ class GameLoopServiceTest {
 	void 같이_하기는_4명까지_시작할_수_있다() {
 		Room room = f.multiRoom(4);
 
-		f.service.start(guest("0"), room.roomId());
+		f.service.start(GameLoopFixture.host(), room.roomId());
 
 		assertThat(room.status()).isEqualTo(RoomStatus.PLAYING);
 	}
@@ -129,9 +129,9 @@ class GameLoopServiceTest {
 	@Test
 	void 이미_시작한_방을_다시_시작하면_GAME_ALREADY_STARTED() {
 		Room room = f.multiRoom(2);
-		f.service.start(guest("0"), room.roomId());
+		f.service.start(GameLoopFixture.host(), room.roomId());
 
-		assertThatThrownBy(() -> f.service.start(guest("0"), room.roomId()))
+		assertThatThrownBy(() -> f.service.start(GameLoopFixture.host(), room.roomId()))
 				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.GAME_ALREADY_STARTED));
 		assertThat(f.sent(GameEvents.GAME_STARTED)).hasSize(1);
 	}
@@ -220,8 +220,8 @@ class GameLoopServiceTest {
 		f.startMulti(2);
 		f.timer.advance(Duration.ofHours(1));
 
-		assertThatCode(() -> f.roomService.createRoom(guest("0"), GameMode.SINGLE)).doesNotThrowAnyException();
-		assertThatCode(() -> f.roomService.createRoom(guest("1"), GameMode.MULTI)).doesNotThrowAnyException();
+		assertThatCode(() -> f.roomService.createRoom(GameLoopFixture.host(), GameMode.MULTI)).doesNotThrowAnyException();
+		assertThatCode(() -> f.roomService.createRoom(guest("1"), GameMode.SINGLE)).doesNotThrowAnyException();
 	}
 
 	@Test
@@ -395,7 +395,7 @@ class GameLoopServiceTest {
 		assertThat(f.state(gameId).turn()).isEqualTo(2);
 		assertThat(f.state(gameId).phase()).isEqualTo(Phase.TRADING);
 
-		assertThatThrownBy(() -> f.service.ready(guest("0"), gameId, "late", 1, true))
+		assertThatThrownBy(() -> f.service.ready(GameLoopFixture.host(), gameId, "late", 1, true))
 				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PHASE_CLOSED));
 		assertThat(f.state(gameId).readySeats()).isEmpty();
 	}
@@ -416,7 +416,7 @@ class GameLoopServiceTest {
 		String gameId = f.startMulti(2);
 		f.timer.advance(Duration.ofHours(1));
 
-		assertThatThrownBy(() -> f.service.ready(guest("0"), gameId, "r1", 10, true))
+		assertThatThrownBy(() -> f.service.ready(GameLoopFixture.host(), gameId, "r1", 10, true))
 				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PHASE_CLOSED));
 	}
 
@@ -503,7 +503,7 @@ class GameLoopServiceTest {
 				}, new RecordingPhaseListener.Ledger(calls)), fx.timer, fx.clock, GameLoopFixture.PROPERTIES);
 		Room room = fx.multiRoom(2);
 
-		String gameId = service.start(guest("0"), room.roomId());
+		String gameId = service.start(GameLoopFixture.host(), room.roomId());
 		fx.timer.advance(Duration.ofHours(1));
 
 		assertThat(calls).contains("8:phase:1:NEWS", "8:phase:10:PLAYBACK", "6:end:false", "8:end:false");
@@ -592,7 +592,7 @@ class GameLoopServiceTest {
 	void 대기실_방이_정리돼도_게임_루프는_아무것도_하지_않는다() {
 		Room room = f.multiRoom(1);
 
-		f.roomService.leave(guest("0"), room.roomId());
+		f.roomService.leave(GameLoopFixture.host(), room.roomId());
 
 		assertThat(room.isClosed()).isTrue();
 		assertThat(f.calls).isEmpty();

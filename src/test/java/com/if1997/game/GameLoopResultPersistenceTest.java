@@ -89,7 +89,9 @@ class GameLoopResultPersistenceTest {
 		GameLoopService service = new GameLoopService(roomRegistry, roomService, gameRegistry, roomBroadcaster,
 				realListeners, timer, clock, properties);
 
-		Principal host = guest("p0");
+		jdbcTemplate.update("INSERT INTO users (id, oauth_provider, oauth_id, nickname, created_at) VALUES (?, ?, ?, ?, ?)",
+				750078L, "NAVER", "game-loop-host", "p0", clock.instant());
+		Principal host = new Principal(PrincipalType.USER, "750078", "p0");
 		Room room = roomService.createRoom(host, GameMode.MULTI);
 		roomService.joinByInviteCode(guest("p1"), room.inviteCode());
 		String gameId = service.start(host, room.roomId());

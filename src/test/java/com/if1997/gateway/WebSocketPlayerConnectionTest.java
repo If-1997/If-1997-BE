@@ -126,7 +126,7 @@ class WebSocketPlayerConnectionTest {
 	@Test
 	@DisplayName("자리가 여럿인 방에서 한 명만 끊겨도 그 자리만 바뀐다")
 	void disconnectOfOneSeatDoesNotAffectOtherSeatsInTheRoom() throws Exception {
-		Principal host = newGuest("방장");
+		Principal host = new Principal(PrincipalType.USER, "78030", "방장");
 		Principal guest = newGuest("손님2");
 		Room room = roomService.createRoom(host, GameMode.MULTI);
 		roomService.joinByInviteCode(guest, room.inviteCode());

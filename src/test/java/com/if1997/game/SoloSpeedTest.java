@@ -206,7 +206,7 @@ class SoloSpeedTest extends GameLoopFixture {
 				.isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_IN_GAME));
 		var multi = new GameLoopFixture();
 		String other = multi.startMulti(2);
-		assertThatThrownBy(() -> multi.service.changeSpeed(guest("0"), other, "multi", 2))
+		assertThatThrownBy(() -> multi.service.changeSpeed(GameLoopFixture.host(), other, "multi", 2))
 				.isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
 	}
 }

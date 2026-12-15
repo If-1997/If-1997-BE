@@ -62,9 +62,13 @@ class GameLoopFixture {
 		return new Principal(PrincipalType.GUEST, id, "손님" + id);
 	}
 
-	/** guest("0")이 방장인 같이 하기 방에 players명을 앉힌다. 자리 번호는 guest("i")가 i번이다. */
+	static Principal host() {
+		return new Principal(PrincipalType.USER, "1", "방장");
+	}
+
+	/** 회원 방장은 0번, 손님은 1번부터 앉힌다. */
 	Room multiRoom(int players) {
-		Room room = roomService.createRoom(guest("0"), GameMode.MULTI);
+		Room room = roomService.createRoom(host(), GameMode.MULTI);
 		for (int i = 1; i < players; i++) {
 			roomService.joinByInviteCode(guest(String.valueOf(i)), room.inviteCode());
 		}
@@ -75,10 +79,10 @@ class GameLoopFixture {
 		return roomService.createRoom(guest("0"), GameMode.SINGLE);
 	}
 
-	/** 방장(guest("0"))이 시작한 같이 하기 게임의 gameId. */
+	/** 회원 방장이 시작한 같이 하기 게임의 gameId. */
 	String startMulti(int players) {
 		Room room = multiRoom(players);
-		return service.start(guest("0"), room.roomId());
+		return service.start(host(), room.roomId());
 	}
 
 	GameLoopState state(String gameId) {
@@ -95,6 +99,7 @@ class GameLoopFixture {
 	}
 
 	void ready(String gameId, int seat, String requestId, boolean ready) {
-		service.ready(guest(String.valueOf(seat)), gameId, requestId, state(gameId).turn(), ready);
+		Principal player = roomOf(gameId).seats().get(seat).principal();
+		service.ready(player, gameId, requestId, state(gameId).turn(), ready);
 	}
 }

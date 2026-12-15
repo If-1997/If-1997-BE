@@ -95,16 +95,16 @@ class SnapshotStateIntegrationTest {
 	@Test
 	@DisplayName("새로고침 복구: 입장 → 시작 → NEWS 경과 → 준비 완료 → 지켜보기 10틱 뒤 각 자리의 /state가 자기 몫만 담는다")
 	void stateReflectsEachSeatsOwnViewAfterNewsAndSomePlayback() {
-		Room room = roomService.createRoom(guest("0"), GameMode.MULTI);
+		Room room = roomService.createRoom(GameLoopFixture.host(), GameMode.MULTI);
 		roomService.joinByInviteCode(guest("1"), room.inviteCode());
-		String gameId = gameLoopService.start(guest("0"), room.roomId());
+		String gameId = gameLoopService.start(GameLoopFixture.host(), room.roomId());
 
 		timer.advance(PROPERTIES.newsDuration());
-		gameLoopService.ready(guest("0"), gameId, "ready-0", 1, true);
+		gameLoopService.ready(GameLoopFixture.host(), gameId, "ready-0", 1, true);
 		gameLoopService.ready(guest("1"), gameId, "ready-1", 1, true);
 		timer.advance(PROPERTIES.playbackDuration().multipliedBy(10).dividedBy(GameLoopService.WEEKS_PER_TURN));
 
-		GameStateResponse stateForSeat0 = gameStateService.stateOf(guest("0"), gameId);
+		GameStateResponse stateForSeat0 = gameStateService.stateOf(GameLoopFixture.host(), gameId);
 		GameStateResponse stateForSeat1 = gameStateService.stateOf(guest("1"), gameId);
 
 		assertThat(stateForSeat0.loop()).isNotNull();
@@ -122,9 +122,9 @@ class SnapshotStateIntegrationTest {
 	@Test
 	@DisplayName("참가자가 아니면 NOT_IN_GAME을 받는다")
 	void stateRejectsANonParticipant() {
-		Room room = roomService.createRoom(guest("0"), GameMode.MULTI);
+		Room room = roomService.createRoom(GameLoopFixture.host(), GameMode.MULTI);
 		roomService.joinByInviteCode(guest("1"), room.inviteCode());
-		String gameId = gameLoopService.start(guest("0"), room.roomId());
+		String gameId = gameLoopService.start(GameLoopFixture.host(), room.roomId());
 
 		assertThatThrownBy(() -> gameStateService.stateOf(guest("stranger"), gameId))
 				.isInstanceOf(ApiException.class)

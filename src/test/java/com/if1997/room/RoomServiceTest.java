@@ -50,6 +50,10 @@ class RoomServiceTest {
 		return new RoomService(registry, generator, broadcaster, FIXED_CLOCK);
 	}
 
+	private static Principal member(String id) {
+		return new Principal(PrincipalType.USER, id, "회원" + id);
+	}
+
 	private static Principal guest(String id) {
 		return new Principal(PrincipalType.GUEST, id, "손님" + id);
 	}
@@ -63,7 +67,7 @@ class RoomServiceTest {
 	@Test
 	void 같이_하기_방을_만들면_만든_사람이_0번_자리의_방장이고_대기실_상태다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Principal creator = guest("a");
+		Principal creator = member("a");
 
 		Room room = service.createRoom(creator, GameMode.MULTI);
 
@@ -84,7 +88,7 @@ class RoomServiceTest {
 
 	@Test
 	void 만든_방은_roomId와_초대_코드로_찾을_수_있다() {
-		Room room = serviceWith(codesInOrder("ABC234")).createRoom(guest("a"), GameMode.MULTI);
+		Room room = serviceWith(codesInOrder("ABC234")).createRoom(member("a"), GameMode.MULTI);
 
 		assertThat(registry.findById(room.roomId())).containsSame(room);
 		assertThat(registry.findByInviteCode("ABC234")).containsSame(room);
@@ -106,7 +110,7 @@ class RoomServiceTest {
 	@Test
 	void 이미_방에_있는_사람이_또_만들면_ALREADY_IN_ROOM으로_거절하고_처음_방은_그대로다() {
 		RoomService service = serviceWith(codesInOrder("ABC234", "DEF567"));
-		Principal creator = guest("a");
+		Principal creator = member("a");
 		Room first = service.createRoom(creator, GameMode.MULTI);
 
 		assertThatThrownBy(() -> service.createRoom(creator, GameMode.SINGLE))
@@ -119,20 +123,37 @@ class RoomServiceTest {
 
 	@Test
 	void 회원과_손님의_id가_같아도_다른_사람으로_본다() {
-		RoomService service = serviceWith(codesInOrder("ABC234", "DEF567"));
+		RoomService service = serviceWith(codesInOrder("ABC234"));
 
-		service.createRoom(new Principal(PrincipalType.USER, "1", "회원"), GameMode.MULTI);
-		Room guestRoom = service.createRoom(new Principal(PrincipalType.GUEST, "1", "손님"), GameMode.MULTI);
+		Room multi = service.createRoom(member("1"), GameMode.MULTI);
+		Room solo = service.createRoom(guest("1"), GameMode.SINGLE);
 
-		assertThat(guestRoom.inviteCode()).isEqualTo("DEF567");
+		assertThat(registry.roomIdOfMember(member("1").identityKey())).contains(multi.roomId());
+		assertThat(registry.roomIdOfMember(guest("1").identityKey())).contains(solo.roomId());
+	}
+
+	@Test
+	@DisplayName("서비스를 직접 호출해도 손님은 방 배정 전에 멀티 생성이 거절되고 기존 판은 유지된다")
+	void rejectGuestBeforeAssigningMultiRoom() {
+		RoomService service = serviceWith(codesInOrder("ABC234"));
+		Principal player = guest("1");
+
+		assertThatThrownBy(() -> service.createRoom(player, GameMode.MULTI))
+				.satisfies(e -> assertThat(errorCodeOf(e)).isEqualTo(ErrorCode.LOGIN_REQUIRED));
+		assertThat(registry.roomIdOfMember(player.identityKey())).isEmpty();
+		Room solo = service.createRoom(player, GameMode.SINGLE);
+		assertThatThrownBy(() -> service.createRoom(player, GameMode.MULTI))
+				.satisfies(e -> assertThat(errorCodeOf(e)).isEqualTo(ErrorCode.LOGIN_REQUIRED));
+		assertThat(registry.roomIdOfMember(player.identityKey())).contains(solo.roomId());
+		assertThat(service.createRoom(member("2"), GameMode.MULTI).inviteCode()).isEqualTo("ABC234");
 	}
 
 	@Test
 	void 초대_코드가_다른_방과_겹치면_다시_뽑는다() {
 		RoomService service = serviceWith(codesInOrder("ABC234", "ABC234", "XYZ789"));
-		Room first = service.createRoom(guest("a"), GameMode.MULTI);
+		Room first = service.createRoom(member("a"), GameMode.MULTI);
 
-		Room second = service.createRoom(guest("b"), GameMode.MULTI);
+		Room second = service.createRoom(member("b"), GameMode.MULTI);
 
 		assertThat(second.inviteCode()).isEqualTo("XYZ789");
 		assertThat(registry.findByInviteCode("ABC234")).containsSame(first);
@@ -141,8 +162,8 @@ class RoomServiceTest {
 	@Test
 	void 초대_코드가_계속_겹쳐_실패하면_그_사람의_방_배정을_풀어_다시_만들_수_있다() {
 		RoomService service = serviceWith(() -> "ABC234");
-		service.createRoom(guest("a"), GameMode.MULTI);
-		Principal unlucky = guest("b");
+		service.createRoom(member("a"), GameMode.MULTI);
+		Principal unlucky = member("b");
 
 		assertThatThrownBy(() -> service.createRoom(unlucky, GameMode.MULTI))
 				.isInstanceOf(IllegalStateException.class);
@@ -154,7 +175,7 @@ class RoomServiceTest {
 	@Test
 	void 같은_사람이_동시에_여러_번_만들어도_방은_하나만_생긴다() throws Exception {
 		RoomService service = serviceWith(new RandomInviteCodeGenerator());
-		Principal creator = guest("a");
+		Principal creator = member("a");
 
 		List<Object> results = runConcurrently(20, () -> service.createRoom(creator, GameMode.MULTI));
 
@@ -172,7 +193,7 @@ class RoomServiceTest {
 		int people = 50;
 		List<Callable<Object>> tasks = new ArrayList<>();
 		for (int i = 0; i < people; i++) {
-			Principal creator = guest("p" + i);
+			Principal creator = member("p" + i);
 			tasks.add(() -> service.createRoom(creator, GameMode.MULTI));
 		}
 
@@ -205,7 +226,7 @@ class RoomServiceTest {
 	@Test
 	void 초대_코드로_들어오면_1번_자리를_받고_방_전체에_PLAYER_JOINED를_보낸다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		Principal joiner = guest("b");
 
 		JoinResult result = service.joinByInviteCode(joiner, "ABC234");
@@ -219,7 +240,7 @@ class RoomServiceTest {
 	@Test
 	void 방장을_포함해_4명까지만_들어가고_다섯_번째는_ROOM_FULL이다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		service.joinByInviteCode(guest("b"), "ABC234");
 		service.joinByInviteCode(guest("c"), "ABC234");
 		service.joinByInviteCode(guest("d"), "ABC234");
@@ -238,7 +259,7 @@ class RoomServiceTest {
 			RecordingRoomBroadcaster roundBroadcaster = new RecordingRoomBroadcaster();
 			RoomService service = new RoomService(
 					roundRegistry, codesInOrder("ABC234", "DEF567", "GHJ234", "KMN567"), roundBroadcaster, FIXED_CLOCK);
-			Room room = service.createRoom(guest("host"), GameMode.MULTI);
+			Room room = service.createRoom(member("host"), GameMode.MULTI);
 			List<Principal> joiners = new ArrayList<>();
 			List<Callable<Object>> tasks = new ArrayList<>();
 			for (int i = 0; i < 5; i++) {
@@ -273,7 +294,7 @@ class RoomServiceTest {
 	@Test
 	void PLAYER_JOINED는_자리가_바뀐_순서대로_나간다() throws Exception {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		service.createRoom(guest("host"), GameMode.MULTI);
+		service.createRoom(member("host"), GameMode.MULTI);
 		List<Callable<Object>> tasks = new ArrayList<>();
 		for (int i = 0; i < 3; i++) {
 			Principal joiner = guest("p" + i);
@@ -290,7 +311,7 @@ class RoomServiceTest {
 	@Test
 	void 같은_사람이_다시_들어오면_같은_자리를_돌려주고_PLAYER_JOINED는_다시_보내지_않는다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		service.createRoom(guest("host"), GameMode.MULTI);
+		service.createRoom(member("host"), GameMode.MULTI);
 		Principal joiner = guest("b");
 		JoinResult first = service.joinByInviteCode(joiner, "ABC234");
 
@@ -303,7 +324,7 @@ class RoomServiceTest {
 	@Test
 	void 방장이_자기_방_초대_코드로_들어오면_0번_자리를_돌려준다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Principal host = guest("host");
+		Principal host = member("host");
 		Room room = service.createRoom(host, GameMode.MULTI);
 
 		JoinResult result = service.joinByInviteCode(host, "ABC234");
@@ -315,7 +336,7 @@ class RoomServiceTest {
 	@Test
 	void 같은_사람이_동시에_여러_번_들어와도_자리는_하나다() throws Exception {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		Principal joiner = guest("b");
 
 		List<Object> results = runConcurrently(10, () -> service.joinByInviteCode(joiner, "ABC234"));
@@ -328,8 +349,8 @@ class RoomServiceTest {
 	@Test
 	void 다른_방에_있는_사람이_들어오면_ALREADY_IN_ROOM이고_원래_방은_그대로다() {
 		RoomService service = serviceWith(codesInOrder("ABC234", "DEF567"));
-		Room target = service.createRoom(guest("host"), GameMode.MULTI);
-		Principal busy = guest("b");
+		Room target = service.createRoom(member("host"), GameMode.MULTI);
+		Principal busy = member("b");
 		Room own = service.createRoom(busy, GameMode.MULTI);
 
 		assertThatThrownBy(() -> service.joinByInviteCode(busy, "ABC234"))
@@ -345,7 +366,7 @@ class RoomServiceTest {
 	@Test
 	void 없는_초대_코드면_ROOM_NOT_FOUND() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		service.createRoom(guest("host"), GameMode.MULTI);
+		service.createRoom(member("host"), GameMode.MULTI);
 
 		assertThatThrownBy(() -> service.joinByInviteCode(guest("b"), "ZZZ999"))
 				.isInstanceOf(ApiException.class)
@@ -356,7 +377,7 @@ class RoomServiceTest {
 	@Test
 	void 초대_코드는_대소문자를_바꾸지_않고_비교한다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		service.createRoom(guest("host"), GameMode.MULTI);
+		service.createRoom(member("host"), GameMode.MULTI);
 
 		assertThatThrownBy(() -> service.joinByInviteCode(guest("b"), "abc234"))
 				.isInstanceOf(ApiException.class)
@@ -367,12 +388,12 @@ class RoomServiceTest {
 	@Test
 	void 시작한_방이면_GAME_ALREADY_STARTED이고_그_사람은_다른_방에_들어갈_수_있다() {
 		RoomService service = serviceWith(codesInOrder("ABC234", "DEF567"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		room.withLock(() -> {
 			room.markPlaying();
 			return null;
 		});
-		Principal late = guest("b");
+		Principal late = member("b");
 
 		Object result = catchResult(() -> service.joinByInviteCode(late, "ABC234"));
 
@@ -383,7 +404,7 @@ class RoomServiceTest {
 	@Test
 	void 게임_중에_자기_방_코드로_다시_들어오면_원래_자리를_돌려준다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		Principal joiner = guest("b");
 		service.joinByInviteCode(joiner, "ABC234");
 		room.withLock(() -> {
@@ -399,8 +420,8 @@ class RoomServiceTest {
 	@Test
 	void 나가면_자리가_비고_PLAYER_LEFT를_보내고_다른_방에_들어갈_수_있다() {
 		RoomService service = serviceWith(codesInOrder("ABC234", "DEF567"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
-		Principal leaver = guest("b");
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
+		Principal leaver = member("b");
 		service.joinByInviteCode(leaver, "ABC234");
 		broadcaster.clear();
 
@@ -415,7 +436,7 @@ class RoomServiceTest {
 	@Test
 	void 나간_사람이_같은_방에_다시_들어오면_새로_들어온_것으로_본다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		Principal joiner = guest("b");
 		service.joinByInviteCode(joiner, "ABC234");
 		service.leave(joiner, room.roomId());
@@ -430,7 +451,7 @@ class RoomServiceTest {
 	@Test
 	void 참가자가_아닌_사람이_나가면_NOT_IN_ROOM() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 
 		assertThatThrownBy(() -> service.leave(guest("stranger"), room.roomId()))
 				.isInstanceOf(ApiException.class)
@@ -443,7 +464,7 @@ class RoomServiceTest {
 	@Test
 	void 이미_나간_사람이_또_나가면_NOT_IN_ROOM() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		Principal leaver = guest("b");
 		service.joinByInviteCode(leaver, "ABC234");
 		service.leave(leaver, room.roomId());
@@ -468,8 +489,8 @@ class RoomServiceTest {
 	@Test
 	void 다른_방에_있는_사람이_이_방에서_나가면_NOT_IN_ROOM이고_원래_방은_그대로다() {
 		RoomService service = serviceWith(codesInOrder("ABC234", "DEF567"));
-		Room target = service.createRoom(guest("host"), GameMode.MULTI);
-		Principal other = guest("b");
+		Room target = service.createRoom(member("host"), GameMode.MULTI);
+		Principal other = member("b");
 		Room own = service.createRoom(other, GameMode.MULTI);
 
 		assertThatThrownBy(() -> service.leave(other, target.roomId()))
@@ -482,7 +503,7 @@ class RoomServiceTest {
 	@Test
 	void 게임_중에_나가면_자리를_그대로_두고_이벤트도_보내지_않는다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		Principal player = guest("b");
 		service.joinByInviteCode(player, "ABC234");
 		room.withLock(() -> {
@@ -507,7 +528,7 @@ class RoomServiceTest {
 			RoomRegistry roundRegistry = new RoomRegistry();
 			RoomService service = new RoomService(
 					roundRegistry, codesInOrder("ABC234"), new RecordingRoomBroadcaster(), FIXED_CLOCK);
-			Room room = service.createRoom(guest("host"), GameMode.MULTI);
+			Room room = service.createRoom(member("host"), GameMode.MULTI);
 			Principal leaver = guest("b");
 			service.joinByInviteCode(leaver, "ABC234");
 			service.joinByInviteCode(guest("c"), "ABC234");
@@ -558,7 +579,7 @@ class RoomServiceTest {
 	@Test
 	void 방장이_나가면_가장_먼저_들어온_사람이_이어받고_PLAYER_LEFT_다음에_HOST_CHANGED를_보낸다() {
 		RoomService service = new RoomService(registry, codesInOrder("ABC234"), broadcaster, new TickingClock());
-		Principal host = guest("host");
+		Principal host = member("host");
 		Room room = service.createRoom(host, GameMode.MULTI);
 		Principal first = guest("b");
 		Principal second = guest("c");
@@ -581,7 +602,7 @@ class RoomServiceTest {
 	@Test
 	void 방장이_아닌_사람이_나가면_방장은_그대로이고_HOST_CHANGED를_보내지_않는다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		Principal leaver = guest("b");
 		service.joinByInviteCode(leaver, "ABC234");
 
@@ -594,7 +615,7 @@ class RoomServiceTest {
 	@Test
 	void 방장이_혼자_있다가_나가면_HOST_CHANGED를_보내지_않는다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Principal host = guest("host");
+		Principal host = member("host");
 		Room room = service.createRoom(host, GameMode.MULTI);
 
 		service.leave(host, room.roomId());
@@ -607,7 +628,7 @@ class RoomServiceTest {
 	@Test
 	void 게임_중에_방장이_나가면_방장은_그대로다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Principal host = guest("host");
+		Principal host = member("host");
 		Room room = service.createRoom(host, GameMode.MULTI);
 		service.joinByInviteCode(guest("b"), "ABC234");
 		room.withLock(() -> {
@@ -625,7 +646,7 @@ class RoomServiceTest {
 	@Test
 	void 방장이_나갈_때_알림_전송이_실패해도_나가기는_성공하고_자리와_배정과_방장_이어받기가_끝나_있다() {
 		RoomService service = serviceWith(codesInOrder("ABC234", "DEF567"));
-		Principal host = guest("host");
+		Principal host = member("host");
 		Room room = service.createRoom(host, GameMode.MULTI);
 		service.joinByInviteCode(guest("b"), "ABC234");
 		RoomService failingService = serviceFailingOn(RoomEvents.PLAYER_LEFT, RoomEvents.HOST_CHANGED);
@@ -640,7 +661,7 @@ class RoomServiceTest {
 	@Test
 	void PLAYER_LEFT_전송이_실패해도_HOST_CHANGED는_보낸다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Principal host = guest("host");
+		Principal host = member("host");
 		Room room = service.createRoom(host, GameMode.MULTI);
 		service.joinByInviteCode(guest("b"), "ABC234");
 		FailingRoomBroadcaster failing = new FailingRoomBroadcaster(Set.of(RoomEvents.PLAYER_LEFT));
@@ -655,7 +676,7 @@ class RoomServiceTest {
 	@Test
 	void 들어올_때_알림_전송이_실패해도_들어오기는_성공하고_자리가_생겨_있다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		RoomService failingService = serviceFailingOn(RoomEvents.PLAYER_JOINED);
 		Principal joiner = guest("b");
 
@@ -670,7 +691,7 @@ class RoomServiceTest {
 	@Test
 	void 미리보기는_방장_닉네임과_인원과_최대_인원과_상태를_돌려준다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Principal host = guest("host");
+		Principal host = member("host");
 		service.createRoom(host, GameMode.MULTI);
 		service.joinByInviteCode(guest("b"), "ABC234");
 
@@ -682,7 +703,7 @@ class RoomServiceTest {
 	@Test
 	void 방장이_바뀌면_미리보기도_새_방장을_보여준다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Principal host = guest("host");
+		Principal host = member("host");
 		Room room = service.createRoom(host, GameMode.MULTI);
 		Principal next = guest("b");
 		service.joinByInviteCode(next, "ABC234");
@@ -694,7 +715,7 @@ class RoomServiceTest {
 	@Test
 	void 시작한_방의_미리보기는_PLAYING_상태다() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		room.withLock(() -> {
 			room.markPlaying();
 			return null;
@@ -719,7 +740,7 @@ class RoomServiceTest {
 	@DisplayName("참가자면 action을 그 자리 번호로 실행해 결과를 돌려준다")
 	void withMemberLockRunsTheActionWithTheRequesterSeatForAParticipant() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		service.joinByInviteCode(guest("b"), "ABC234");
 
 		int seat = service.withMemberLock(guest("b"), room.roomId(), s -> s);
@@ -731,10 +752,10 @@ class RoomServiceTest {
 	@DisplayName("실제 조회처럼 RoomSnapshotPart와 같이 쓰면 그 자리 몫의 스냅샷을 돌려준다")
 	void withMemberLockCombinedWithRoomSnapshotPartReturnsTheRoomSnapshot() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 		RoomSnapshotPart roomSnapshotPart = new RoomSnapshotPart(registry);
 
-		RoomSnapshot snapshot = service.withMemberLock(guest("host"), room.roomId(),
+		RoomSnapshot snapshot = service.withMemberLock(member("host"), room.roomId(),
 				seat -> (RoomSnapshot) roomSnapshotPart.snapshotFor(room.roomId(), seat));
 
 		assertThat(snapshot.hostSeat()).isZero();
@@ -746,7 +767,7 @@ class RoomServiceTest {
 	@DisplayName("그 방 참가자가 아니면 NOT_IN_ROOM")
 	void withMemberLockFailsForANonParticipant() {
 		RoomService service = serviceWith(codesInOrder("ABC234"));
-		Room room = service.createRoom(guest("host"), GameMode.MULTI);
+		Room room = service.createRoom(member("host"), GameMode.MULTI);
 
 		assertThatThrownBy(() -> service.withMemberLock(guest("stranger"), room.roomId(), seat -> seat))
 				.isInstanceOf(ApiException.class)

@@ -106,7 +106,7 @@ class GameLoopConcurrencyTest {
 			List<Runnable> presses = new ArrayList<>();
 			for (int seat = 0; seat < 4; seat++) {
 				int s = seat;
-				presses.add(() -> f.service.ready(guest(String.valueOf(s)), gameId, "r" + s, 1, true));
+				presses.add(() -> f.service.ready(s == 0 ? GameLoopFixture.host() : guest(String.valueOf(s)), gameId, "r" + s, 1, true));
 			}
 			List<Throwable> results = runTogether(presses);
 
@@ -125,8 +125,8 @@ class GameLoopConcurrencyTest {
 			f.timer.advance(NEWS);
 
 			List<Throwable> results = runTogether(List.of(
-					() -> f.service.ready(guest("0"), gameId, "same", 1, true),
-					() -> f.service.ready(guest("0"), gameId, "same", 1, true)));
+					() -> f.service.ready(GameLoopFixture.host(), gameId, "same", 1, true),
+					() -> f.service.ready(GameLoopFixture.host(), gameId, "same", 1, true)));
 
 			assertThat(results).containsOnlyNulls();
 			assertThat(f.sent(GameEvents.READY_UPDATED)).hasSize(1);
@@ -140,8 +140,8 @@ class GameLoopConcurrencyTest {
 			Room room = f.multiRoom(2);
 
 			List<Throwable> results = runTogether(List.of(
-					() -> f.service.start(guest("0"), room.roomId()),
-					() -> f.service.start(guest("0"), room.roomId())));
+					() -> f.service.start(GameLoopFixture.host(), room.roomId()),
+					() -> f.service.start(GameLoopFixture.host(), room.roomId())));
 
 			assertThat(results).filteredOn(result -> result == null).hasSize(1);
 			assertThat(results).filteredOn(result -> result != null).singleElement()
