@@ -31,6 +31,7 @@ import com.if1997.game.dto.GameLoopSnapshot;
 import com.if1997.game.dto.GameStartedPayload;
 import com.if1997.game.dto.PhaseChangedPayload;
 import com.if1997.game.dto.ReadyUpdatedPayload;
+import com.if1997.game.dto.SpeedChangedPayload;
 import com.if1997.room.Room;
 import com.if1997.room.RoomCloseListener;
 import com.if1997.room.RoomRegistry;
@@ -207,6 +208,51 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		return game;
 	}
 
+	/** 진행량은 1배속 시간으로 환산한다. 입력 대기 단계에는 타이머를 만들지 않는다. */
+	public boolean changeSpeed(Principal principal, String gameId, String requestId, int speed) {
+		ActiveGame game = findGame(gameId);
+		Room room = game.room();
+		return room.withLock(() -> {
+			GameLoopState state = game.state();
+			if (room.isClosed()) {
+				throw new ApiException(ErrorCode.GAME_NOT_FOUND);
+			}
+			if (room.seatOf(principal).isEmpty()) {
+				throw new ApiException(ErrorCode.NOT_IN_GAME);
+			}
+			if (room.mode() != GameMode.SINGLE || (speed != 1 && speed != 2)) {
+				throw new ApiException(ErrorCode.INVALID_REQUEST);
+			}
+			if (state.finished()) {
+				throw new ApiException(ErrorCode.PHASE_CLOSED, "이미 종료된 게임입니다.");
+			}
+			if (!state.firstSpeedRequest(requestId) || state.speed() == speed) {
+				return false;
+			}
+			Instant now = clock.instant();
+			room.recordActivity(now);
+			Instant start = state.phaseStartedAt();
+			Instant end = null;
+			Duration base = durationOf(state.phase(), room.mode());
+			if (base != null) {
+				// 만료 직후 타이머가 방 락을 기다리는 경우에도 끝난 시간을 되돌리지 않는다.
+				Instant cursor = now.isAfter(state.phaseEndsAt()) ? state.phaseEndsAt() : now;
+				Duration played = Duration.between(start, cursor).multipliedBy(state.speed());
+				start = cursor.minus(played.dividedBy(speed));
+				end = start.plus(base.dividedBy(speed));
+			}
+			long version = state.rescale(speed, start, end);
+			if (state.phase() == Phase.PLAYBACK) {
+				scheduleTick(game, version, state.nextWeek());
+			} else if (end != null) {
+				state.schedule(timer.schedule(end, () -> onPhaseTimer(game, version)));
+			}
+			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.SPEED_CHANGED,
+					new SpeedChangedPayload(speed, end == null ? null : end.toEpochMilli()));
+			return true;
+		});
+	}
+
 	private static Set<Integer> connectedSeats(Room room) {
 		return room.seats().stream()
 				.filter(Seat::connected)
@@ -223,7 +269,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		GameLoopState state = game.state();
 		Instant now = clock.instant();
 		Duration duration = durationOf(phase, room.mode());
-		Instant endsAt = duration == null ? null : now.plus(duration);
+		Instant endsAt = duration == null ? null : now.plus(duration.dividedBy(state.speed()));
 		long version = state.enter(turn, phase, now, endsAt);
 
 		notifyRoom(roomBroadcaster, room.roomId(), GameEvents.PHASE_CHANGED,
@@ -262,8 +308,9 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	private void scheduleTick(ActiveGame game, long version, int week) {
 		GameLoopState state = game.state();
 		Instant at = state.phaseStartedAt()
-				.plus(properties.playbackDuration().multipliedBy(week).dividedBy(WEEKS_PER_TURN));
-		state.schedule(timer.schedule(at, () -> onPlaybackTick(game, version, week)));
+				.plus(properties.playbackDuration().dividedBy(state.speed())
+						.multipliedBy(week).dividedBy(WEEKS_PER_TURN));
+		state.schedule(timer.schedule(state.nextTickAt(at), () -> onPlaybackTick(game, version, week)));
 	}
 
 	/**
@@ -274,8 +321,29 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		runTimer(game, version, () -> {
 			Room room = game.room();
 			GameLoopState state = game.state();
+			if (!state.isExpectedWeek(week)) {
+				return;
+			}
 			int turn = state.turn();
-			callListeners("onPlaybackTick", listener -> listener.onPlaybackTick(room, turn, week));
+			// 이미 끝난 리스너(특히 시세 공개)를 다시 부르지 않는다. 배속 변경 때도 이 위치를 보존한다.
+			while (state.tickListener() < listeners.size()) {
+				PhaseListener listener = listeners.get(state.tickListener());
+				try {
+					listener.onPlaybackTick(room, turn, week);
+					state.listenerCompleted();
+				} catch (RuntimeException failure) {
+					int attempt = state.retryTick(clock.instant());
+					log.error("주차 처리 실패: gameId={}, turn={}, week={}, listener={}, attempt={}",
+							game.gameId(), turn, week, listener.getClass().getName(), attempt, failure);
+					if (attempt > 3) {
+						roomService.abortPlayback(room);
+					} else {
+						scheduleTick(game, version, week);
+					}
+					return;
+				}
+			}
+			state.completeWeek(week);
 			if (week < WEEKS_PER_TURN) {
 				scheduleTick(game, version, week + 1);
 			} else if (turn < TURNS) {
@@ -364,7 +432,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 					GameLoopState state = game.state();
 					Instant endsAt = state.phaseEndsAt();
 					return new GameLoopSnapshot(state.turn(), state.phase(),
-							endsAt == null ? null : endsAt.toEpochMilli(), state.readySeats());
+							endsAt == null ? null : endsAt.toEpochMilli(), state.readySeats(), state.speed());
 				})
 				.orElse(null);
 	}

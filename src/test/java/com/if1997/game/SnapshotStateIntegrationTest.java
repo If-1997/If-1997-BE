@@ -69,8 +69,9 @@ class SnapshotStateIntegrationTest {
 			new MarketPhaseListener(fixedSeedGenerator, contentService, broadcaster);
 	private final LedgerPhaseListener ledgerPhaseListener =
 			new LedgerPhaseListener(marketPhaseListener, new CompanyService(new ObjectMapper()), gameRegistry, clock);
+	private final GameResultStore results = new GameResultStore();
 	private final RankingService rankingService =
-			new RankingService(marketPhaseListener, ledgerPhaseListener, broadcaster, new GameResultStore());
+			new RankingService(marketPhaseListener, ledgerPhaseListener, broadcaster, results);
 	private final ChatService chatService = new ChatService(roomRegistry, broadcaster, clock);
 	private final RoomSnapshotPart roomSnapshotPart = new RoomSnapshotPart(roomRegistry);
 
@@ -129,5 +130,47 @@ class SnapshotStateIntegrationTest {
 				.isInstanceOf(ApiException.class)
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.NOT_IN_GAME);
+	}
+
+	@Test
+	@DisplayName("같은 시드로 같은 주차에 주문과 긴급 매도를 하면 1배속과 2배속의 주봉과 최종 결과가 일치한다")
+	void sameSeedAndOrdersGiveSameCandlesAndFinalResultAtBothSpeeds() {
+		var doubleSpeed = new SnapshotStateIntegrationTest();
+		var normal = play(1);
+		var fast = doubleSpeed.play(2);
+		assertThat(fast.players()).isEqualTo(normal.players());
+		assertThat(fast.reveal()).isEqualTo(normal.reveal());
+		assertThat(doubleSpeed.candles()).hasSize(520).isEqualTo(candles());
+		assertThat(clock.instant()).isEqualTo(NOW.plusSeconds(400));
+		assertThat(doubleSpeed.clock.instant()).isEqualTo(NOW.plusSeconds(200));
+	}
+
+	private List<Object> candles() {
+		return broadcaster.sent().stream().filter(s -> s.type().equals("CANDLE")).map(s -> s.payload()).toList();
+	}
+
+	private com.if1997.contract.model.GameResult play(int speed) {
+		Principal player = guest("0");
+		Room room = roomService.createRoom(player, GameMode.SINGLE);
+		String id = gameLoopService.start(player, room.roomId());
+		gameLoopService.changeSpeed(player, id, "speed", speed);
+		for (int turn = 1; turn <= 10; turn++) {
+			timer.advance(PROPERTIES.newsDuration().dividedBy(speed));
+			if (turn == 1) {
+				ledgerPhaseListener.placeOrder(player, id, "trade", "NEULBOM",
+						com.if1997.contract.model.Side.BUY, 10);
+			}
+			gameLoopService.ready(player, id, "ready-" + turn, turn, true);
+			var remaining = PROPERTIES.playbackDuration().dividedBy(speed);
+			if (turn == 1) {
+				var throughWeek13 = remaining.dividedBy(4);
+				timer.advance(throughWeek13);
+				assertThat(candles()).hasSize(13);
+				ledgerPhaseListener.emergencySell(player, id, "emergency", "NEULBOM");
+				remaining = remaining.minus(throughWeek13);
+			}
+			timer.advance(remaining);
+		}
+		return results.result(id).orElseThrow();
 	}
 }

@@ -396,4 +396,55 @@ class AuthSecurityTest {
 				.andExpect(status().isNoContent())
 				.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
 	}
+
+	@Autowired
+	private JwtService tokens;
+
+	@Test
+	@DisplayName("배속이 실제로 바뀔 때만 쿠키를 갱신하고 정수 외 입력은 거절한다")
+	void speedOnlyRenewsOnRealChangesAndRejectsCoercion() throws Exception {
+		Cookie cookie = guestCookie("배속확인");
+		String room = createSingleRoom(cookie);
+		String id = JsonPath.read(startGame(room, cookie).andReturn().getResponse().getContentAsString(), "$.gameId");
+		String url = "/api/games/{gameId}/speed";
+		for (String invalid : new String[] { "1.5", "2.9", "\"2\"", "4294967298", "null", "true" }) {
+			mockMvc.perform(post(url, id).cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+							.content("{\"requestId\":\"x\",\"speed\":" + invalid + "}"))
+					.andExpect(status().isBadRequest()).andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+		}
+		mockMvc.perform(post(url, id).cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"requestId\":\"x\",\"speed\":2}"))
+				.andExpect(status().isNoContent()).andExpect(header().exists(HttpHeaders.SET_COOKIE));
+		for (String request : new String[] { "x", "y" }) {
+			mockMvc.perform(post(url, id).cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+							.content("{\"requestId\":\"" + request + "\",\"speed\":2}"))
+					.andExpect(status().isNoContent()).andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+		}
+		abandon(room, cookie).andExpect(status().isNoContent());
+	}
+
+	@Test
+	@DisplayName("로그아웃하면 기존 토큰과 갱신 토큰이 모두 무효화되고 재로그인한 회원은 게임을 이어갈 수 있다")
+	void renewedAndOriginalTokensEndTogetherAndMemberCanResume() throws Exception {
+		var user = new com.if1997.contract.model.Principal(com.if1997.contract.model.PrincipalType.USER,
+				"75009", "이어하기");
+		var cookie = new Cookie(AuthCookie.NAME, tokens.issue(user));
+		String room = createSingleRoom(cookie);
+		var response = startGame(room, cookie).andExpect(status().isOk()).andReturn().getResponse();
+		assertThat(response.getHeader(HttpHeaders.SET_COOKIE)).doesNotContain("Max-Age");
+		var renewed = response.getCookie(AuthCookie.NAME);
+		String id = JsonPath.read(response.getContentAsString(), "$.gameId");
+		mockMvc.perform(post("/api/games/{gameId}/speed", id).cookie(renewed)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"requestId\":\"x2\",\"speed\":2}"))
+				.andExpect(status().isNoContent());
+		mockMvc.perform(post("/api/auth/logout").cookie(renewed)).andExpect(status().isNoContent());
+		for (Cookie expired : new Cookie[] { cookie, renewed }) {
+			mockMvc.perform(get("/api/me").cookie(expired)).andExpect(status().isUnauthorized());
+		}
+		var fresh = new Cookie(AuthCookie.NAME, tokens.issue(user));
+		me(fresh).andExpect(jsonPath("$.gameId").value(id));
+		mockMvc.perform(get("/api/games/{gameId}/state", id).cookie(fresh))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.loop.speed").value(2));
+		abandon(room, fresh).andExpect(status().isNoContent());
+	}
 }

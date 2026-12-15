@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
+import com.if1997.common.error.ApiException;
+import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.model.Phase;
 
 /**
@@ -27,6 +29,13 @@ class GameLoopState {
 	private final Set<String> processedReadyRequestIds = new HashSet<>();
 	private GameTimer.Scheduled scheduledTask;
 	private boolean finished;
+	private int speed = 1;
+	private int lastWeek;
+	private int tickListener;
+	private int tickRetries;
+	private Instant retryAt;
+	static final int MAX_SPEED_REQUESTS = 4096;
+	private final Set<String> speedRequests = new HashSet<>();
 
 	GameLoopState(String gameId) {
 		this.gameId = gameId;
@@ -40,6 +49,10 @@ class GameLoopState {
 		this.phaseStartedAt = startedAt;
 		this.phaseEndsAt = endsAt;
 		this.readySeats.clear();
+		lastWeek = 0;
+		tickListener = 0;
+		tickRetries = 0;
+		retryAt = null;
 		return ++phaseVersion;
 	}
 
@@ -109,5 +122,62 @@ class GameLoopState {
 
 	boolean finished() {
 		return finished;
+	}
+
+	int speed() {
+		return speed;
+	}
+
+	boolean firstSpeedRequest(String requestId) {
+		if (speedRequests.contains(requestId)) {
+			return false;
+		}
+		if (speedRequests.size() >= MAX_SPEED_REQUESTS) {
+			throw new ApiException(ErrorCode.SPEED_LIMIT);
+		}
+		return speedRequests.add(requestId);
+	}
+
+	int nextWeek() {
+		return lastWeek + 1;
+	}
+
+	boolean isExpectedWeek(int week) {
+		return phase == Phase.PLAYBACK && week == nextWeek();
+	}
+
+	int tickListener() {
+		return tickListener;
+	}
+
+	void listenerCompleted() {
+		tickListener++;
+	}
+
+	int retryTick(Instant now) {
+		tickRetries++;
+		retryAt = now.plusMillis(100L << (tickRetries - 1));
+		return tickRetries;
+	}
+
+	/** 주차 처리 실패 시의 대기 시간은 게임 배속과 무관하다. */
+	Instant nextTickAt(Instant normalTime) {
+		return retryAt == null ? normalTime : retryAt;
+	}
+
+	void completeWeek(int week) {
+		lastWeek = week;
+		tickListener = 0;
+		tickRetries = 0;
+		retryAt = null;
+	}
+
+	/** 단계는 유지하고 예약만 교체한다. 이미 실행 대기 중인 콜백은 이전 버전으로 거른다. */
+	long rescale(int multiplier, Instant start, Instant end) {
+		cancelScheduled();
+		speed = multiplier;
+		phaseStartedAt = start;
+		phaseEndsAt = end;
+		return ++phaseVersion;
 	}
 }

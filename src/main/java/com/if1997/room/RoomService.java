@@ -262,6 +262,13 @@ public class RoomService {
 		return closed;
 	}
 
+	/** 방 락을 보유한 게임 루프가 주차 처리를 복구하지 못했을 때만 호출한다. */
+	public void abortPlayback(Room room) {
+		closeRoom(room);
+		notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED,
+				new RoomClosedPayload(RoomClosedPayload.Reason.PLAYBACK_FAILED));
+	}
+
 	/**
 	 * 방을 닫고, 아직 앉아 있는 사람의 방 배정을 풀고, 레지스트리에서 지운다.
 	 * 닫기를 먼저 해서, 락을 기다리던 요청이 지워진 방을 바꾸지 못하게 한다.
