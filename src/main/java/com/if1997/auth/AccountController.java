@@ -73,7 +73,9 @@ class AccountController {
 		synchronized (MemberLocks.of(id)) {
 			requireActive(session);
 			requireOutsideRoom(session.principal());
-			var account = members.rename(Long.parseLong(id), request.nickname());
+			var result = members.rename(Long.parseLong(id), request.nickname());
+			var account = result.account();
+			if (!result.changed()) return ResponseEntity.ok(account);
 			jwt.renameMember(id, account.nickname());
 			var response = ResponseEntity.ok();
 			jwt.renew(session).ifPresent(cookie -> response.header(HttpHeaders.SET_COOKIE, cookie.toString()));

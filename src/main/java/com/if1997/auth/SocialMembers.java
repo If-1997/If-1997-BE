@@ -103,14 +103,18 @@ class SocialMembers {
 				(rs, row) -> rs.getLong(1), id).isEmpty()) throw new ApiException(ErrorCode.ACCOUNT_CONFLICT);
 	}
 
-	Account rename(long user, String nickname) {
+	record RenameResult(Account account, boolean changed) {}
+
+	RenameResult rename(long user, String nickname) {
 		String name = AuthController.validNickname(nickname);
 		try {
 			return transaction.execute(status -> {
 				lock(user);
 				Account current = account(user);
 				// 이전 가입자의 저장된 닉네임은 분해형일 수 있다.
-				if (AuthController.normalizeNickname(current.nickname()).equals(name)) return current;
+				if (AuthController.normalizeNickname(current.nickname()).equals(name)) {
+					return new RenameResult(current, false);
+				}
 				Instant now = clock.instant();
 				if (current.nicknameChangeAllowedAt() != null && now.isBefore(current.nicknameChangeAllowedAt())) {
 					throw new ApiException(ErrorCode.NICKNAME_COOLDOWN);
@@ -120,7 +124,7 @@ class SocialMembers {
 				jdbc.update("""
 						INSERT INTO nickname_history (user_id, old_name, new_name, changed_at) VALUES (?, ?, ?, ?)
 						""", user, current.nickname(), name, Timestamp.from(now));
-				return account(user);
+				return new RenameResult(account(user), true);
 			});
 		} catch (DuplicateKeyException duplicate) {
 			throw new ApiException(ErrorCode.NICKNAME_TAKEN);

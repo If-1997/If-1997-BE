@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -107,6 +109,31 @@ class AccountManagementTest {
 		assertThat(members.find(GOOGLE, "normalized-signup").orElseThrow().nickname()).isEqualTo(renamed);
 		assertThat(members.available(renamed)).isFalse();
 		assertThat(members.available(Normalizer.normalize(renamed, Normalizer.Form.NFD))).isFalse();
+	}
+
+	@Test
+	@DisplayName("닉네임을 실제로 변경할 때만 쿠키를 갱신하고 같은 이름의 재요청은 이력을 남기지 않는다")
+	void renewsCookieOnlyForActualRename() throws Exception {
+		var user = members.findOrCreate(GOOGLE, "repeat-name", "첫이름");
+		var browser = cookie(user);
+		String path = "/api/me/nickname";
+		String name = "빛나는별";
+		String body = "{\"nickname\":\"" + name + "\"}";
+		mvc.perform(patch(path).cookie(browser).contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk()).andExpect(header().exists(HttpHeaders.SET_COOKIE));
+		long id = Long.parseLong(user.id());
+		var changed = members.account(id);
+		assertThat(changed.nicknameChangeAllowedAt()).isNotNull();
+
+		for (String same : List.of(name, " " + Normalizer.normalize(name, Normalizer.Form.NFD) + " ")) {
+			mvc.perform(patch(path).cookie(browser).contentType(MediaType.APPLICATION_JSON)
+							.content("{\"nickname\":\"" + same + "\"}"))
+					.andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value(name))
+					.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+		}
+		assertThat(members.account(id)).isEqualTo(changed);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM nickname_history WHERE user_id = ?", Long.class, id))
+				.isEqualTo(1L);
 	}
 
 	@Test
@@ -268,9 +295,9 @@ class AccountManagementTest {
 		long id = Long.parseLong(user.id());
 		org.assertj.core.api.Assertions.assertThatThrownBy(() -> members.rename(id, other.nickname()))
 				.isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NICKNAME_TAKEN));
-		assertThat(members.rename(id, "달장부").nickname()).isEqualTo("달장부");
+		assertThat(members.rename(id, "달장부").account().nickname()).isEqualTo("달장부");
 		jdbc.update("UPDATE users SET nickname_changed_at = ? WHERE id = ?", OffsetDateTime.now(ZoneOffset.UTC).minusDays(8), id);
-		assertThat(members.rename(id, "새장부").nickname()).isEqualTo("새장부");
+		assertThat(members.rename(id, "새장부").account().nickname()).isEqualTo("새장부");
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM nickname_history WHERE user_id = ?", Long.class, id))
 				.isEqualTo(2L);
 	}
