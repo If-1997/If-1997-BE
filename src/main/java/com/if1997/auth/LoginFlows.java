@@ -6,8 +6,8 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 
-import org.springframework.http.ResponseCookie;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -54,10 +54,18 @@ class LoginFlows {
 		return cookie(browser, WINDOW);
 	}
 
-	synchronized Pending claim(String browser, LoginProvider provider, String state, boolean signup) {
+	Pending claimCallback(String browser, LoginProvider provider, String state) {
+		return claim(browser, provider, pending -> state != null && state.equals(pending.state()));
+	}
+
+	Pending claimSignup(String browser, LoginProvider provider) {
+		return claim(browser, provider, pending -> pending.accountId() != null);
+	}
+
+	private synchronized Pending claim(String browser, LoginProvider provider, Predicate<Pending> matches) {
 		Pending pending = flows.get(browser);
 		if (pending == null || pending.options().provider() != provider || !clock.instant().isBefore(pending.until())
-				|| (signup ? pending.accountId() == null : state == null || !state.equals(pending.state()))) {
+				|| !matches.test(pending)) {
 			return null;
 		}
 		processing.put(browser, flows.remove(browser));
@@ -87,7 +95,7 @@ class LoginFlows {
 	}
 
 	private String cookie(String value, Duration ttl) {
-		return ResponseCookie.from(COOKIE, value).httpOnly(true).secure(properties.cookieSecure())
-				.sameSite("Lax").path("/api/auth").maxAge(ttl).build().toString();
+		return AuthCookie.builder(COOKIE, value, properties.cookieSecure())
+				.path("/api/auth").maxAge(ttl).build().toString();
 	}
 }

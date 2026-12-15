@@ -28,10 +28,13 @@ public final class AuthCookie {
 	}
 
 	private static ResponseCookie.ResponseCookieBuilder base(String value, boolean secure) {
-		return ResponseCookie.from(NAME, value)
+		return builder(NAME, value, secure).path("/");
+	}
+
+	static ResponseCookie.ResponseCookieBuilder builder(String name, String value, boolean secure) {
+		return ResponseCookie.from(name, value)
 				.httpOnly(true)
 				.secure(secure)
-				.sameSite("Lax")
-				.path("/");
+				.sameSite("Lax");
 	}
 }

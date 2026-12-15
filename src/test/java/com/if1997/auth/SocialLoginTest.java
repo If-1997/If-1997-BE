@@ -2,6 +2,9 @@ package com.if1997.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -11,6 +14,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.SocketTimeoutException;
+import java.net.URI;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
@@ -29,7 +34,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -220,14 +227,18 @@ class SocialLoginTest {
 				.andExpect(redirectedUrl("/enter?loginError=INVALID_STATE"));
 	}
 
-	private String googleResponse(String nonce, String audience) throws Exception {
+	private String signedGoogleToken(String nonce, String audience) throws Exception {
 		var claims = new JWTClaimsSet.Builder().issuer("https://accounts.google.com")
 				.subject("750075").audience(audience).claim("nonce", nonce)
 				.issueTime(Date.from(clock.instant())).expirationTime(Date.from(clock.instant().plusSeconds(300)))
 				.build();
 		var token = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
 		token.sign(new RSASSASigner((RSAPrivateKey) KEY.getPrivate()));
-		return "{\"id_token\":\"" + token.serialize() + "\",\"expires_in\":300}";
+		return token.serialize();
+	}
+
+	private String googleResponse(String nonce, String audience) throws Exception {
+		return "{\"id_token\":\"" + signedGoogleToken(nonce, audience) + "\",\"expires_in\":300}";
 	}
 
 	@Test
@@ -301,5 +312,54 @@ class SocialLoginTest {
 		assertThat(count.get()).isEqualTo(2);
 		assertThat(jwt.renew(browser)).isEmpty();
 		assertThat(jwt.parse(other)).contains(member);
+	}
+
+	@Test
+	@DisplayName("콜백과 가입 대기는 서로 대신 사용할 수 없으며 각 단계에서 한 번만 꺼낸다")
+	void claimsOnlyTheExpectedLoginStepOnce() {
+		var options = new LoginFlows.Options(LoginProvider.GOOGLE, false, "/enter");
+		String callback = java.net.HttpCookie.parse(flows.begin(options, null, "nonce", "state")).getFirst().getValue();
+		assertThat(flows.claimSignup(callback, LoginProvider.GOOGLE)).isNull();
+		assertThat(flows.claimCallback(callback, LoginProvider.GOOGLE, null)).isNull();
+		assertThat(flows.claimCallback(callback, LoginProvider.GOOGLE, "state")).isNotNull();
+		assertThat(flows.claimCallback(callback, LoginProvider.GOOGLE, "state")).isNull();
+		assertThat(flows.finish(callback)).isTrue();
+
+		String signup = java.net.HttpCookie.parse(flows.signup(options, "account")).getFirst().getValue();
+		assertThat(flows.claimCallback(signup, LoginProvider.GOOGLE, "state")).isNull();
+		assertThat(flows.claimSignup(signup, LoginProvider.NAVER)).isNull();
+		assertThat(flows.claimSignup(signup, LoginProvider.GOOGLE)).isNotNull();
+		assertThat(flows.claimSignup(signup, LoginProvider.GOOGLE)).isNull();
+	}
+
+	@Test
+	@DisplayName("인증 쿠키와 대기 쿠키의 보안 속성은 같고 경로와 수명은 구분한다")
+	void sharesCookieProtectionButKeepsIndependentScope() {
+		var secureFlows = new LoginFlows(clock, new AuthProperties("", true, Duration.ofDays(1), 10, 10, 1));
+		var options = new LoginFlows.Options(LoginProvider.GOOGLE, false, "/enter");
+		String pending = secureFlows.begin(options, null, "nonce", "state");
+		String session = AuthCookie.session("test", true).toString();
+		for (String cookie : java.util.List.of(pending, session, secureFlows.clearCookie(), AuthCookie.expire(true).toString())) {
+			assertThat(cookie).contains("HttpOnly", "Secure", "SameSite=Lax");
+		}
+		assertThat(pending).contains("Path=/api/auth;", "Max-Age=300;");
+		assertThat(session).contains("Path=/;").doesNotContain("Max-Age=");
+		assertThat(secureFlows.clearCookie()).contains("Path=/api/auth;", "Max-Age=0;");
+	}
+
+	@Test
+	@DisplayName("구글 공개키 요청에 연결 3초와 읽기 5초 제한을 적용하고 시간 초과 시 인증하지 않는다")
+	void configuresTimeoutsOnGoogleKeyLookup() throws Exception {
+		var transport = mock(SimpleClientHttpRequestFactory.class);
+		var endpoint = URI.create("https://www.googleapis.com/oauth2/v3/certs");
+		when(transport.createRequest(endpoint, HttpMethod.GET)).thenThrow(new SocketTimeoutException());
+		var decoder = SocialLoginClient.googleDecoder(transport);
+		String token = signedGoogleToken("nonce", "app");
+
+		assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class)
+				.hasRootCauseInstanceOf(SocketTimeoutException.class);
+		verify(transport).setConnectTimeout(Duration.ofSeconds(3));
+		verify(transport).setReadTimeout(Duration.ofSeconds(5));
+		verify(transport).createRequest(endpoint, HttpMethod.GET);
 	}
 }

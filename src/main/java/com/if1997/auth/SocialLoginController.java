@@ -66,7 +66,7 @@ public class SocialLoginController {
 			@RequestParam(name = "state", required = false) String state,
 			@CookieValue(name = LoginFlows.COOKIE, required = false) String browser, Authentication previous) {
 		LoginProvider provider = LoginProvider.fromPath(path);
-		var pending = flows.claim(browser, provider, state, false);
+		var pending = flows.claimCallback(browser, provider, state);
 		if (pending == null) {
 			return failure("INVALID_STATE");
 		}
@@ -107,7 +107,7 @@ public class SocialLoginController {
 			return ResponseEntity.status(HttpStatus.SEE_OTHER)
 					.location(URI.create("/enter?signup=" + path + "&loginError=NICKNAME_REQUIRED")).build();
 		}
-		var pending = flows.claim(browser, provider, null, true);
+		var pending = flows.claimSignup(browser, provider);
 		if (pending == null) {
 			return failure("INVALID_STATE");
 		}

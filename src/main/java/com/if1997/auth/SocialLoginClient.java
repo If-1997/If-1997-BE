@@ -20,6 +20,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -43,8 +44,14 @@ class SocialLoginClient {
 
 	@Autowired
 	SocialLoginClient(Environment env, Clock clock) {
-		this(env, clock, httpClient(), NimbusJwtDecoder
-				.withJwkSetUri("https://www.googleapis.com/oauth2/v3/certs").build());
+		this(env, clock, RestClient.builder().requestFactory(withTimeouts(new SimpleClientHttpRequestFactory())).build(),
+				googleDecoder(new SimpleClientHttpRequestFactory()));
+	}
+
+	// Spring Security 7.2의 JWK 빌더는 HTTP 통신 설정을 RestOperations로만 받는다.
+	static JwtDecoder googleDecoder(SimpleClientHttpRequestFactory factory) {
+		return NimbusJwtDecoder.withJwkSetUri("https://www.googleapis.com/oauth2/v3/certs")
+				.restOperations(new RestTemplate(withTimeouts(factory))).build();
 	}
 
 	SocialLoginClient(Environment env, Clock clock, RestClient http, JwtDecoder google) {
@@ -56,11 +63,10 @@ class SocialLoginClient {
 				LoginProvider.GOOGLE, registration(env, "GOOGLE"));
 	}
 
-	private static RestClient httpClient() {
-		var factory = new SimpleClientHttpRequestFactory();
+	private static SimpleClientHttpRequestFactory withTimeouts(SimpleClientHttpRequestFactory factory) {
 		factory.setConnectTimeout(Duration.ofSeconds(3));
 		factory.setReadTimeout(Duration.ofSeconds(5));
-		return RestClient.builder().requestFactory(factory).build();
+		return factory;
 	}
 
 	private static Registration registration(Environment env, String provider) {
