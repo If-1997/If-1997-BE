@@ -11,7 +11,7 @@ import com.if1997.contract.model.Principal;
 /** 한 번의 로그인으로 발급한 모든 JWT와 그 브라우저의 소켓이 공유하는 수명. */
 public final class LoginSession {
 	private final String id = UUID.randomUUID().toString();
-	private final Principal principal;
+	private volatile Principal principal;
 	private final boolean persistent;
 	private final Map<String, Runnable> onClose = new HashMap<>();
 	private Instant expiresAt;
@@ -25,6 +25,10 @@ public final class LoginSession {
 
 	public Principal principal() {
 		return principal;
+	}
+
+	void rename(String nickname) {
+		principal = new Principal(principal.type(), principal.id(), nickname);
 	}
 
 	String id() {

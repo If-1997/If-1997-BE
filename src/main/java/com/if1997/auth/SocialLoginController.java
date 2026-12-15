@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.CookieValue;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.if1997.common.error.ApiException;
+import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.model.Principal;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -86,13 +88,38 @@ public class SocialLoginController {
 		if (!valid) {
 			return failure("INVALID_STATE");
 		}
+		if (pending.options().proof() != null) {
+			return verifyAccount(pending.options(), previous, key, existing.orElse(null));
+		}
 		if (existing.isPresent()) {
-			return complete(existing.get(), pending.options(), previous);
+			return complete(existing.get(), pending.options(), previous, key);
 		}
 		// 최초 가입만 닉네임을 받는다. 공급자 식별자는 서버에만 두고 브라우저 쿠키를 교체한다.
 		String signup = flows.signup(pending.options(), key);
 		return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/enter?signup=" + path))
 				.header(HttpHeaders.SET_COOKIE, signup).build();
+	}
+
+	private ResponseEntity<Void> verifyAccount(LoginFlows.Options options, Authentication previous,
+			String key, Principal owner) {
+		var proof = options.proof();
+		if (previous == null || !(previous.getDetails() instanceof LoginSession session)
+				|| !jwt.active(session) || !session.id().equals(proof.sessionId())) {
+			return failure("ACCOUNT_VERIFICATION_FAILED");
+		}
+		if (proof.proofKey() == null) {
+			if (owner == null || !owner.id().equals(session.principal().id())) {
+				return failure("ACCOUNT_VERIFICATION_FAILED");
+			}
+			String nonce = UUID.randomUUID().toString();
+			String state = UUID.randomUUID().toString();
+			URI next = client.authorize(proof.target(), state, nonce);
+			String cookie = flows.begin(LoginFlows.Options.verify(proof.target(), proof.verified(key)), null, nonce, state);
+			return ResponseEntity.status(HttpStatus.SEE_OTHER).location(next).header(HttpHeaders.SET_COOKIE, cookie).build();
+		}
+		var change = AccountChange.prepare(proof, key, owner, session.principal());
+		return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/enter?account=confirm"))
+				.header(HttpHeaders.SET_COOKIE, flows.confirmation(options, change)).build();
 	}
 
 	@PostMapping("/signup")
@@ -112,17 +139,31 @@ public class SocialLoginController {
 			return failure("INVALID_STATE");
 		}
 		Principal member;
-		boolean valid;
 		try {
 			member = members.findOrCreate(provider, pending.accountId(), name);
-		} finally {
-			valid = flows.finish(browser);
+		} catch (ApiException error) {
+			if (error.errorCode() == ErrorCode.NICKNAME_TAKEN && flows.retrySignup(browser)) {
+				return ResponseEntity.status(HttpStatus.SEE_OTHER)
+						.location(URI.create("/enter?signup=" + path + "&loginError=NICKNAME_TAKEN")).build();
+			}
+			flows.finish(browser);
+			throw error;
+		} catch (RuntimeException error) {
+			flows.finish(browser);
+			throw error;
 		}
-		return valid ? complete(member, pending.options(), previous) : failure("INVALID_STATE");
+		return flows.finish(browser) ? complete(member, pending.options(), previous, pending.accountId())
+				: failure("INVALID_STATE");
 	}
 
-	private ResponseEntity<Void> complete(Principal member, LoginFlows.Options options, Authentication previous) {
-		var cookie = jwt.start(member, options.remember());
+	private ResponseEntity<Void> complete(Principal member, LoginFlows.Options options, Authentication previous,
+			String key) {
+		ResponseCookie cookie;
+		synchronized (MemberLocks.of(member.id())) {
+			var current = members.find(options.provider(), key);
+			if (current.isEmpty() || !current.get().id().equals(member.id())) return failure("ACCOUNT_CONFLICT");
+			cookie = jwt.start(current.get(), options.remember());
+		}
 		if (previous != null && previous.getDetails() instanceof LoginSession old) {
 			jwt.logout(old);
 		}

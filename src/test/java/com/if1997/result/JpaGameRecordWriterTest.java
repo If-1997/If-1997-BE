@@ -65,8 +65,8 @@ class JpaGameRecordWriterTest {
 	/** user_id는 users(id)를 FK로 걸지 않는다(의도적, 아래 테스트 참고) — 그래도 실존하는 회원을 흉내 내려고 넣어 둔다. */
 	private void givenMember(long userId) {
 		jdbcTemplate.update(
-				"INSERT INTO users (id, oauth_provider, oauth_id, nickname, created_at) VALUES (?, ?, ?, ?, ?)",
-				userId, "NAVER", "oauth-" + userId, "회원" + userId, Instant.now());
+				"INSERT INTO users (id, nickname, nickname_key, created_at) VALUES (?, ?, ?, ?)",
+				userId, "회원" + userId, "회원" + userId, Instant.now());
 	}
 
 	@Test

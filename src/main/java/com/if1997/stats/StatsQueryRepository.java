@@ -24,7 +24,12 @@ class StatsQueryRepository {
 
 	private static final String FINISHED_GAMES_OF_MEMBER = """
 			FROM game_players gp JOIN games g ON g.id = gp.game_id
-			WHERE gp.user_id = :userId AND gp.mode = :mode AND g.status = 'FINISHED'
+			JOIN (
+			    SELECT CAST(:userId AS BIGINT) AS id
+			    UNION ALL
+			    SELECT id FROM users WHERE merged_into = :userId
+			) ids ON ids.id = gp.user_id
+			WHERE gp.mode = :mode AND g.status = 'FINISHED'
 			""";
 
 	private final JdbcClient jdbcClient;
@@ -64,34 +69,39 @@ class StatsQueryRepository {
 				.list();
 	}
 
-	/**
-	 * 회원마다 최고 자산 한 판만 남겨(같은 금액이면 먼저 끝낸 판) 자산이 큰 순으로 limit명 (PRD 순위표 쿼리).
-	 * 같은 금액이면 먼저 달성한 사람이 위다. 금액과 시각까지 같으면 user_id가 작은 쪽을 위에 둬서 부를 때마다 순서가 같게 한다.
-	 * 손님 행(user_id가 null)은 빠진다.
-	 *
-	 * <p>"그 회원에게 이보다 나은 판이 없는 행"만 남기는 NOT EXISTS로 쓴다. 회원별로 묶는 DISTINCT ON은 그 모드의
-	 * 회원 행을 전부 읽고 정렬해야 해서 인덱스를 타지 못한다(#76에서 EXPLAIN으로 확인). 이 모양이면
-	 * index(mode, final_asset desc)를 자산이 큰 쪽부터 읽다가 limit명이 차면 멈추고, 더 나은 판이 있는지는
-	 * index(user_id, mode)로 그 회원의 행만 본다. 읽는 행 수는 limit번째 회원의 최고 자산보다 큰 행의 수라서,
-	 * 몇몇 회원이 높은 자산의 판을 많이 쌓을수록 늘어난다.
-	 */
+	/** 원래 회원별 최고 기록을 먼저 고른 뒤, 통합한 계정끼리 한 번 더 비교한다. */
 	List<BestGame> topBestGames(GameMode mode, int limit) {
+		// 통합으로 사라질 수 있는 후보는 원래 회원 번호 하나당 최대 한 명이다.
+		// 먼저 인덱스 순서로 그만큼만 더 읽고, 작은 후보 집합에만 창 함수를 적용한다.
+		long merged = jdbcClient.sql("SELECT COUNT(*) FROM users WHERE merged_into IS NOT NULL")
+				.query(Long.class).single();
 		return jdbcClient.sql("""
-				SELECT gp.nickname, gp.final_asset, g.finished_at
-				FROM game_players gp JOIN games g ON g.id = gp.game_id
-				WHERE gp.mode = :mode AND gp.user_id IS NOT NULL AND g.status = 'FINISHED'
-				  AND NOT EXISTS (
-				      SELECT 1
-				      FROM game_players better JOIN games bg ON bg.id = better.game_id
-				      WHERE better.user_id = gp.user_id AND better.mode = gp.mode AND bg.status = 'FINISHED'
-				        AND (better.final_asset > gp.final_asset
-				             OR (better.final_asset = gp.final_asset AND bg.finished_at < g.finished_at)
-				             OR (better.final_asset = gp.final_asset AND bg.finished_at = g.finished_at
-				                 AND better.id < gp.id)))
-				ORDER BY gp.final_asset DESC, g.finished_at ASC, gp.user_id ASC
+				WITH candidates AS (
+				    SELECT gp.user_id, gp.nickname, gp.final_asset, g.finished_at
+				    FROM game_players gp JOIN games g ON g.id = gp.game_id
+				    WHERE gp.mode = :mode AND gp.user_id IS NOT NULL AND g.status = 'FINISHED'
+				      AND NOT EXISTS (
+				          SELECT 1 FROM game_players better JOIN games bg ON bg.id = better.game_id
+				          WHERE better.user_id = gp.user_id AND better.mode = gp.mode AND bg.status = 'FINISHED'
+				            AND (better.final_asset > gp.final_asset
+				                 OR (better.final_asset = gp.final_asset AND bg.finished_at < g.finished_at)
+				                 OR (better.final_asset = gp.final_asset AND bg.finished_at = g.finished_at
+				                     AND better.id < gp.id)))
+				    ORDER BY gp.final_asset DESC, g.finished_at ASC, gp.user_id ASC
+				    LIMIT :candidateLimit
+				), ranked AS (
+				    SELECT c.*, COALESCE(a.merged_into, c.user_id) AS member_id, ROW_NUMBER() OVER (
+				        PARTITION BY COALESCE(a.merged_into, c.user_id) ORDER BY c.final_asset DESC, c.finished_at, c.user_id
+				    ) AS position_in_account FROM candidates c LEFT JOIN users a ON a.id = c.user_id
+				)
+				SELECT COALESCE(u.nickname, r.nickname) AS nickname, r.final_asset, r.finished_at
+				FROM ranked r LEFT JOIN users u ON u.id = r.member_id
+				WHERE r.position_in_account = 1
+				ORDER BY r.final_asset DESC, r.finished_at, r.user_id
 				LIMIT :limit
 				""")
 				.param("mode", mode.name())
+				.param("candidateLimit", limit + merged)
 				.param("limit", limit)
 				.query((rs, rowNum) -> new BestGame(rs.getString("nickname"), rs.getLong("final_asset"),
 						instantOf(rs, "finished_at")))

@@ -3,7 +3,9 @@ package com.if1997.result;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -19,11 +21,13 @@ import org.springframework.stereotype.Service;
 import com.if1997.contract.GameResultView;
 import com.if1997.contract.LedgerView;
 import com.if1997.contract.MarketView;
+import com.if1997.contract.PendingGameResults;
 import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomContext;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.GameResult;
 import com.if1997.contract.model.Phase;
+import com.if1997.contract.model.PrincipalType;
 import com.if1997.contract.model.Trade;
 import com.if1997.game.PhaseListenerOrder;
 
@@ -89,7 +93,7 @@ import com.if1997.game.PhaseListenerOrder;
  */
 @Service
 @Order(PhaseListenerOrder.RESULT_STORE)
-public class ResultPersistenceListener implements PhaseListener {
+public class ResultPersistenceListener implements PhaseListener, PendingGameResults {
 
 	private static final Logger log = LoggerFactory.getLogger(ResultPersistenceListener.class);
 	/** 일시적 DB 문제(커넥션 풀 고갈, 타임아웃 등)가 넘어갈 때까지 짧게 재시도하는 최대 횟수. */
@@ -102,6 +106,8 @@ public class ResultPersistenceListener implements PhaseListener {
 	private final GameRecordWriter writer;
 	private final Clock clock;
 	private final Executor saveExecutor;
+	// 방 배정은 onGameEnd 호출 전에 풀리므로 시작 시 등록한다. 이전 판 저장 중 새 판도 시작할 수 있다.
+	private final ConcurrentMap<String, Set<String>> pendingByMember = new ConcurrentHashMap<>();
 	private final ConcurrentMap<String, GameTracker> trackersByRoomId = new ConcurrentHashMap<>();
 
 	public ResultPersistenceListener(GameResultView gameResultView, MarketView marketView, LedgerView ledgerView,
@@ -116,12 +122,35 @@ public class ResultPersistenceListener implements PhaseListener {
 
 	@Override
 	public void onGameStart(RoomContext room, String gameId) {
-		trackersByRoomId.put(room.roomId(), new GameTracker(gameId, Instant.now(clock)));
+		var members = room.seats().stream()
+				.filter(seat -> seat.principal().type() == PrincipalType.USER)
+				.map(seat -> seat.principal().id()).distinct().toList();
+		var tracker = new GameTracker(gameId, Instant.now(clock), members);
+		var previous = trackersByRoomId.put(room.roomId(), tracker);
+		if (previous != null) release(previous);
+		members.forEach(id -> pendingByMember.compute(id, (key, games) -> {
+			if (games == null) games = new HashSet<>();
+			games.add(gameId);
+			return games;
+		}));
 	}
 
 	@Override
 	public void onGameStartFailed(RoomContext room) {
-		trackersByRoomId.remove(room.roomId());
+		var tracker = trackersByRoomId.remove(room.roomId());
+		if (tracker != null) release(tracker);
+	}
+
+	@Override
+	public boolean hasPending(String memberId) {
+		return pendingByMember.containsKey(memberId);
+	}
+
+	private void release(GameTracker tracker) {
+		tracker.members().forEach(id -> pendingByMember.computeIfPresent(id, (key, games) -> {
+			games.remove(tracker.gameId());
+			return games.isEmpty() ? null : games;
+		}));
 	}
 
 	@Override
@@ -142,16 +171,27 @@ public class ResultPersistenceListener implements PhaseListener {
 			return;
 		}
 		String roomId = room.roomId();
-		Instant finishedAt = Instant.now(clock);
-		Runnable save = aborted
-				? abortedSaveAction(room, tracker, finishedAt)
-				: finishedSaveAction(room, tracker, finishedAt);
-		if (save == null) {
-			return;
+		// 저장 생략, 결과 수집 실패, 실행기 거절 시에도 해당 판의 표시만 한 번 해제한다.
+		try {
+			Instant finishedAt = Instant.now(clock);
+			Runnable save = aborted
+					? abortedSaveAction(room, tracker, finishedAt)
+					: finishedSaveAction(room, tracker, finishedAt);
+			if (save == null) {
+				release(tracker);
+				return;
+			}
+			saveExecutor.execute(() -> {
+				try {
+					saveWithRetry(save, roomId, tracker, aborted);
+				} finally {
+					release(tracker);
+				}
+			});
+		} catch (RuntimeException | Error failure) {
+			release(tracker);
+			throw failure;
 		}
-		// 람다는 roomId(문자열)만 들고 간다 — 방 전체(RoomContext)를 재시도가 끝날 때까지 붙잡아 둘 이유가
-		// 없다(리뷰에서 지적됨).
-		saveExecutor.execute(() -> saveWithRetry(save, roomId, tracker, aborted));
 	}
 
 	/**
@@ -249,6 +289,6 @@ public class ResultPersistenceListener implements PhaseListener {
 		}
 	}
 
-	private record GameTracker(String gameId, Instant startedAt) {
+	private record GameTracker(String gameId, Instant startedAt, List<String> members) {
 	}
 }

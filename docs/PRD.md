@@ -70,11 +70,17 @@
 | REST | GET /auth/{provider}/login | 누구나 | remember(기본 false), returnTo(기본 /enter). 해당 공급자 인가 페이지로 이동 | 1 |
 | REST | GET /auth/{provider}/callback?code=&state= | 누구나 | 일회용 state 검증 후 기존 회원은 로그인, 신규 회원은 가입 화면으로 이동 | 1 |
 | REST | POST /auth/{provider}/signup | 최초 가입자 | 5분 이내 발급된 가입 대기 쿠키와 폼 필드 nickname으로 가입 완료 후 로그인 | 1 |
+| REST | GET /auth/nickname?nickname= | 누구나 | available 반환. 저장할 때도 유일성 확인 | 1 |
+| REST | GET /me/account | 회원 | nickname, nicknameChangeAllowedAt, providers | 1 |
+| REST | PATCH /me/nickname | 회원 | JSON nickname. 성공 시 새 회원 정보와 갱신 쿠키 | 1 |
+| REST | POST /auth/{provider}/link 또는 /unlink | 회원 | 반대편 로그인 수단 재인증으로 시작. 요청은 JSON {}, 응답은 authorizationUrl | 1 |
+| REST | GET /auth/account/pending | 회원 | 두 계정 인증 결과 확인. 작업 종류, 대상 공급자와 닉네임, 일회용 확인값 | 1 |
+| REST | POST /auth/account/confirm | 회원 | JSON confirmation, operation. 검증한 작업만 확정 | 1 |
 | REST | POST /auth/logout | 회원, 손님 | 이 로그인 세션의 JWT 일괄 무효화, 소켓 종료, 쿠키 삭제 | 1 |
 | REST | GET /me | 회원, 손님 | 내 정보(type, id, nickname)와 지금 들어가 있는 방(roomId, gameId, mode). 방이 없으면 셋 다 null이고, 대기실이면 gameId만 null (게임 중일 때만 gameId가 있음) | 1 |
 | REST | POST /rooms | MULTI는 회원 | 손님의 MULTI 생성은 이미 방에 있어도 403 LOGIN_REQUIRED, 회원의 중복 생성은 409 ALREADY_IN_ROOM. 방 생성. body: mode. 응답: roomId, inviteCode | 3 |
 | REST | GET /rooms/by-code/{inviteCode} | 누구나 | 초대 링크 미리보기. 응답: hostNickname, playerCount, maxPlayers, status | 3 |
-| REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected}\], hostSeat, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
+| REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected, guest}\], hostSeat, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
 | REST | POST /rooms/by-code/{inviteCode}/join | 회원, 손님 | 자리 배정. 응답: roomId, seat. 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER\_JOINED는 다시 보내지 않음 | 3 |
 | REST | POST /rooms/{roomId}/leave | 방 참가자 | 나가기. 응답: 204 No Content. 대기실에서만 자리를 비우고, 게임 중에는 자리를 그대로 둠 | 3 |
 | REST | POST /rooms/{roomId}/abandon | 방 참가자 | 혼자 하기 방 포기. 응답: 204 No Content. 대기실이든 게임 중이든 방을 정리하고 ROOM\_CLOSED(reason=ABANDONED)를 보냄. 그 판은 기록하지 않음. 같이 하기 방이면 INVALID\_REQUEST. 끝난 방이면 아무것도 바꾸지 않고 204 | 3 |
@@ -154,26 +160,37 @@
 | WS 받기 | RANKING\_UPDATED | 방 전체 | turn, rankings\[{seat, nickname, asset, rank}\]. 매 턴 지켜보기의 52번째 주에서 그 해 종가로 계산 | 9 |
 | WS 받기 | GAME\_FINISHED | 방 전체 | gameId (자세한 결과는 /result로) | 9 |
 | REST | GET /me/stats?mode=&page=0&size=5 | 회원 | mode, page, size, totalPages, plays, bestAsset, averageReturn, wins, winRate, records | 10b |
-| REST | GET /leaderboard?mode=&limit=50 | 누구나 | 응답: \[{rank, nickname, bestAsset, achievedAt}\]. rank는 1부터 차례로 매기고 공동 순위는 없음. nickname은 최고 자산을 낸 그 판에서 쓴 이름, achievedAt은 그 판이 끝난 시각(epoch 밀리초). limit은 1\~50이고 없으면 50. 기록이 없으면 빈 배열. mode가 없거나 SINGLE·MULTI가 아니거나, limit이 1\~50의 정수가 아니면 INVALID\_REQUEST | 10b |
+| REST | GET /leaderboard?mode=&limit=50 | 누구나 | 응답: \[{rank, nickname, bestAsset, achievedAt}\]. rank는 1부터 차례로 매기고 공동 순위는 없음. nickname은 회원의 현재 이름, achievedAt은 그 판이 끝난 시각(epoch 밀리초). limit은 1\~50이고 없으면 50. 기록이 없으면 빈 배열. mode가 없거나 SINGLE·MULTI가 아니거나, limit이 1\~50의 정수가 아니면 INVALID\_REQUEST | 10b |
 
 순위표 쿼리는 회원마다 최고 자산 한 판만 남깁니다. 같은 금액이면 먼저 달성한 사람이 위이고, 금액과 시각이 모두 같으면 user\_id가 작은 사람이 위입니다(부를 때마다 순서가 같게 하려는 것).
 
 ```sql
-SELECT gp.nickname, gp.final_asset, g.finished_at
-FROM game_players gp JOIN games g ON g.id = gp.game_id
-WHERE gp.mode = :mode AND gp.user_id IS NOT NULL AND g.status = 'FINISHED'
-  AND NOT EXISTS (                       -- 그 회원에게 이보다 나은 판이 없는 행만 남김
-      SELECT 1
-      FROM game_players better JOIN games bg ON bg.id = better.game_id
-      WHERE better.user_id = gp.user_id AND better.mode = gp.mode AND bg.status = 'FINISHED'
-        AND (better.final_asset > gp.final_asset
-             OR (better.final_asset = gp.final_asset AND bg.finished_at < g.finished_at)
-             OR (better.final_asset = gp.final_asset AND bg.finished_at = g.finished_at AND better.id < gp.id)))
-ORDER BY gp.final_asset DESC, g.finished_at ASC, gp.user_id ASC
+WITH candidates AS (
+    SELECT gp.user_id, gp.nickname, gp.final_asset, g.finished_at
+    FROM game_players gp JOIN games g ON g.id = gp.game_id
+    WHERE gp.mode = :mode AND gp.user_id IS NOT NULL AND g.status = 'FINISHED'
+      AND NOT EXISTS (
+          SELECT 1 FROM game_players better JOIN games bg ON bg.id = better.game_id
+          WHERE better.user_id = gp.user_id AND better.mode = gp.mode AND bg.status = 'FINISHED'
+            AND (better.final_asset > gp.final_asset
+                 OR (better.final_asset = gp.final_asset AND bg.finished_at < g.finished_at)
+                 OR (better.final_asset = gp.final_asset AND bg.finished_at = g.finished_at
+                     AND better.id < gp.id)))
+    ORDER BY gp.final_asset DESC, g.finished_at ASC, gp.user_id ASC
+    LIMIT :candidateLimit
+), ranked AS (
+    SELECT c.*, COALESCE(a.merged_into, c.user_id) AS member_id, ROW_NUMBER() OVER (
+        PARTITION BY COALESCE(a.merged_into, c.user_id) ORDER BY c.final_asset DESC, c.finished_at, c.user_id
+    ) AS position_in_account FROM candidates c LEFT JOIN users a ON a.id = c.user_id
+)
+SELECT COALESCE(u.nickname, r.nickname) AS nickname, r.final_asset, r.finished_at
+FROM ranked r LEFT JOIN users u ON u.id = r.member_id
+WHERE r.position_in_account = 1
+ORDER BY r.final_asset DESC, r.finished_at, r.user_id
 LIMIT :limit;
 ```
 
-회원별로 묶는 `DISTINCT ON (user_id)`로 쓰면 그 모드의 회원 행을 전부 읽고 정렬해야 해서 인덱스를 타지 못합니다. 위 모양이면 `index(mode, final_asset desc)`를 자산이 큰 쪽부터 읽다가 limit명이 차면 멈추고, 더 나은 판이 있는지는 `index(user_id, mode)`로 그 회원의 행만 봅니다. 읽는 행 수는 limit번째 회원의 최고 자산보다 큰 행의 수라서, 몇몇 회원이 높은 자산의 판을 많이 쌓을수록 늘어납니다(#76, 회원 5,000명이 고르게 한 6만 판 더미 데이터에서 약 50ms → 약 2.5ms).
+통합된 원래 회원 한 명당 후보가 최대 한 줄 빠진다. 같은 조회 시점에 candidateLimit을 limit + 통합된 원래 회원 수로 잡고, 원래 회원별 최고 기록을 인덱스 순서로 먼저 추린 뒤 대표 회원별로 한 줄만 남긴다. 금액과 종료 시각이 같을 때 정렬 기준은 경기 당시 회원 번호다. 회원 행이 없는 과거 기록은 그 판에서 쓴 이름을 표시한다.
 
 ### 운영 (14, 15, 16)
 
@@ -312,7 +329,7 @@ public interface SnapshotPart {
 
 ## 엔티티
 
-엔티티는 세 묶음으로 나눕니다. DB에 저장하는 것은 4개 테이블뿐이고, 게임이 진행되는 동안의 상태는 메모리 객체로만 둡니다. 회사·뉴스·소문 같은 고정 데이터는 JSON 파일로 코드와 함께 배포합니다. 돈은 모두 `long`(원 단위)으로 다루고 소수점은 쓰지 않습니다.
+엔티티는 세 묶음으로 나눕니다. DB에는 회원·로그인 수단·닉네임 이력·경기·참가자·거래를 저장하고, 게임이 진행되는 동안의 상태는 메모리 객체로만 둡니다. 회사·뉴스·소문 같은 고정 데이터는 JSON 파일로 코드와 함께 배포합니다. 돈은 모두 `long`(원 단위)으로 다루고 소수점은 쓰지 않습니다.
 
 ### DB에 저장 (PostgreSQL)
 
@@ -321,12 +338,34 @@ public interface SnapshotPart {
 | 컬럼 | 타입 | 설명 |
 | --- | --- | --- |
 | id | bigint PK |  |
-| oauth\_provider | varchar | 로그인 공급자 (NAVER, GOOGLE) |
-| oauth\_id | varchar(255) | 공급자별 고유 문자열. 구글 sub 최대 길이에 맞춰 V5에서 확장 |
-| nickname | varchar(12) | 게임 안에서 쓰는 이름 |
-| created\_at | timestamptz |  |
+| oauth_provider | varchar(20) | V5 대표 로그인 수단. 통합된 과거 회원은 null |
+| oauth_id | varchar(255) | 대표 식별자. 공급자와 함께 비우거나 채운다 |
+| nickname | varchar(12) | 현재 게임 이름 |
+| nickname_key | varchar(64), unique | 공백을 앞뒤에서 제거하고 NFC로 조합 후 Locale.ROOT 소문자로 비교. 통합된 과거 회원만 null |
+| nickname_changed_at | timestamptz | 마지막 자발적 변경 시각. 최초 null |
+| merged_into | bigint | 통합 시 대표 users.id 참조. 대표 회원은 null |
+| created_at | timestamptz | 가입 시각 |
 
-제약: `unique(oauth_provider, oauth_id)`.
+**user_oauth_accounts** — 소셜 로그인 수단
+
+| 컬럼 | 타입 | 설명 |
+| --- | --- | --- |
+| user_id | bigint | users.id 참조 |
+| oauth_provider | varchar(20) | NAVER 또는 GOOGLE |
+| oauth_id | varchar(255) | 공급자의 원본 식별자 |
+
+기본 키는 (oauth_provider, oauth_id)이며 (user_id, oauth_provider)도 유일하다. 회원마다 공급자별 한 계정까지 연결한다.
+
+**nickname_history** — 변경 이력
+
+id(bigserial PK), user_id(bigint, users.id 참조), old_name과 new_name(varchar(12)), changed_at(timestamptz)을 보관한다.
+
+V6 Java Flyway 마이그레이션은 회원 번호를 유지하고 소셜 로그인 정보를 새 테이블로 복사한다. 기존 로그인 컬럼과 유일성 제약은 보존한다. 로그인은 user_oauth_accounts 기준이다. 신규 회원은 두 곳에 함께 쓰고 해제 시 남은 수단으로 대표 키를 교체한다. 통합된 과거 회원은 키를 비우되 경기 기록은 유지한다. 이름이 겹치면 가입 시각, 회원 번호가 앞선 사람이 기존 이름을 유지한다. 나머지는 사용 중이지 않은 회원1, 회원2 등의 이름을 받고 변경 이력이 남는다. 임시 이름은 즉시 변경할 수 있다.
+**V5에서 처음 배포할 때**
+
+1. 신규 요청을 중지하고 결과 저장이 끝난 뒤 이전 서버를 내린다. V5까지 적용됐는지 확인하고 PostgreSQL 전체 DB를 pg_dump로 백업한다. 백업에는 회원 식별자가 있으므로 접근을 제한한다.
+2. 별도 빈 DB에 백업을 복원해 회원 번호와 로그인 키, 경기·거래 건수, Flyway 버전을 대조한다. 복제본에 V6를 적용해 로그인 키 누락과 중복 이름 이력, 통계, 로그인을 확인한 뒤 실제 이관을 진행한다.
+3. 검증 전에는 쓰기를 재개하지 않는다. 문제가 생기면 별도 DB로 검증한 V5 백업과 이전 서버로 전환한다. 이전 서버와 새 서버를 동시에 쓰지 않는다. V5는 여러 로그인 수단과 통합 이력을 표현할 수 없으므로 쓰기 재개 후에는 변경분을 보존하고 후속 마이그레이션으로 복구한다. 이미 다른 V6를 적용한 환경에서는 교체하지 않는다.
 
 **games** — 한 판. 게임이 끝나거나 중단될 때 10a 결과 저장 모듈이 한 번에 저장합니다. users는 1 인증이, games·game\_players·trades는 10a가 쓰고 10b가 읽습니다.
 
@@ -545,7 +584,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 
 회원과 손님 모두 같은 모양의 JWT를 httpOnly 쿠키로 받습니다. 서버 안에서는 둘 다 `Principal { type: USER | GUEST, id, nickname }`으로 다루므로, 게임 코드는 회원인지 손님인지 신경 쓰지 않습니다.
 
-손님과 로그인 유지 회원은 활동 후 24시간 유효한 쿠키를 받습니다. 일반 회원은 세션 쿠키를 받으며 미활동 30분 뒤 서버 인증도 만료됩니다. 게임 시작·주문·준비 완료·배속 변경·긴급 매도가 실제로 반영됐을 때만 유효 시간을 갱신합니다. 중복 요청은 기존 성공 응답을 유지합니다. 중복 요청, 그대로인 준비 상태나 배속, 실패, 자동 조회 및 연결 유지 신호는 활동 시간과 인증을 연장하지 않습니다.
+손님과 로그인 유지 회원은 활동 후 24시간 유효한 쿠키를 받습니다. 일반 회원은 세션 쿠키를 받으며 미활동 30분 뒤 서버 인증도 만료됩니다. 게임 시작·주문·준비 완료·배속 변경·긴급 매도·닉네임 변경이 실제로 반영됐을 때만 요청한 세션의 유효 시간을 갱신합니다. 중복 요청은 기존 성공 응답을 유지합니다. 중복 요청, 그대로인 준비 상태나 배속, 실패, 자동 조회 및 연결 유지 신호는 활동 시간과 인증을 연장하지 않습니다.
 
 인증 이후 응답 전 로그아웃 또는 유휴 만료가 발생하면 이미 수락한 요청의 처리 결과를 유지하고 세션을 재발급하지 않습니다. 이후 인증이 필요한 요청은 401로 거절합니다. 회원은 재로그인 후 상태를 조회해 체결 여부를 확인합니다.
 
@@ -560,6 +599,18 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 회원 본인의 mode(SINGLE 또는 MULTI)별 FINISHED 결과만 집계합니다. page는 0부터, size는 1~100입니다. finishedAt은 epoch 밀리초입니다. records는 finishedAt 내림차순이고 동시 종료 시 game_players.id 내림차순입니다. 페이지 범위를 넘으면 빈 목록을 반환하며 통계는 그대로입니다. 손님은 LOGIN_REQUIRED, 회원의 잘못된 mode·page·size는 INVALID_REQUEST입니다. 각 행에 gameId, finishedAt, finalAsset, profit, returnRate, outcome, rank가 있습니다. 아직 결과 저장이 끝나지 않았다면 다음 조회부터 보일 수 있습니다.
 
 원금은 1천만 원입니다. 손익은 최종 자산에서 원금을 뺀 금액이고 수익률은 손익을 원금으로 나눈 백분율입니다. 전체 완료 판의 반올림 전 수익률을 산술평균합니다. MULTI는 공동 1등을 포함한 승리 수와 전체 판 대비 승률을 함께 표시합니다. 비율은 백분율 소수 둘째 자리까지 HALF_UP으로 반올림합니다. 기록이 없으면 최고 자산과 비율이 null이고 SINGLE은 wins, winRate, rank가 null입니다.
+
+### 회원 이름과 로그인 수단 관리
+
+- 회원과 손님 닉네임은 앞뒤 공백을 제거하고 NFC로 정규화한 뒤 유니코드 코드 포인트 기준으로 2~12자인지 검사한다. 가입, 조회, 변경에 같은 기준을 적용한다. GET /api/auth/nickname?nickname=이름에서 available을 조회하고 저장 시 DB에서 다시 검사한다. 조회는 서버가 확인한 접속 IP별로 최대 20건까지 연속 허용하고 초당 1건씩 회복한다. 로그인 한도와 독립적이며 초과하면 429 NICKNAME_RATE_LIMITED를 반환한다. 가입 중 중복이면 /enter?signup={provider}&loginError=NICKNAME_TAKEN으로 돌아간다. 남은 가입 대기 시간 안에 이름만 다시 입력한다.
+- GET /api/me/account는 현재 이름, 다음 변경 가능 시각(최초 null), 연결된 공급자 목록을 반환한다. PATCH /api/me/nickname에 {"nickname":"새이름"}을 보낸다. 첫 변경은 즉시 가능하고 이후 7일 간격이다. 정규화 후 같은 이름이면 변경 기회를 소모하지 않고 기존 정보를 반환한다. 기존 이름이 정규화 후 2자 미만이어도 그대로 유지할 수 있으며 새 이름에는 길이 제한을 적용한다. 이때 변경 이력을 추가하거나 세션과 쿠키를 갱신하지 않는다. 대기실이나 게임에 있으면 변경할 수 없다. 이름이 실제로 바뀌면 모든 활성 세션의 이름을 바꾸고 요청한 브라우저 쿠키를 갱신한다. 과거 경기의 표시 이름은 유지한다.
+- 손님은 회원 이름을 선점하지 않는다. 방 스냅샷 participants의 guest로 손님을 구분한다. 방에서 겹치는 표시 이름에는 번호를 붙인다.
+- 회원이 방 밖에서 POST /api/auth/{provider}/link 또는 /unlink에 application/json으로 {}를 보낸다. provider는 작업 대상이며 소문자 google 또는 naver다. FE는 응답 authorizationUrl로 이동한다. 남길 계정을 먼저 인증하고 그 다음 대상 계정을 인증한다. 기존 콜백 주소를 재사용한다. 각 단계는 5분 한도이며 같은 세션에서만 유효하다. 구글은 계정 선택을 요청하며 비밀번호 재입력을 보장하지 않는다.
+- 인증 후 /enter?account=confirm으로 돌아온다. GET /api/auth/account/pending에서 operation, provider, sourceNickname, confirmation을 받는다. LINK는 미가입 계정 연결, UNLINK는 연결 해제, MERGE는 기존 두 회원의 통합이다. MERGE는 현재 이름을 유지하고 상대 계정 기록까지 합치며 이후 연결을 해제해도 기록은 분리되지 않는다고 안내한다. 이름과 이메일로 자동 통합하지 않는다.
+- 사용자가 확인한 뒤 POST /api/auth/account/confirm에 JSON으로 조회한 operation과 confirmation을 보낸다. 확인값은 한 번만 사용한다. 성공 시 해당 회원의 다른 세션과 통합된 회원의 기존 세션을 종료한다. 마지막 로그인 수단은 해제할 수 없다. 양쪽 중 하나라도 방에 있거나 두 회원이 같은 판에 참여한 기록이 있으면 통합하지 않는다. 연결 해제는 게임 서비스 내부 연결만 해제한다.
+- 단일 서버에서 참가 회원별로 게임 시작부터 비동기 저장 및 재시도 종료까지 추적한다. 방을 나와도 양쪽 중 하나의 결과가 저장 중이면 통합을 보류하고 409 ACCOUNT_RESULT_PENDING을 반환한다. 남은 유효 시간 안에 같은 확인값으로 다시 요청할 수 있다. 저장 후 같은 판 참가가 확인되면 ACCOUNT_OVERLAP으로 거절한다. 게임 시작 취소나 저장 최종 실패 시 대기는 해제된다. DB에 남지 않은 판은 이력 비교에서 제외된다.
+- 내 기록의 집계와 페이지 조회는 대표 번호와 통합한 과거 회원 번호를 UNION ALL로 모아 game_players의 회원·모드 인덱스로 조회할 수 있게 한다.
+- 실패 코드는 400 INVALID_REQUEST, 401 UNAUTHENTICATED, 403 LOGIN_REQUIRED 또는 ACCOUNT_VERIFICATION_FAILED, 409 NICKNAME_TAKEN, NICKNAME_COOLDOWN, ACCOUNT_IN_ROOM, ACCOUNT_RESULT_PENDING, ACCOUNT_OVERLAP, ACCOUNT_CONFLICT, LAST_PROVIDER다. 소셜 콜백 실패 시 /enter?loginError=코드로 돌아간다.
 
 ### 소셜 로그인 흐름
 

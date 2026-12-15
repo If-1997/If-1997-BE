@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 import com.if1997.contract.SnapshotPart;
+import com.if1997.contract.model.PrincipalType;
 import com.if1997.room.dto.RoomSnapshot;
 import com.if1997.room.dto.RoomSnapshot.Participant;
 
@@ -36,7 +37,7 @@ public class RoomSnapshotPart implements SnapshotPart {
 			return null;
 		}
 		List<Participant> participants = room.seats().stream()
-				.map(s -> new Participant(s.seat(), s.nickname(), s.connected()))
+				.map(s -> new Participant(s.seat(), s.nickname(), s.connected(), s.principal().type() == PrincipalType.GUEST))
 				.toList();
 		return new RoomSnapshot(participants, room.hostSeat(), room.status(), room.mode(), room.inviteCode());
 	}

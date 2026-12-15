@@ -1,5 +1,6 @@
 package com.if1997.auth;
 
+import java.text.Normalizer;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -112,18 +113,26 @@ public class AuthController {
 				.orElseGet(() -> MeResponse.from(principal));
 	}
 
-	/** 앞뒤 공백을 뺀 닉네임이 2~12자이고 제어 문자가 없어야 한다 (PRD "인증, 손님, 권한"). */
-	static String validNickname(String nickname) {
+	static String normalizeNickname(String nickname) {
 		if (nickname == null) {
 			throw invalidNickname();
 		}
-		String trimmed = nickname.strip();
-		int length = trimmed.codePointCount(0, trimmed.length());
+		return Normalizer.normalize(nickname.strip(), Normalizer.Form.NFC);
+	}
+
+	static String validNickname(String nickname) {
+		String normalized = normalizeNickname(nickname);
+		validateNormalizedNickname(normalized);
+		return normalized;
+	}
+
+	/** 한글 자모 입력 방식에 관계없이 NFC로 조합한 이름의 코드 포인트 수를 검사한다. */
+	static void validateNormalizedNickname(String normalized) {
+		int length = normalized.codePointCount(0, normalized.length());
 		if (length < NICKNAME_MIN_LENGTH || length > NICKNAME_MAX_LENGTH
-				|| trimmed.codePoints().anyMatch(Character::isISOControl)) {
+				|| normalized.codePoints().anyMatch(Character::isISOControl)) {
 			throw invalidNickname();
 		}
-		return trimmed;
 	}
 
 	private static ApiException invalidNickname() {
