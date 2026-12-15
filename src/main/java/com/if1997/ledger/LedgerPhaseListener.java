@@ -61,7 +61,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	/** 한 판의 긴급 매도 횟수 (PRD). */
 	static final int EMERGENCY_SELLS_PER_GAME = 3;
 	static final String SNAPSHOT_KEY = "ledger";
-	/** 수수료율 0.1%를 부동소수점 없이 올림 나눗셈으로 계산한다 (AGENTS.md 절대 규칙 1). */
+	/** 수수료율 0.1% ({@link #feeFor}에서 씀). */
 	private static final long FEE_DIVISOR = 1000L;
 
 	private final MarketView marketView;
@@ -99,7 +99,12 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 
 	@Override
 	public void onPlaybackTick(RoomContext room, int turn, int week) {
-		// 장부는 지켜보기 틱에서 바뀌지 않는다.
+		LedgerState state = statesByRoomId.get(room.roomId());
+		if (state == null) {
+			log.warn("시작하지 않은 게임의 지켜보기 틱: roomId={}, turn={}, week={}", room.roomId(), turn, week);
+			return;
+		}
+		state.markWeek(week);
 	}
 
 	@Override
@@ -183,7 +188,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 				throw new ApiException(ErrorCode.COMPANY_DEFAULTED);
 			}
 			long price = marketView.tradePrice(room.roomId(), companyCode, turn);
-			long fee = Math.ceilDiv(Math.multiplyExact(price, quantity), FEE_DIVISOR);
+			long fee = feeFor(price, quantity);
 			Portfolio before = state.portfolioOf(seat);
 			Portfolio after = execute(before, companyCode, side, quantity, price, fee);
 			state.updatePortfolio(seat, after);
@@ -194,6 +199,53 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 
 			OrderResponse response = new OrderResponse(turn, price, fee, after);
 			state.rememberOrder(seat, clientOrderId, response);
+			return response;
+		});
+	}
+
+	/**
+	 * 긴급 매도 (F8-6). 지켜보기(PLAYBACK) 중에만, 보유분 전부를 공개된 마지막 주봉 종가로 팔 수 있고
+	 * 한 판에 {@value #EMERGENCY_SELLS_PER_GAME}번까지만 된다. 일반 매매(placeOrder)와 달리 가격·부도
+	 * 기준이 "지금 턴·지금까지 공개된 주차"(revealedClose/isDefaulted(turn, week))라 전년 종가 기준인
+	 * tradePrice/isDefaulted(turn-1, WEEKS_PER_TURN)를 그대로 재사용하면 안 된다.
+	 */
+	public OrderResponse emergencySell(Principal requester, String gameId, String clientOrderId, String companyCode) {
+		RoomContext room = roomOf(gameId);
+		return room.withLock(() -> {
+			LedgerState state = stateOf(room);
+			int seat = seatOf(room, requester);
+			OrderResponse cached = state.processedEmergencySell(seat, clientOrderId, companyCode);
+			if (cached != null) {
+				return cached;
+			}
+			int turn = state.currentTurn();
+			int week = state.currentWeek();
+			if (state.currentPhase() != Phase.PLAYBACK || week < 1) {
+				throw new ApiException(ErrorCode.PHASE_CLOSED);
+			}
+			requireKnownCompany(companyCode);
+			if (marketView.isDefaulted(room.roomId(), companyCode, turn, week)) {
+				throw new ApiException(ErrorCode.COMPANY_DEFAULTED);
+			}
+			Portfolio before = state.portfolioOf(seat);
+			int owned = before.holdings().getOrDefault(companyCode, 0);
+			if (owned == 0) {
+				throw new ApiException(ErrorCode.INSUFFICIENT_SHARES);
+			}
+			if (before.emergencySellsLeft() <= 0) {
+				throw new ApiException(ErrorCode.NO_EMERGENCY_SELL_LEFT);
+			}
+			long price = marketView.revealedClose(room.roomId(), companyCode, turn, week);
+			long fee = feeFor(price, owned);
+			Portfolio sold = execute(before, companyCode, Side.SELL, owned, price, fee);
+			Portfolio after = new Portfolio(sold.cash(), sold.holdings(), sold.emergencySellsLeft() - 1);
+			state.updatePortfolio(seat, after);
+			Instant now = Instant.now(clock);
+			state.addTrade(new Trade(seat, turn, week, companyCode, Side.SELL, owned, price, fee, true, now));
+			room.recordActivity(now);
+
+			OrderResponse response = new OrderResponse(turn, price, fee, after);
+			state.rememberEmergencySell(seat, clientOrderId, companyCode, response);
 			return response;
 		});
 	}
@@ -235,7 +287,9 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		return total;
 	}
 
-	/** quantity는 placeOrder에서 이미 1~Integer.MAX_VALUE로 확인했으니 holdings·Trade의 int 수량으로 안전하게 좁혀진다. */
+	/** quantity는 항상 int 범위로 안전하게 좁혀진다 — placeOrder가 부르면 OrderController.validate가 이미
+	 * 1~Integer.MAX_VALUE로 확인한 클라이언트 입력이고, emergencySell이 부르면 서버가 들고 있는 보유 수량
+	 * (owned, 이미 int이고 0보다 큼을 emergencySell에서 먼저 확인)이라 둘 다 따로 검증이 필요 없다. */
 	private Portfolio execute(Portfolio before, String companyCode, Side side, long quantity, long price, long fee) {
 		Map<String, Integer> holdings = new HashMap<>(before.holdings());
 		int intQuantity = Math.toIntExact(quantity);
@@ -258,6 +312,12 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			holdings.put(companyCode, owned - intQuantity);
 		}
 		return new Portfolio(Math.addExact(before.cash(), proceeds), holdings, before.emergencySellsLeft());
+	}
+
+	/** 수수료율 0.1%를 부동소수점 없이 올림 나눗셈으로 계산한다 (AGENTS.md 절대 규칙 1). placeOrder와
+	 * emergencySell이 같은 규칙을 쓰므로 한곳에 모아 둔다. */
+	private long feeFor(long price, long quantity) {
+		return Math.ceilDiv(Math.multiplyExact(price, quantity), FEE_DIVISOR);
 	}
 
 	private void requireKnownCompany(String companyCode) {

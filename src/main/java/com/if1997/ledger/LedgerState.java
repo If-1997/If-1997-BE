@@ -22,8 +22,13 @@ class LedgerState {
 	private final List<Trade> trades = new ArrayList<>();
 	/** 반영한 주문의 캐시된 응답. "자리:clientOrderId" 모양이라 다른 사람의 요청 ID와 겹치지 않는다 (F8-3). */
 	private final Map<String, OrderResponse> processedOrders = new HashMap<>();
+	/** 긴급 매도 전용 멱등 캐시. processedOrders와 맵 자체를 분리해서, clientOrderId 문자열에
+	 * 어떤 값이 와도(예: 접두사를 흉내 낸 값) 일반 주문과 긴급 매도의 캐시가 절대 섞이지 않는다. */
+	private final Map<String, OrderResponse> processedEmergencySells = new HashMap<>();
 	private int currentTurn;
 	private Phase currentPhase;
+	/** PLAYBACK 중 공개된 가장 최근 주차. phase가 바뀔 때마다(NEWS/TRADING/PLAYBACK 전환) 0으로 리셋된다. */
+	private int currentWeek;
 
 	LedgerState(String gameId, Map<Integer, Portfolio> portfolios) {
 		this.gameId = gameId;
@@ -53,6 +58,7 @@ class LedgerState {
 	void enterPhase(int turn, Phase phase) {
 		this.currentTurn = turn;
 		this.currentPhase = phase;
+		this.currentWeek = 0;
 	}
 
 	int currentTurn() {
@@ -63,11 +69,36 @@ class LedgerState {
 		return currentPhase;
 	}
 
+	void markWeek(int week) {
+		this.currentWeek = week;
+	}
+
+	int currentWeek() {
+		return currentWeek;
+	}
+
 	OrderResponse processedOrder(int seat, String clientOrderId) {
-		return processedOrders.get(seat + ":" + clientOrderId);
+		return processedOrders.get(key(seat, clientOrderId));
 	}
 
 	void rememberOrder(int seat, String clientOrderId, OrderResponse response) {
-		processedOrders.put(seat + ":" + clientOrderId, response);
+		processedOrders.put(key(seat, clientOrderId), response);
+	}
+
+	/**
+	 * companyCode까지 키에 넣는다 — placeOrder와 달리 emergencySell은 side·quantity가 없어서 clientOrderId
+	 * 하나로 "무엇을 팔지"까지 정해지는데, companyCode가 키에 없으면 클라이언트가 실수로 같은
+	 * clientOrderId를 다른 회사에 재사용했을 때 엉뚱한 회사의 캐시된 응답을 그대로 돌려주게 된다.
+	 */
+	OrderResponse processedEmergencySell(int seat, String clientOrderId, String companyCode) {
+		return processedEmergencySells.get(key(seat, clientOrderId) + ":" + companyCode);
+	}
+
+	void rememberEmergencySell(int seat, String clientOrderId, String companyCode, OrderResponse response) {
+		processedEmergencySells.put(key(seat, clientOrderId) + ":" + companyCode, response);
+	}
+
+	private String key(int seat, String clientOrderId) {
+		return seat + ":" + clientOrderId;
 	}
 }

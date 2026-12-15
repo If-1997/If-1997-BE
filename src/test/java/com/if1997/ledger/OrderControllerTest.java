@@ -63,6 +63,12 @@ class OrderControllerTest {
 				.content(body));
 	}
 
+	private ResultActions emergencySell(String gameId, String body) throws Exception {
+		return mockMvc.perform(post("/api/games/{gameId}/emergency-sell", gameId)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body));
+	}
+
 	private ResultActions portfolio(String gameId) throws Exception {
 		return mockMvc.perform(get("/api/games/{gameId}/portfolio", gameId));
 	}
@@ -127,5 +133,83 @@ class OrderControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.cash").value(10_000_000))
 				.andExpect(jsonPath("$.emergencySellsLeft").value(3));
+	}
+
+	@Test
+	@DisplayName("긴급 매도가 체결되면 가격·수수료·포트폴리오를 돌려준다")
+	void emergencySellReturnsPriceFeeAndPortfolio() throws Exception {
+		gameInTrading(0);
+		marketView.setPrice(TAESAN, 10_000L);
+		order("game-1", "{\"clientOrderId\":\"o1\",\"companyCode\":\"TAESAN\",\"side\":\"BUY\",\"quantity\":10}")
+				.andExpect(status().isOk());
+		TestRoom room = (TestRoom) rooms.get("game-1");
+		ledgerPhaseListener.onPhaseStart(room, 1, Phase.PLAYBACK);
+		ledgerPhaseListener.onPlaybackTick(room, 1, 1);
+		marketView.setRevealedClose(TAESAN, 9_000L);
+
+		long cashAfterBuy = 10_000_000L - 10_000L * 10 - Math.ceilDiv(10_000L * 10, 1000L);
+		long feeOfSell = Math.ceilDiv(9_000L * 10, 1000L);
+		long expectedCashAfterEmergencySell = cashAfterBuy + 9_000L * 10 - feeOfSell;
+
+		emergencySell("game-1", "{\"clientOrderId\":\"e1\",\"companyCode\":\"TAESAN\"}")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.price").value(9_000))
+				.andExpect(jsonPath("$.portfolio.emergencySellsLeft").value(2))
+				.andExpect(jsonPath("$.portfolio.cash").value(expectedCashAfterEmergencySell))
+				.andExpect(jsonPath("$.portfolio.holdings.TAESAN").doesNotExist());
+	}
+
+	@Test
+	@DisplayName("긴급 매도 body에 값이 빠지거나 공백이면 400 INVALID_REQUEST")
+	void invalidEmergencySellBodyReturns400() throws Exception {
+		gameInTrading(0);
+
+		for (String body : new String[] {
+				"{\"companyCode\":\"TAESAN\"}",
+				"{\"clientOrderId\":\" \",\"companyCode\":\"TAESAN\"}",
+				"{\"clientOrderId\":\"e1\"}",
+				""}) {
+			emergencySell("game-1", body)
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+		}
+	}
+
+	@Test
+	@DisplayName("지켜보기 단계가 아니면 긴급 매도는 409 PHASE_CLOSED")
+	void emergencySellOutsidePlaybackReturns409() throws Exception {
+		gameInTrading(0);
+
+		emergencySell("game-1", "{\"clientOrderId\":\"e1\",\"companyCode\":\"TAESAN\"}")
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("PHASE_CLOSED"));
+	}
+
+	@Test
+	@DisplayName("긴급 매도를 3번 다 쓰면 422 NO_EMERGENCY_SELL_LEFT")
+	void emergencySellFailsAfterUsingAllSlotsReturns422() throws Exception {
+		gameInTrading(0);
+		marketView.setPrice(TAESAN, 10_000L);
+		marketView.setRevealedClose(TAESAN, 10_000L);
+		TestRoom room = (TestRoom) rooms.get("game-1");
+
+		for (int i = 1; i <= 3; i++) {
+			ledgerPhaseListener.onPhaseStart(room, i, Phase.TRADING);
+			order("game-1", "{\"clientOrderId\":\"buy-" + i + "\",\"companyCode\":\"TAESAN\",\"side\":\"BUY\",\"quantity\":10}")
+					.andExpect(status().isOk());
+			ledgerPhaseListener.onPhaseStart(room, i, Phase.PLAYBACK);
+			ledgerPhaseListener.onPlaybackTick(room, i, 1);
+			emergencySell("game-1", "{\"clientOrderId\":\"emg-" + i + "\",\"companyCode\":\"TAESAN\"}")
+					.andExpect(status().isOk());
+		}
+		ledgerPhaseListener.onPhaseStart(room, 4, Phase.TRADING);
+		order("game-1", "{\"clientOrderId\":\"buy-4\",\"companyCode\":\"TAESAN\",\"side\":\"BUY\",\"quantity\":10}")
+				.andExpect(status().isOk());
+		ledgerPhaseListener.onPhaseStart(room, 4, Phase.PLAYBACK);
+		ledgerPhaseListener.onPlaybackTick(room, 4, 1);
+
+		emergencySell("game-1", "{\"clientOrderId\":\"emg-4\",\"companyCode\":\"TAESAN\"}")
+				.andExpect(status().isUnprocessableEntity())
+				.andExpect(jsonPath("$.code").value("NO_EMERGENCY_SELL_LEFT"));
 	}
 }

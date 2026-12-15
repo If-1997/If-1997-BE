@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.CurrentPrincipalProvider;
+import com.if1997.ledger.dto.EmergencySellRequest;
 import com.if1997.ledger.dto.OrderResponse;
 import com.if1997.ledger.dto.PlaceOrderRequest;
 import com.if1997.ledger.dto.PortfolioResponse;
@@ -39,9 +40,28 @@ public class OrderController {
 				request.companyCode(), request.side(), request.quantity());
 	}
 
+	@PostMapping("/emergency-sell")
+	public OrderResponse emergencySell(@PathVariable("gameId") String gameId,
+			@RequestBody EmergencySellRequest request) {
+		validate(request);
+		return ledgerPhaseListener.emergencySell(currentPrincipalProvider.current(), gameId, request.clientOrderId(),
+				request.companyCode());
+	}
+
 	@GetMapping("/portfolio")
 	public PortfolioResponse portfolio(@PathVariable("gameId") String gameId) {
 		return ledgerPhaseListener.viewPortfolio(currentPrincipalProvider.current(), gameId);
+	}
+
+	private void validate(EmergencySellRequest request) {
+		if (request.clientOrderId() == null || request.clientOrderId().isBlank()
+				|| request.clientOrderId().length() > MAX_CLIENT_ORDER_ID_LENGTH) {
+			throw new ApiException(ErrorCode.INVALID_REQUEST,
+					"clientOrderId는 1~" + MAX_CLIENT_ORDER_ID_LENGTH + "자여야 합니다.");
+		}
+		if (request.companyCode() == null || request.companyCode().isBlank()) {
+			throw new ApiException(ErrorCode.INVALID_REQUEST, "companyCode가 필요합니다.");
+		}
 	}
 
 	private void validate(PlaceOrderRequest request) {
