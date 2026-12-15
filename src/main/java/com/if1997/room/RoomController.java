@@ -39,7 +39,8 @@ public class RoomController {
 		if (request.mode() == null) {
 			throw new ApiException(ErrorCode.INVALID_REQUEST, "mode는 SINGLE 또는 MULTI여야 합니다.");
 		}
-		Room room = roomService.createRoom(currentPrincipalProvider.current(), request.mode());
+		Principal creator = currentPrincipalProvider.current();
+		Room room = roomService.createRoom(creator, request.mode());
 		return CreateRoomResponse.from(room);
 	}
 

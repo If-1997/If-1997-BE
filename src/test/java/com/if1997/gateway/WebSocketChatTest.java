@@ -113,7 +113,7 @@ class WebSocketChatTest {
 	@Test
 	@DisplayName("같이 하기 방의 참가자가 채팅을 보내면 방 전체에 CHAT이 나간다")
 	void chat_isBroadcastToRoom_whenSenderIsSeated() throws Exception {
-		Principal host = newGuest("방장");
+		Principal host = new Principal(PrincipalType.USER, "78020", "방장");
 		Room room = roomService.createRoom(host, GameMode.MULTI);
 		StompSession session = connect(host);
 
@@ -154,7 +154,7 @@ class WebSocketChatTest {
 	@Test
 	@DisplayName("참가자가 아닌 사람의 채팅은 NOT_IN_ROOM으로 거절된다")
 	void chat_returnsNotInRoom_whenSenderIsNotSeated() throws Exception {
-		Room room = roomService.createRoom(newGuest("방장"), GameMode.MULTI);
+		Room room = roomService.createRoom(new Principal(PrincipalType.USER, "78021", "방장"), GameMode.MULTI);
 		StompSession session = connect(newGuest("낯선사람"));
 		EventCollector collector = new EventCollector();
 		session.subscribe("/user/queue/events", collector);

@@ -113,6 +113,11 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 	}
 
 	@Override
+	public void onGameStartFailed(RoomContext room) {
+		statesByRoomId.remove(room.roomId());
+	}
+
+	@Override
 	public void onPhaseStart(RoomContext room, int turn, Phase phase) {
 		MarketState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
@@ -131,14 +136,17 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 	public void onPlaybackTick(RoomContext room, int turn, int week) {
 		MarketState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
-			log.warn("시작하지 않은 게임의 주봉 공개 요청: roomId={}, turn={}, week={}", room.roomId(), turn, week);
+			throw new IllegalStateException("주봉을 공개할 시장 상태가 없습니다.");
+		}
+		if (state.isRevealed(turn, week)) {
 			return;
 		}
 		// 상태를 먼저 갱신하고 나서 알린다 — 반대 순서면, 알림을 받은 클라이언트(혹은 다른 스레드의
 		// REST 요청)가 그 즉시 조회했을 때 아직 revealedGlobalWeek가 안 올라가 있어 "공개 안 됨"으로
 		// 잘못 걸릴 수 있다(리뷰에서 지적됨).
+		var candle = candlePayload(state.script(), turn, week);
 		state.markRevealed(turn, week);
-		notifyRoom(roomBroadcaster, room.roomId(), MarketEvents.CANDLE, candlePayload(state.script(), turn, week));
+		notifyRoom(roomBroadcaster, room.roomId(), MarketEvents.CANDLE, candle);
 		notifyJustDefaulted(room.roomId(), state.script(), turn, week);
 	}
 

@@ -23,7 +23,7 @@ class JwtServiceTest {
 	private final JwtConfig config = new JwtConfig();
 
 	private JwtService serviceWith(String secret, Clock clock) {
-		AuthProperties properties = new AuthProperties(secret, false, Duration.ofDays(1));
+		AuthProperties properties = new AuthProperties(secret, false, Duration.ofDays(1), 10, 10, 5);
 		return new JwtService(config.jwtEncoder(properties), config.jwtDecoder(properties), properties, clock);
 	}
 

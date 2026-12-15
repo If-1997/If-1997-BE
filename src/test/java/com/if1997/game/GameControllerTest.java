@@ -24,7 +24,7 @@ class GameControllerTest {
 	private GameLoopFixture f;
 	private MockMvc mockMvc;
 	/** 지금 요청을 보낸 사람. */
-	private Principal current = guest("0");
+	private Principal current = GameLoopFixture.host();
 
 	@BeforeEach
 	void setUp() {

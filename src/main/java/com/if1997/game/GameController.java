@@ -7,10 +7,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletRequest;
+
+import com.if1997.auth.AuthCookieRenewalFilter;
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.CurrentPrincipalProvider;
 import com.if1997.game.dto.ReadyRequest;
+import com.if1997.game.dto.SpeedRequest;
 import com.if1997.game.dto.StartGameResponse;
 
 @RestController
@@ -34,7 +38,8 @@ public class GameController {
 
 	@PostMapping("/api/games/{gameId}/ready")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void ready(@PathVariable("gameId") String gameId, @RequestBody ReadyRequest request) {
+	public void ready(@PathVariable("gameId") String gameId, @RequestBody ReadyRequest request,
+			HttpServletRequest http) {
 		if (request.requestId() == null || request.requestId().isBlank()
 				|| request.requestId().length() > MAX_REQUEST_ID_LENGTH) {
 			throw new ApiException(ErrorCode.INVALID_REQUEST,
@@ -43,7 +48,24 @@ public class GameController {
 		if (request.turn() == null || request.ready() == null) {
 			throw new ApiException(ErrorCode.INVALID_REQUEST, "turn과 ready가 필요합니다.");
 		}
-		gameLoopService.ready(currentPrincipalProvider.current(), gameId, request.requestId(), request.turn(),
-				request.ready());
+		if (!gameLoopService.ready(currentPrincipalProvider.current(), gameId, request.requestId(), request.turn(),
+				request.ready())) {
+			AuthCookieRenewalFilter.skipRenewal(http);
+		}
+	}
+
+	@PostMapping("/api/games/{gameId}/speed")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void speed(@PathVariable("gameId") String gameId, @RequestBody SpeedRequest request,
+			HttpServletRequest http) {
+		if (request.requestId() == null || request.requestId().isBlank()
+				|| request.requestId().length() > MAX_REQUEST_ID_LENGTH || request.speed() == null
+				|| !request.speed().isIntegralNumber() || !request.speed().canConvertToInt()) {
+			throw new ApiException(ErrorCode.INVALID_REQUEST);
+		}
+		if (!gameLoopService.changeSpeed(currentPrincipalProvider.current(), gameId, request.requestId(),
+				request.speed().intValue())) {
+			AuthCookieRenewalFilter.skipRenewal(http);
+		}
 	}
 }

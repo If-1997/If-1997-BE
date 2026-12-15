@@ -3,6 +3,7 @@ package com.if1997.ledger;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,6 +20,7 @@ import com.if1997.contract.CompanyCatalog;
 import com.if1997.contract.LedgerView;
 import com.if1997.contract.MarketView;
 import com.if1997.contract.PhaseListener;
+import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.RoomContext;
 import com.if1997.contract.SnapshotPart;
 import com.if1997.contract.model.Phase;
@@ -32,6 +34,7 @@ import com.if1997.game.GameRoomLookup;
 import com.if1997.game.PhaseListenerOrder;
 import com.if1997.ledger.dto.OrderResponse;
 import com.if1997.ledger.dto.PortfolioResponse;
+import com.if1997.ledger.dto.WeeklyPortfolioPayload;
 
 /**
  * 주문·포트폴리오 (모듈 8, F8-1~F8-5). 게임 루프(4)가 방 락 안에서 PhaseListener로 부른다.
@@ -57,7 +60,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	private static final Logger log = LoggerFactory.getLogger(LedgerPhaseListener.class);
 
 	/** 초기 자산: 현금 1,000만 원, 주식 없음 (기획 의도 "초기 자산"). */
-	static final long STARTING_CASH = 10_000_000L;
+	static final long STARTING_CASH = com.if1997.contract.model.GameRules.STARTING_CASH;
 	/** 한 판의 긴급 매도 횟수 (PRD). */
 	static final int EMERGENCY_SELLS_PER_GAME = 3;
 	static final String SNAPSHOT_KEY = "ledger";
@@ -68,14 +71,16 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	private final CompanyCatalog companyCatalog;
 	private final GameRoomLookup gameRoomLookup;
 	private final Clock clock;
+	private final RoomBroadcaster broadcaster;
 	private final ConcurrentMap<String, LedgerState> statesByRoomId = new ConcurrentHashMap<>();
 
 	public LedgerPhaseListener(MarketView marketView, CompanyCatalog companyCatalog, GameRoomLookup gameRoomLookup,
-			Clock clock) {
+			Clock clock, RoomBroadcaster broadcaster) {
 		this.marketView = marketView;
 		this.companyCatalog = companyCatalog;
 		this.gameRoomLookup = gameRoomLookup;
 		this.clock = clock;
+		this.broadcaster = broadcaster;
 	}
 
 	@Override
@@ -85,6 +90,11 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			portfolios.put(seat.seat(), new Portfolio(STARTING_CASH, Map.of(), EMERGENCY_SELLS_PER_GAME));
 		}
 		statesByRoomId.put(room.roomId(), new LedgerState(gameId, portfolios));
+	}
+
+	@Override
+	public void onGameStartFailed(RoomContext room) {
+		statesByRoomId.remove(room.roomId());
 	}
 
 	@Override
@@ -104,7 +114,25 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			log.warn("시작하지 않은 게임의 지켜보기 틱: roomId={}, turn={}, week={}", room.roomId(), turn, week);
 			return;
 		}
+		if (!state.needsValuation(turn, week)) {
+			return;
+		}
 		state.markWeek(week);
+		// 뒷자리 평가가 실패해 재시도할 때 앞자리로 중복 발송되지 않도록 계산을 먼저 마친다.
+		Map<Integer, WeeklyPortfolioPayload> updates = new LinkedHashMap<>();
+		for (Seat seat : room.seats()) {
+			PortfolioResponse value = portfolioResponseOf(room.roomId(), state.portfolioOf(seat.seat()), state);
+			updates.put(seat.seat(), new WeeklyPortfolioPayload(turn, week, value.valuation(), value.totalAsset()));
+		}
+		state.markValued(week);
+		updates.forEach((seat, payload) -> {
+			try {
+				broadcaster.toSeat(room.roomId(), seat, "PORTFOLIO_UPDATED", payload);
+			} catch (RuntimeException e) {
+				log.warn("주간 자산 알림 실패: roomId={}, seat={}, turn={}, week={}",
+						room.roomId(), seat, turn, week, e);
+			}
+		});
 	}
 
 	@Override
@@ -159,17 +187,21 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		if (portfolio == null) {
 			return null;
 		}
-		return portfolioResponseOf(roomId, portfolio, state.currentTurn());
+		return portfolioResponseOf(roomId, portfolio, state);
 	}
 
 	// ===== REST(OrderController)에서 쓰는 주문 처리 =====
+
+	/** 같은 방 락 안에서 체결 여부와 응답을 함께 결정한다. HTTP 본문에는 기존 응답만 보낸다. */
+	public record OrderExecution(OrderResponse response, boolean replayed) {
+	}
 
 	/**
 	 * 주문 체결 (F8-1 사기, F8-2 팔기, F8-3 멱등 주문, F8-4 최대 수량).
 	 * 사고팔기 단계가 아니면 PHASE_CLOSED, 이전 턴까지 부도난 회사면 COMPANY_DEFAULTED,
 	 * 살 때 현금이 모자라면 INSUFFICIENT_CASH, 팔 때 보유가 모자라면 INSUFFICIENT_SHARES.
 	 */
-	public OrderResponse placeOrder(Principal requester, String gameId, String clientOrderId, String companyCode,
+	public OrderExecution placeOrder(Principal requester, String gameId, String clientOrderId, String companyCode,
 			Side side, long quantity) {
 		RoomContext room = roomOf(gameId);
 		return room.withLock(() -> {
@@ -177,7 +209,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			int seat = seatOf(room, requester);
 			OrderResponse cached = state.processedOrder(seat, clientOrderId);
 			if (cached != null) {
-				return cached;
+				return new OrderExecution(cached, true);
 			}
 			if (state.currentPhase() != Phase.TRADING) {
 				throw new ApiException(ErrorCode.PHASE_CLOSED);
@@ -199,7 +231,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 
 			OrderResponse response = new OrderResponse(turn, price, fee, after);
 			state.rememberOrder(seat, clientOrderId, response);
-			return response;
+			return new OrderExecution(response, false);
 		});
 	}
 
@@ -209,14 +241,14 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	 * 기준이 "지금 턴·지금까지 공개된 주차"(revealedClose/isDefaulted(turn, week))라 전년 종가 기준인
 	 * tradePrice/isDefaulted(turn-1, WEEKS_PER_TURN)를 그대로 재사용하면 안 된다.
 	 */
-	public OrderResponse emergencySell(Principal requester, String gameId, String clientOrderId, String companyCode) {
+	public OrderExecution emergencySell(Principal requester, String gameId, String clientOrderId, String companyCode) {
 		RoomContext room = roomOf(gameId);
 		return room.withLock(() -> {
 			LedgerState state = stateOf(room);
 			int seat = seatOf(room, requester);
 			OrderResponse cached = state.processedEmergencySell(seat, clientOrderId, companyCode);
 			if (cached != null) {
-				return cached;
+				return new OrderExecution(cached, true);
 			}
 			int turn = state.currentTurn();
 			int week = state.currentWeek();
@@ -246,7 +278,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 
 			OrderResponse response = new OrderResponse(turn, price, fee, after);
 			state.rememberEmergencySell(seat, clientOrderId, companyCode, response);
-			return response;
+			return new OrderExecution(response, false);
 		});
 	}
 
@@ -257,14 +289,14 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			LedgerState state = stateOf(room);
 			int seat = seatOf(room, requester);
 			Portfolio portfolio = state.portfolioOf(seat);
-			return portfolioResponseOf(room.roomId(), portfolio, state.currentTurn());
+			return portfolioResponseOf(room.roomId(), portfolio, state);
 		});
 	}
 
 	/** viewPortfolio와 snapshotFor(스냅샷 "ledger")가 같이 써서, 두 응답의 평가·총자산 계산이 어긋나지
 	 * 않게 한다 (리뷰에서 지적됨 — 전에는 이 조립이 두 곳에 똑같이 복붙돼 있었다). */
-	private PortfolioResponse portfolioResponseOf(String roomId, Portfolio portfolio, int turn) {
-		long valuation = valuationOf(roomId, portfolio, turn);
+	private PortfolioResponse portfolioResponseOf(String roomId, Portfolio portfolio, LedgerState state) {
+		long valuation = valuationOf(roomId, portfolio, state.currentTurn(), state.currentWeek());
 		return new PortfolioResponse(portfolio.cash(), portfolio.holdings(), portfolio.emergencySellsLeft(),
 				valuation, Math.addExact(portfolio.cash(), valuation));
 	}
@@ -274,14 +306,18 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	 * 관례를 그대로 따름). long 범위를 넘으면 조용히 틀린 평가액을 보여주지 않고 ArithmeticException으로
 	 * 멈춘다 ({@link com.if1997.ranking.AssetCalculator}와 같은 안전장치).
 	 */
-	private long valuationOf(String roomId, Portfolio portfolio, int turn) {
+	private long valuationOf(String roomId, Portfolio portfolio, int turn, int week) {
+		int priceTurn = week > 0 ? turn : turn - 1;
+		int priceWeek = week > 0 ? week : GameLoopService.WEEKS_PER_TURN;
 		long total = 0L;
 		for (Map.Entry<String, Integer> holding : portfolio.holdings().entrySet()) {
 			String companyCode = holding.getKey();
-			if (marketView.isDefaulted(roomId, companyCode, turn - 1, GameLoopService.WEEKS_PER_TURN)) {
+			if (marketView.isDefaulted(roomId, companyCode, priceTurn, priceWeek)) {
 				continue;
 			}
-			long value = Math.multiplyExact(marketView.tradePrice(roomId, companyCode, turn), holding.getValue().longValue());
+			long price = week > 0 ? marketView.revealedClose(roomId, companyCode, turn, week)
+					: marketView.tradePrice(roomId, companyCode, turn);
+			long value = Math.multiplyExact(price, holding.getValue().longValue());
 			total = Math.addExact(total, value);
 		}
 		return total;

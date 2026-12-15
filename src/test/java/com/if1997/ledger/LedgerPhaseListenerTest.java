@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.RoomContext;
+import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Portfolio;
 import com.if1997.contract.model.Principal;
@@ -23,6 +24,7 @@ import com.if1997.contract.model.Side;
 import com.if1997.contract.model.Trade;
 import com.if1997.ledger.dto.OrderResponse;
 import com.if1997.ledger.dto.PortfolioResponse;
+import com.if1997.ledger.dto.WeeklyPortfolioPayload;
 import com.if1997.market.CompanyService;
 
 import tools.jackson.databind.ObjectMapper;
@@ -32,12 +34,13 @@ class LedgerPhaseListenerTest {
 	private static final String TAESAN = "TAESAN";
 	private static final String DAON = "DAON";
 
+	private final RecordingRoomBroadcaster broadcaster = new RecordingRoomBroadcaster();
 	private final StubMarketView marketView = new StubMarketView();
 	/** GameRegistry 대신 테스트에서 gameId→RoomContext를 직접 채워 넣는 가짜 조회. */
 	private final Map<String, RoomContext> rooms = new HashMap<>();
 	private final LedgerPhaseListener listener = new LedgerPhaseListener(marketView,
 			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)),
-			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
+			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), broadcaster);
 
 	private TestRoom startTrading(int turn, int... seatNumbers) {
 		TestRoom room = TestRoom.withSeats(seatNumbers);
@@ -54,6 +57,93 @@ class LedgerPhaseListenerTest {
 		listener.onPhaseStart(room, turn, Phase.PLAYBACK);
 		listener.onPlaybackTick(room, turn, week);
 		return room;
+	}
+
+	@Test
+	@DisplayName("주봉이 공개될 때마다 각 자리의 평가액과 총자산을 본인에게만 보내며 조회와 복구에도 같은 금액을 쓴다")
+	void weeklyValuesMatchPrivateEventsAndSnapshots() {
+		TestRoom room = startTrading(1, 0, 1);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(0), "game-1", "buy", TAESAN, Side.BUY, 100);
+		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
+		for (int week = 1; week <= 52; week++) {
+			marketView.setRevealedClose(TAESAN, 10_000L + week);
+			if (week == 52) {
+				marketView.setDefaulted(TAESAN);
+			}
+			listener.onPlaybackTick(room, 1, week);
+			assertThat(marketView.lastIsDefaultedCall()).isEqualTo(new StubMarketView.Call(1, week));
+			if (week < 52) {
+				assertThat(marketView.lastRevealedCloseCall()).isEqualTo(new StubMarketView.Call(1, week));
+			}
+			long value = week == 52 ? 0L : (10_000L + week) * 100;
+			var viewed = listener.viewPortfolio(TestRoom.principal(0), "game-1");
+			assertThat(viewed.valuation()).isEqualTo(value);
+			assertThat(viewed.totalAsset()).isEqualTo(8_999_000L + value);
+			assertThat(listener.snapshotFor(room.roomId(), 0)).isEqualTo(viewed);
+			assertThat(broadcaster.sent()).containsExactlyInAnyOrder(
+					new RecordingRoomBroadcaster.Sent(room.roomId(), 0, "PORTFOLIO_UPDATED",
+							new WeeklyPortfolioPayload(1, week, value, viewed.totalAsset())),
+					new RecordingRoomBroadcaster.Sent(room.roomId(), 1, "PORTFOLIO_UPDATED",
+							new WeeklyPortfolioPayload(1, week, 0L, 10_000_000L)));
+			broadcaster.clear();
+		}
+	}
+
+	@Test
+	@DisplayName("뒷자리 평가가 실패하면 아무에게도 보내지 않고 재시도 성공 후 각자 한 번만 보낸다")
+	void publishesOnlyAfterAllSeatsAreValued() {
+		TestRoom room = startTrading(1, 0, 1);
+		marketView.setPrice(TAESAN, 10_000L);
+		listener.placeOrder(TestRoom.principal(1), "game-1", "buy", TAESAN, Side.BUY, 2);
+		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
+		marketView.setRevealedClose(TAESAN, Long.MAX_VALUE);
+		assertThatThrownBy(() -> listener.onPlaybackTick(room, 1, 1)).isInstanceOf(ArithmeticException.class);
+		assertThat(broadcaster.sent()).isEmpty();
+		marketView.setRevealedClose(TAESAN, 11_000L);
+		listener.onPlaybackTick(room, 1, 1);
+		assertThat(broadcaster.sent()).extracting(RecordingRoomBroadcaster.Sent::seat).containsExactlyInAnyOrder(0, 1);
+	}
+
+	@Test
+	@DisplayName("네 자리 중 한 자리의 자산 전송이 실패해도 다른 자리와 다음 주차는 정상 처리한다")
+	void isolatesWeeklyDeliveryFailureInFourPlayerRoom() {
+		var delivery = new RecordingRoomBroadcaster() {
+			@Override
+			public void toSeat(String roomId, int seat, String type, Object payload) {
+				if (seat == 1 && payload instanceof WeeklyPortfolioPayload value && value.week() == 1) {
+					throw new IllegalStateException("delivery failed");
+				}
+				super.toSeat(roomId, seat, type, payload);
+			}
+		};
+		var ledger = new LedgerPhaseListener(marketView, new CompanyService(new ObjectMapper()),
+				gameId -> Optional.ofNullable(rooms.get(gameId)), Clock.systemUTC(), delivery);
+		TestRoom room = TestRoom.withSeats(0, 1, 2, 3);
+		rooms.put("game-1", room);
+		ledger.onGameStart(room, "game-1");
+		ledger.onPhaseStart(room, 1, Phase.TRADING);
+		marketView.setPrice(TAESAN, 10_000L);
+		for (int seat = 0; seat < 4; seat++) {
+			ledger.placeOrder(TestRoom.principal(seat), "game-1", "buy-" + seat, TAESAN, Side.BUY, seat + 1);
+		}
+		ledger.onPhaseStart(room, 1, Phase.PLAYBACK);
+		for (int week = 1; week <= 2; week++) {
+			marketView.setRevealedClose(TAESAN, 11_000L + week);
+			ledger.onPlaybackTick(room, 1, week);
+			assertThat(delivery.sent()).hasSize(week == 1 ? 3 : 4);
+			for (int seat = 0; seat < 4; seat++) {
+				long valuation = (11_000L + week) * (seat + 1);
+				long total = 10_000_000L - 10_010L * (seat + 1) + valuation;
+				assertThat(ledger.snapshotFor(room.roomId(), seat))
+						.isInstanceOfSatisfying(PortfolioResponse.class, value -> assertThat(value.totalAsset()).isEqualTo(total));
+				if (seat != 1 || week != 1) {
+					assertThat(delivery.sent()).contains(new RecordingRoomBroadcaster.Sent(room.roomId(), seat,
+							"PORTFOLIO_UPDATED", new WeeklyPortfolioPayload(1, week, valuation, total)));
+				}
+			}
+			delivery.clear();
+		}
 	}
 
 	@Test
@@ -74,7 +164,7 @@ class LedgerPhaseListenerTest {
 		TestRoom room = startTrading(1, 0);
 		marketView.setPrice(TAESAN, 10_000L);
 
-		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.BUY, 100);
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.BUY, 100).response();
 
 		long expectedFee = Math.ceilDiv(10_000L * 100, 1000L);
 		assertThat(response.price()).isEqualTo(10_000L);
@@ -90,7 +180,7 @@ class LedgerPhaseListenerTest {
 		marketView.setPrice(TAESAN, 10_000L);
 		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 100);
 
-		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "sell-1", TAESAN, Side.SELL, 40);
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "sell-1", TAESAN, Side.SELL, 40).response();
 
 		long fee = Math.ceilDiv(10_000L * 40, 1000L);
 		assertThat(response.portfolio().holdings()).containsEntry(TAESAN, 60);
@@ -105,7 +195,7 @@ class LedgerPhaseListenerTest {
 		marketView.setPrice(TAESAN, 10_000L);
 		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 50);
 
-		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "sell-1", TAESAN, Side.SELL, 50);
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "sell-1", TAESAN, Side.SELL, 50).response();
 
 		assertThat(response.portfolio().holdings()).doesNotContainKey(TAESAN);
 	}
@@ -142,10 +232,12 @@ class LedgerPhaseListenerTest {
 		startTrading(1, 0);
 		marketView.setPrice(TAESAN, 10_000L);
 
-		OrderResponse first = listener.placeOrder(TestRoom.principal(0), "game-1", "dup-1", TAESAN, Side.BUY, 100);
-		OrderResponse second = listener.placeOrder(TestRoom.principal(0), "game-1", "dup-1", TAESAN, Side.BUY, 100);
+		var first = listener.placeOrder(TestRoom.principal(0), "game-1", "dup-1", TAESAN, Side.BUY, 100);
+		var second = listener.placeOrder(TestRoom.principal(0), "game-1", "dup-1", TAESAN, Side.BUY, 100);
 
-		assertThat(second).isEqualTo(first);
+		assertThat(first.replayed()).isFalse();
+		assertThat(second.replayed()).isTrue();
+		assertThat(second.response()).isEqualTo(first.response());
 		assertThat(listener.portfolio("room-1", 0).holdings()).containsEntry(TAESAN, 100);
 	}
 
@@ -248,7 +340,7 @@ class LedgerPhaseListenerTest {
 		}
 		int maxQuantity = low;
 
-		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "max-1", TAESAN, Side.BUY, maxQuantity);
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "max-1", TAESAN, Side.BUY, maxQuantity).response();
 
 		assertThat(response.portfolio().cash()).isGreaterThanOrEqualTo(0L);
 	}
@@ -389,7 +481,7 @@ class LedgerPhaseListenerTest {
 	void emergencySellLiquidatesEntireHoldingAtRevealedCloseAndUsesOneSlot() {
 		startTrading(1, 0);
 		marketView.setPrice(TAESAN, 10_000L);
-		OrderResponse buyResponse = listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 100);
+		OrderResponse buyResponse = listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 100).response();
 		long cashAfterBuy = buyResponse.portfolio().cash();
 		TestRoom room = TestRoom.withSeats(0);
 		rooms.put("game-1", room);
@@ -397,7 +489,7 @@ class LedgerPhaseListenerTest {
 		listener.onPlaybackTick(room, 1, 1);
 		marketView.setRevealedClose(TAESAN, 9_000L);
 
-		OrderResponse response = listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN);
+		OrderResponse response = listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN).response();
 
 		long fee = Math.ceilDiv(9_000L * 100, 1000L);
 		assertThat(response.price()).isEqualTo(9_000L);
@@ -419,7 +511,7 @@ class LedgerPhaseListenerTest {
 		listener.onPlaybackTick(room, 1, 1);
 		marketView.setRevealedClose(TAESAN, 7_000L);
 
-		OrderResponse response = listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN);
+		OrderResponse response = listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN).response();
 
 		assertThat(response.price()).isEqualTo(7_000L);
 	}
@@ -553,10 +645,12 @@ class LedgerPhaseListenerTest {
 		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
 		listener.onPlaybackTick(room, 1, 1);
 
-		OrderResponse first = listener.emergencySell(TestRoom.principal(0), "game-1", "dup-1", TAESAN);
-		OrderResponse second = listener.emergencySell(TestRoom.principal(0), "game-1", "dup-1", TAESAN);
+		var first = listener.emergencySell(TestRoom.principal(0), "game-1", "dup-1", TAESAN);
+		var second = listener.emergencySell(TestRoom.principal(0), "game-1", "dup-1", TAESAN);
 
-		assertThat(second).isEqualTo(first);
+		assertThat(first.replayed()).isFalse();
+		assertThat(second.replayed()).isTrue();
+		assertThat(second.response()).isEqualTo(first.response());
 		assertThat(listener.portfolio("room-1", 0).emergencySellsLeft()).isEqualTo(2);
 	}
 
@@ -573,8 +667,8 @@ class LedgerPhaseListenerTest {
 		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
 		listener.onPlaybackTick(room, 1, 1);
 
-		OrderResponse taesanResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "o1", TAESAN);
-		OrderResponse daonResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "o1", DAON);
+		OrderResponse taesanResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "o1", TAESAN).response();
+		OrderResponse daonResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "o1", DAON).response();
 
 		assertThat(daonResponse).isNotEqualTo(taesanResponse);
 		assertThat(daonResponse.price()).isEqualTo(20_000L);
@@ -593,7 +687,7 @@ class LedgerPhaseListenerTest {
 		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
 		listener.onPlaybackTick(room, 1, 1);
 
-		OrderResponse emergencyResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "same-id", TAESAN);
+		OrderResponse emergencyResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "same-id", TAESAN).response();
 
 		assertThat(emergencyResponse.portfolio().holdings()).doesNotContainKey(TAESAN);
 	}
@@ -649,5 +743,22 @@ class LedgerPhaseListenerTest {
 				.isInstanceOf(ApiException.class)
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.GAME_NOT_FOUND);
+	}
+
+	@Test
+	@DisplayName("같은 주나 지난 주 알림은 반복하지 않고 다음 턴의 같은 주는 다시 평가한다")
+	void ignoresRepeatedAndStaleWeeksAcrossTurns() {
+		var room = startPlayback(1, 1, 0);
+		listener.onPlaybackTick(room, 1, 1);
+		listener.onPlaybackTick(room, 1, 2);
+		listener.onPlaybackTick(room, 1, 1);
+		assertThat(broadcaster.sent()).hasSize(2);
+
+		listener.onPhaseStart(room, 2, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, 1, 52);
+		listener.onPlaybackTick(room, 2, 1);
+		assertThat(broadcaster.sent()).hasSize(3);
+		assertThat(broadcaster.sent().getLast().payload())
+				.isEqualTo(new WeeklyPortfolioPayload(2, 1, 0, 10_000_000L));
 	}
 }

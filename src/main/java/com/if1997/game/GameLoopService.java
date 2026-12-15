@@ -31,6 +31,7 @@ import com.if1997.game.dto.GameLoopSnapshot;
 import com.if1997.game.dto.GameStartedPayload;
 import com.if1997.game.dto.PhaseChangedPayload;
 import com.if1997.game.dto.ReadyUpdatedPayload;
+import com.if1997.game.dto.SpeedChangedPayload;
 import com.if1997.room.Room;
 import com.if1997.room.RoomCloseListener;
 import com.if1997.room.RoomRegistry;
@@ -45,7 +46,7 @@ import com.if1997.room.RoomStatus;
  * 먼저 락을 잡은 쪽만 단계를 넘기고, 나중 쪽은 이미 넘어간 단계를 보고 물러난다.
  *
  * 알림과 PhaseListener 호출도 락 안에서 해서, 받는 쪽이 보는 순서가 상태가 바뀐 순서와 같게 한다.
- * 알림이나 리스너가 실패해도 로그만 남기고 진행한다. 한 모듈의 실패로 모든 플레이어의 게임이 멈추지 않게 하려는 것이다.
+ * 초기화에 실패하면 대기실을 유지하고 주차 처리 실패는 재시도한다. 알림 전송 실패는 진행을 막지 않는다.
  */
 @Service
 public class GameLoopService implements RoomCloseListener, SnapshotPart {
@@ -117,17 +118,37 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 				throw new ApiException(ErrorCode.NOT_ENOUGH_PLAYERS);
 			}
 
+			ActiveGame game = new ActiveGame(room, new GameLoopState(UUID.randomUUID().toString()));
+			initializeGame(room, game.gameId());
 			roomService.markPlaying(room);
 			// 시작도 플레이어 입력이다. 남기지 않으면 오래 열어 둔 혼자 하기 방이 시작하자마자 방치로 정리될 수 있다.
 			room.recordActivity(clock.instant());
-			ActiveGame game = new ActiveGame(room, new GameLoopState(UUID.randomUUID().toString()));
 			gameRegistry.save(game);
 
 			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.GAME_STARTED, GameStartedPayload.of(game.gameId(), seats));
-			callListeners("onGameStart", listener -> listener.onGameStart(room, game.gameId()));
-			enterPhase(game, 1, Phase.NEWS);
+			startTurn(game, 1);
 			return game.gameId();
 		});
+	}
+
+	/** 방 락 안에서 초기화를 마친 뒤에만 게임을 등록하고 시작을 알린다. */
+	private void initializeGame(Room room, String gameId) {
+		for (int i = 0; i < listeners.size(); i++) {
+			try {
+				listeners.get(i).onGameStart(room, gameId);
+			} catch (RuntimeException failure) {
+				// 일부 상태를 기록한 뒤 실패했을 수 있어 해당 리스너도 정리에 포함한다.
+				for (int j = i; j >= 0; j--) {
+					try {
+						listeners.get(j).onGameStartFailed(room);
+					} catch (RuntimeException cleanup) {
+						log.error("게임 시작 취소 실패: roomId={}, listener={}", room.roomId(), listeners.get(j).getClass(), cleanup);
+					}
+				}
+				log.error("게임 초기화 실패: roomId={}, listener={}", room.roomId(), listeners.get(i).getClass(), failure);
+				throw new ApiException(ErrorCode.GAME_START_FAILED);
+			}
+		}
 	}
 
 	/**
@@ -135,10 +156,10 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	 * 같은 자리의 같은 requestId는 한 번만 반영하고, 다시 오면 아무것도 바꾸지 않고 성공으로 끝낸다 (S8).
 	 * 접속 중인 사람이 모두 누르면 사고팔기를 바로 끝낸다.
 	 */
-	public void ready(Principal principal, String gameId, String requestId, int turn, boolean ready) {
+	public boolean ready(Principal principal, String gameId, String requestId, int turn, boolean ready) {
 		ActiveGame game = findGame(gameId);
 		Room room = game.room();
-		room.withLock(() -> {
+		return room.withLock(() -> {
 			if (room.isClosed()) {
 				throw new ApiException(ErrorCode.GAME_NOT_FOUND);
 			}
@@ -147,19 +168,20 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 					.seat();
 			GameLoopState state = game.state();
 			if (state.isReadyRequestProcessed(seat, requestId)) {
-				return null;
+				return false;
 			}
 			if (state.finished() || state.phase() != Phase.TRADING || state.turn() != turn) {
 				throw new ApiException(ErrorCode.PHASE_CLOSED, READY_PHASE_CLOSED_MESSAGE);
 			}
 
 			state.markReadyRequestProcessed(seat, requestId);
-			room.recordActivity(clock.instant());
-			if (state.setReady(seat, ready)) {
-				notifyRoom(roomBroadcaster, room.roomId(), GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()));
+			if (!state.setReady(seat, ready)) {
+				return false;
 			}
+			room.recordActivity(clock.instant());
+			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()));
 			advanceToPlaybackIfAllConnectedReady(game, state, room);
-			return null;
+			return true;
 		});
 	}
 
@@ -207,11 +229,64 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		return game;
 	}
 
+	/** 진행량은 1배속 시간으로 환산한다. 입력 대기 단계에는 타이머를 만들지 않는다. */
+	public boolean changeSpeed(Principal principal, String gameId, String requestId, int speed) {
+		ActiveGame game = findGame(gameId);
+		Room room = game.room();
+		return room.withLock(() -> {
+			GameLoopState state = game.state();
+			if (room.isClosed()) {
+				throw new ApiException(ErrorCode.GAME_NOT_FOUND);
+			}
+			if (room.seatOf(principal).isEmpty()) {
+				throw new ApiException(ErrorCode.NOT_IN_GAME);
+			}
+			if (room.mode() != GameMode.SINGLE || (speed != 1 && speed != 2)) {
+				throw new ApiException(ErrorCode.INVALID_REQUEST);
+			}
+			if (state.finished()) {
+				throw new ApiException(ErrorCode.PHASE_CLOSED, "이미 종료된 게임입니다.");
+			}
+			if (!state.firstSpeedRequest(requestId) || state.speed() == speed) {
+				return false;
+			}
+			Instant now = clock.instant();
+			room.recordActivity(now);
+			Instant start = state.phaseStartedAt();
+			Instant end = null;
+			Duration base = durationOf(state.phase(), room.mode());
+			if (base != null) {
+				// 만료 직후 타이머가 방 락을 기다리는 경우에도 끝난 시간을 되돌리지 않는다.
+				Instant cursor = now.isAfter(state.phaseEndsAt()) ? state.phaseEndsAt() : now;
+				Duration played = Duration.between(start, cursor).multipliedBy(state.speed());
+				start = cursor.minus(played.dividedBy(speed));
+				end = start.plus(base.dividedBy(speed));
+			}
+			long version = state.rescale(speed, start, end);
+			if (state.phase() == Phase.PLAYBACK) {
+				scheduleTick(game, version, state.nextWeek());
+			} else if (end != null) {
+				state.schedule(timer.schedule(end, () -> onPhaseTimer(game, version)));
+			}
+			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.SPEED_CHANGED,
+					new SpeedChangedPayload(speed, end == null ? null : end.toEpochMilli()));
+			return true;
+		});
+	}
+
 	private static Set<Integer> connectedSeats(Room room) {
 		return room.seats().stream()
 				.filter(Seat::connected)
 				.map(Seat::seat)
 				.collect(Collectors.toSet());
+	}
+
+	/** 혼자 하기는 뉴스·소문을 배포한 뒤 같은 방 락 안에서 곧바로 주문을 허용한다. */
+	private void startTurn(ActiveGame game, int turn) {
+		enterPhase(game, turn, Phase.NEWS);
+		if (game.room().mode() == GameMode.SINGLE) {
+			enterPhase(game, turn, Phase.TRADING);
+		}
 	}
 
 	/**
@@ -223,7 +298,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		GameLoopState state = game.state();
 		Instant now = clock.instant();
 		Duration duration = durationOf(phase, room.mode());
-		Instant endsAt = duration == null ? null : now.plus(duration);
+		Instant endsAt = duration == null ? null : now.plus(duration.dividedBy(state.speed()));
 		long version = state.enter(turn, phase, now, endsAt);
 
 		notifyRoom(roomBroadcaster, room.roomId(), GameEvents.PHASE_CHANGED,
@@ -237,10 +312,10 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		}
 	}
 
-	/** 혼자 하기의 사고팔기는 시간 제한이 없어 null. */
+	/** 혼자 하기의 뉴스와 매매에는 타이머가 없다. */
 	private Duration durationOf(Phase phase, GameMode mode) {
 		return switch (phase) {
-			case NEWS -> properties.newsDuration();
+			case NEWS -> mode == GameMode.SINGLE ? null : properties.newsDuration();
 			case TRADING -> mode == GameMode.SINGLE ? null : properties.tradingDuration();
 			case PLAYBACK -> properties.playbackDuration();
 		};
@@ -262,8 +337,9 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	private void scheduleTick(ActiveGame game, long version, int week) {
 		GameLoopState state = game.state();
 		Instant at = state.phaseStartedAt()
-				.plus(properties.playbackDuration().multipliedBy(week).dividedBy(WEEKS_PER_TURN));
-		state.schedule(timer.schedule(at, () -> onPlaybackTick(game, version, week)));
+				.plus(properties.playbackDuration().dividedBy(state.speed())
+						.multipliedBy(week).dividedBy(WEEKS_PER_TURN));
+		state.schedule(timer.schedule(state.nextTickAt(at), () -> onPlaybackTick(game, version, week)));
 	}
 
 	/**
@@ -274,12 +350,33 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		runTimer(game, version, () -> {
 			Room room = game.room();
 			GameLoopState state = game.state();
+			if (!state.isExpectedWeek(week)) {
+				return;
+			}
 			int turn = state.turn();
-			callListeners("onPlaybackTick", listener -> listener.onPlaybackTick(room, turn, week));
+			// 이미 끝난 리스너(특히 시세 공개)를 다시 부르지 않는다. 배속 변경 때도 이 위치를 보존한다.
+			while (state.tickListener() < listeners.size()) {
+				PhaseListener listener = listeners.get(state.tickListener());
+				try {
+					listener.onPlaybackTick(room, turn, week);
+					state.listenerCompleted();
+				} catch (RuntimeException failure) {
+					int attempt = state.retryTick(clock.instant());
+					log.error("주차 처리 실패: gameId={}, turn={}, week={}, listener={}, attempt={}",
+							game.gameId(), turn, week, listener.getClass().getName(), attempt, failure);
+					if (attempt > 3) {
+						roomService.abortPlayback(room);
+					} else {
+						scheduleTick(game, version, week);
+					}
+					return;
+				}
+			}
+			state.completeWeek(week);
 			if (week < WEEKS_PER_TURN) {
 				scheduleTick(game, version, week + 1);
 			} else if (turn < TURNS) {
-				enterPhase(game, turn + 1, Phase.NEWS);
+				startTurn(game, turn + 1);
 			} else {
 				finish(game);
 			}
@@ -364,7 +461,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 					GameLoopState state = game.state();
 					Instant endsAt = state.phaseEndsAt();
 					return new GameLoopSnapshot(state.turn(), state.phase(),
-							endsAt == null ? null : endsAt.toEpochMilli(), state.readySeats());
+							endsAt == null ? null : endsAt.toEpochMilli(), state.readySeats(), state.speed());
 				})
 				.orElse(null);
 	}

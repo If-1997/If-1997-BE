@@ -4,12 +4,17 @@ import org.springframework.http.HttpStatus;
 
 /** PRD "오류 코드" 표. 응답은 { code, message } 모양이다. */
 public enum ErrorCode {
+	SPEED_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "이 판의 배속 변경 요청 한도를 초과했습니다."),
+	LOGIN_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요."),
+	LOGIN_CAPACITY(HttpStatus.SERVICE_UNAVAILABLE, "접속자가 많습니다. 잠시 후 다시 시도해 주세요."),
+	SOCIAL_LOGIN_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "소셜 로그인을 처리할 수 없습니다."),
 	INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 값이 없거나 형식이 잘못되었습니다."),
 	UNAUTHENTICATED(HttpStatus.UNAUTHORIZED, "로그인 정보가 없거나 만료되었습니다."),
 	ALREADY_IN_ROOM(HttpStatus.CONFLICT, "이미 다른 방에 있습니다."),
 	ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "방을 찾을 수 없습니다."),
 	ROOM_FULL(HttpStatus.CONFLICT, "방이 가득 찼습니다."),
 	NOT_IN_ROOM(HttpStatus.CONFLICT, "이 방의 참가자가 아닙니다."),
+	GAME_START_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "게임을 준비하지 못했습니다. 다시 시작해 주세요."),
 	GAME_ALREADY_STARTED(HttpStatus.CONFLICT, "이미 게임이 시작된 방입니다."),
 	NOT_HOST(HttpStatus.FORBIDDEN, "방장만 할 수 있습니다."),
 	NOT_ENOUGH_PLAYERS(HttpStatus.CONFLICT, "같이 하기는 2명 이상이어야 시작할 수 있습니다."),

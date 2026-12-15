@@ -29,6 +29,8 @@ class LedgerState {
 	private Phase currentPhase;
 	/** PLAYBACK 중 공개된 가장 최근 주차. phase가 바뀔 때마다(NEWS/TRADING/PLAYBACK 전환) 0으로 리셋된다. */
 	private int currentWeek;
+	/** 공개 시점과 평가 완료 시점은 다르다. 평가 실패 시 같은 주차를 다시 처리할 수 있어야 한다. */
+	private int lastValuedWeek;
 
 	LedgerState(String gameId, Map<Integer, Portfolio> portfolios) {
 		this.gameId = gameId;
@@ -59,6 +61,7 @@ class LedgerState {
 		this.currentTurn = turn;
 		this.currentPhase = phase;
 		this.currentWeek = 0;
+		this.lastValuedWeek = 0;
 	}
 
 	int currentTurn() {
@@ -67,6 +70,14 @@ class LedgerState {
 
 	Phase currentPhase() {
 		return currentPhase;
+	}
+
+	boolean needsValuation(int turn, int week) {
+		return currentTurn == turn && currentPhase == Phase.PLAYBACK && week > lastValuedWeek;
+	}
+
+	void markValued(int week) {
+		lastValuedWeek = week;
 	}
 
 	void markWeek(int week) {

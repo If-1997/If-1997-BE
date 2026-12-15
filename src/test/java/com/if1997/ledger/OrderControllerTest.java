@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.if1997.common.error.GlobalExceptionHandler;
 import com.if1997.contract.RoomContext;
+import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Principal;
 import com.if1997.market.CompanyService;
@@ -32,12 +33,13 @@ class OrderControllerTest {
 
 	private static final String TAESAN = "TAESAN";
 
+	private final RecordingRoomBroadcaster broadcaster = new RecordingRoomBroadcaster();
 	private final StubMarketView marketView = new StubMarketView();
 	/** GameRegistry 대신 테스트에서 gameId→RoomContext를 직접 채워 넣는 가짜 조회. */
 	private final Map<String, RoomContext> rooms = new HashMap<>();
 	private final LedgerPhaseListener ledgerPhaseListener = new LedgerPhaseListener(marketView,
 			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)),
-			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
+			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), broadcaster);
 	private MockMvc mockMvc;
 	/** 지금 요청을 보낸 사람. */
 	private Principal current = TestRoom.principal(0);

@@ -26,12 +26,12 @@ import com.if1997.common.error.GlobalExceptionHandler;
 
 class RoomControllerTest {
 
-	private static final Principal GUEST = new Principal(PrincipalType.GUEST, "guest-1", "손님");
+	private static final Principal HOST = new Principal(PrincipalType.USER, "1", "방장");
 
 	private RoomRegistry registry;
 	private MockMvc mockMvc;
 	/** 지금 요청을 보낸 사람. 테스트마다 바꿔서 여러 사람이 요청하는 것처럼 쓴다. */
-	private Principal current = GUEST;
+	private Principal current = HOST;
 
 	@BeforeEach
 	void setUp() {
@@ -71,7 +71,8 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 같이_하기_방을_만들면_roomId와_6자리_초대_코드를_돌려준다() throws Exception {
+	@DisplayName("함께 하기 방을 만들면 roomId와 6자리 초대 코드를 반환한다")
+	void returnsRoomIdAndInviteCodeForMultiplayer() throws Exception {
 		postRooms("{\"mode\":\"MULTI\"}")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.roomId").isNotEmpty())
@@ -79,7 +80,8 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 혼자_하기_방을_만들면_초대_코드는_null이다() throws Exception {
+	@DisplayName("혼자 하기 방은 초대 코드가 null이다")
+	void omitsInviteCodeForSolo() throws Exception {
 		postRooms("{\"mode\":\"SINGLE\"}")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.roomId").isNotEmpty())
@@ -87,7 +89,8 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 만든_방은_저장소에_있고_만든_사람이_0번_자리의_방장이다() throws Exception {
+	@DisplayName("만든 방은 저장소에 등록되고 생성자가 0번 자리의 방장이 된다")
+	void storesRoomWithCreatorAsHost() throws Exception {
 		String body = postRooms("{\"mode\":\"MULTI\"}")
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
@@ -98,12 +101,13 @@ class RoomControllerTest {
 			assertThat(room.roomId()).isEqualTo(roomId);
 			assertThat(room.hostSeat()).isZero();
 			assertThat(room.seats()).singleElement()
-					.satisfies(seat -> assertThat(seat.principal()).isEqualTo(GUEST));
+					.satisfies(seat -> assertThat(seat.principal()).isEqualTo(HOST));
 		});
 	}
 
 	@Test
-	void 이미_방에_있는_사람이_또_만들면_409_ALREADY_IN_ROOM() throws Exception {
+	@DisplayName("이미 방에 있는 사람이 방을 만들면 409 ALREADY_IN_ROOM을 반환한다")
+	void rejectsCreationWhenAlreadyInRoom() throws Exception {
 		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isOk());
 
 		postRooms("{\"mode\":\"SINGLE\"}")
@@ -113,35 +117,40 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void mode가_없으면_INVALID_REQUEST() throws Exception {
+	@DisplayName("mode가 없으면 INVALID_REQUEST를 반환한다")
+	void rejectsMissingMode() throws Exception {
 		postRooms("{}")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	@Test
-	void mode가_null이면_INVALID_REQUEST() throws Exception {
+	@DisplayName("mode가 null이면 INVALID_REQUEST를 반환한다")
+	void rejectsNullMode() throws Exception {
 		postRooms("{\"mode\":null}")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	@Test
-	void mode가_정해진_값이_아니면_INVALID_REQUEST() throws Exception {
+	@DisplayName("정의되지 않은 mode는 INVALID_REQUEST를 반환한다")
+	void rejectsUnknownMode() throws Exception {
 		postRooms("{\"mode\":\"DUO\"}")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	@Test
-	void 본문이_비어_있으면_INVALID_REQUEST() throws Exception {
+	@DisplayName("요청 본문이 비어 있으면 INVALID_REQUEST를 반환한다")
+	void rejectsEmptyBody() throws Exception {
 		postRooms("")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 	}
 
 	@Test
-	void JSON이_깨져_있으면_INVALID_REQUEST() throws Exception {
+	@DisplayName("잘못된 JSON은 INVALID_REQUEST를 반환한다")
+	void rejectsMalformedJson() throws Exception {
 		postRooms("{\"mode\":")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
@@ -150,7 +159,8 @@ class RoomControllerTest {
 	// ---- 입장과 퇴장 (F3-2) ----
 
 	@Test
-	void 초대_코드로_들어오면_roomId와_자리_번호를_돌려준다() throws Exception {
+	@DisplayName("초대 코드로 입장하면 roomId와 자리 번호를 반환한다")
+	void returnsRoomAndSeatOnJoin() throws Exception {
 		String inviteCode = createMultiRoom();
 		String roomId = registry.findByInviteCode(inviteCode).orElseThrow().roomId();
 		current = guest("b");
@@ -162,7 +172,8 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 같은_사람이_다시_들어오면_같은_자리를_200으로_돌려준다() throws Exception {
+	@DisplayName("같은 사람이 다시 입장하면 기존 자리와 200을 반환한다")
+	void returnsSameSeatOnRejoin() throws Exception {
 		String inviteCode = createMultiRoom();
 		current = guest("b");
 		join(inviteCode).andExpect(status().isOk());
@@ -173,14 +184,16 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 없는_초대_코드로_들어오면_404_ROOM_NOT_FOUND() throws Exception {
+	@DisplayName("존재하지 않는 초대 코드로 입장하면 404 ROOM_NOT_FOUND를 반환한다")
+	void rejectsUnknownInviteCode() throws Exception {
 		join("ZZZ999")
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
 	}
 
 	@Test
-	void 방이_가득_찼으면_409_ROOM_FULL() throws Exception {
+	@DisplayName("가득 찬 방에 입장하면 409 ROOM_FULL을 반환한다")
+	void rejectsJoinWhenFull() throws Exception {
 		String inviteCode = createMultiRoom();
 		for (String id : new String[] {"b", "c", "d"}) {
 			current = guest(id);
@@ -194,9 +207,10 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 다른_방에_있으면_409_ALREADY_IN_ROOM() throws Exception {
+	@DisplayName("다른 방에 참여 중이면 409 ALREADY_IN_ROOM을 반환한다")
+	void rejectsJoinFromAnotherRoom() throws Exception {
 		String inviteCode = createMultiRoom();
-		current = guest("b");
+		current = new Principal(PrincipalType.USER, "2", "두번째방장");
 		createMultiRoom();
 
 		join(inviteCode)
@@ -205,7 +219,8 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 나가면_204이고_본문이_없다() throws Exception {
+	@DisplayName("방에서 나가면 본문 없이 204를 반환한다")
+	void returnsNoContentOnLeave() throws Exception {
 		String inviteCode = createMultiRoom();
 		Room room = registry.findByInviteCode(inviteCode).orElseThrow();
 		current = guest("b");
@@ -218,7 +233,8 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 참가자가_아닌데_나가면_409_NOT_IN_ROOM() throws Exception {
+	@DisplayName("참가자가 아닌 사람이 나가면 409 NOT_IN_ROOM을 반환한다")
+	void rejectsLeaveByNonParticipant() throws Exception {
 		String inviteCode = createMultiRoom();
 		String roomId = registry.findByInviteCode(inviteCode).orElseThrow().roomId();
 		current = guest("stranger");
@@ -229,7 +245,8 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 없는_방에서_나가면_404_ROOM_NOT_FOUND() throws Exception {
+	@DisplayName("없는 방에서 나가면 404 ROOM_NOT_FOUND를 반환한다")
+	void rejectsLeaveFromUnknownRoom() throws Exception {
 		leave("no-such-room")
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
@@ -238,19 +255,21 @@ class RoomControllerTest {
 	// ---- 초대 링크 미리보기 ----
 
 	@Test
-	void 초대_링크_미리보기는_방장_닉네임과_인원과_상태를_돌려준다() throws Exception {
+	@DisplayName("초대 링크 미리보기에서 방장 닉네임과 인원, 상태를 반환한다")
+	void previewsHostPlayerCountAndStatus() throws Exception {
 		String inviteCode = createMultiRoom();
 
 		mockMvc.perform(get("/api/rooms/by-code/{inviteCode}", inviteCode))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.hostNickname").value(GUEST.nickname()))
+				.andExpect(jsonPath("$.hostNickname").value(HOST.nickname()))
 				.andExpect(jsonPath("$.playerCount").value(1))
 				.andExpect(jsonPath("$.maxPlayers").value(4))
 				.andExpect(jsonPath("$.status").value("LOBBY"));
 	}
 
 	@Test
-	void 없는_초대_코드의_미리보기는_404_ROOM_NOT_FOUND() throws Exception {
+	@DisplayName("없는 초대 코드로 미리보기를 요청하면 404 ROOM_NOT_FOUND를 반환한다")
+	void rejectsPreviewForUnknownCode() throws Exception {
 		mockMvc.perform(get("/api/rooms/by-code/{inviteCode}", "ZZZ999"))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
@@ -270,7 +289,7 @@ class RoomControllerTest {
 				.andExpect(jsonPath("$.status").value("LOBBY"))
 				.andExpect(jsonPath("$.mode").value("MULTI"))
 				.andExpect(jsonPath("$.inviteCode").value(inviteCode))
-				.andExpect(jsonPath("$.participants[0].nickname").value(GUEST.nickname()));
+				.andExpect(jsonPath("$.participants[0].nickname").value(HOST.nickname()));
 	}
 
 	@Test
@@ -307,7 +326,8 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 게임_중인_혼자_하기를_포기하면_204이고_바로_새_방을_만들_수_있다() throws Exception {
+	@DisplayName("혼자 하기를 포기하면 204를 반환하고 바로 새 방을 만들 수 있다")
+	void allowsNewRoomAfterAbandoningSolo() throws Exception {
 		String roomId = createSingleRoom();
 		Room room = registry.findById(roomId).orElseThrow();
 		room.withLock(() -> {
@@ -327,7 +347,8 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 같이_하기_방을_포기하면_400_INVALID_REQUEST() throws Exception {
+	@DisplayName("함께 하기 방을 포기하면 400 INVALID_REQUEST를 반환한다")
+	void rejectsMultiplayerAbandonment() throws Exception {
 		String inviteCode = createMultiRoom();
 		String roomId = registry.findByInviteCode(inviteCode).orElseThrow().roomId();
 
@@ -338,7 +359,8 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 참가자가_아닌데_포기하면_409_NOT_IN_ROOM() throws Exception {
+	@DisplayName("참가자가 아닌 사람이 방을 포기하면 409 NOT_IN_ROOM을 반환한다")
+	void rejectsAbandonmentByNonParticipant() throws Exception {
 		String roomId = createSingleRoom();
 		current = guest("stranger");
 
@@ -349,9 +371,33 @@ class RoomControllerTest {
 	}
 
 	@Test
-	void 없는_방을_포기하면_404_ROOM_NOT_FOUND() throws Exception {
+	@DisplayName("없는 방을 포기하면 404 ROOM_NOT_FOUND를 반환한다")
+	void rejectsAbandonmentOfUnknownRoom() throws Exception {
 		abandon("no-such-room")
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
+	}
+
+	@Test
+	@DisplayName("혼자 하기 방에 있는 손님은 함께 하기 생성 시 403, 회원은 409를 받는다")
+	void checksMultiPermissionBeforeRoomMembership() throws Exception {
+		current = guest("playing");
+		postRooms("{\"mode\":\"SINGLE\"}").andExpect(status().isOk());
+		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
+
+		current = HOST;
+		postRooms("{\"mode\":\"SINGLE\"}").andExpect(status().isOk());
+		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("ALREADY_IN_ROOM"));
+	}
+
+	@Test
+	@DisplayName("손님은 혼자 하기 방만 만들 수 있다")
+	void restrictsGuestsToSoloRoomCreation() throws Exception {
+		current = guest("solo");
+		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
+		postRooms("{\"mode\":\"SINGLE\"}").andExpect(status().isOk());
 	}
 }

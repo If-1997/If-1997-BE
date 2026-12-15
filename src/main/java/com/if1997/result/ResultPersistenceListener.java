@@ -120,6 +120,11 @@ public class ResultPersistenceListener implements PhaseListener {
 	}
 
 	@Override
+	public void onGameStartFailed(RoomContext room) {
+		trackersByRoomId.remove(room.roomId());
+	}
+
+	@Override
 	public void onPhaseStart(RoomContext room, int turn, Phase phase) {
 		// 결과 저장은 게임이 끝날 때만 한다.
 	}

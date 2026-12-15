@@ -5,7 +5,7 @@
 | 우선순위 | 범위 | 기획서 근거 |
 | --- | --- | --- |
 | P0 | 방 만들기·초대·입장, 턴 진행과 준비 완료, 매매, 주가 엔진과 주봉 차트, 올해의 뉴스, 비밀 소문, 채팅, 순위와 결과 | 꼭 만들 기능 1 |
-| P1 | 카카오 로그인과 손님, 내 기록, 순위표 | 꼭 만들 기능 2 |
+| P1 | 네이버·구글 로그인과 손님, 내 기록, 순위표 | 꼭 만들 기능 2 |
 | P2 | 돌발 사건과 긴급 매도, 재접속 | 시간이 남으면 만들 기능 |
 | 제외 | 자동 매칭, 대출·부동산·경영, 모바일 화면 | 이번에는 만들지 않을 기능 |
 
@@ -22,7 +22,7 @@
 
 | # | 모듈 | 맡는 것 | 필요한 다른 모듈 (가짜로 대체) | 포트폴리오 키워드 | 우선순위 | 담당 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 인증 | 손님 토큰, 카카오 OAuth, JWT 발급·검증, Spring Security 설정, users 테이블 | 없음 | OAuth 2.0, JWT, Spring Security | P0 (손님), P1 (카카오) | 1 |
+| 1 | 인증 | 손님 토큰, 소셜 OAuth, JWT 발급·검증, Spring Security 설정, users 테이블 | 없음 | OAuth 2.0, JWT, Spring Security | P0 (손님), P1 (소셜 로그인) | 1 |
 | 2 | WebSocket 게이트웨이 | STOMP 설정, 핸드셰이크 인증, 구독 권한 검사, `RoomBroadcaster`, seq 부여, 하트비트 | 인증의 Principal 형식 | WebSocket, STOMP, 메시지 순서 보장 | P0 | 1 |
 | 3 | 방·대기실 | 방 생성, 초대 코드, 입장(4명 제한 경쟁), 퇴장, 방장 이어받기, 방 정리, 방 락 | 게이트웨이 (`RoomBroadcaster`) | 동시성 제어, 인메모리 상태 관리 | P0 | 2 |
 | 4 | 게임 루프 | 턴 상태 머신, 서버 타이머, 준비 완료, phaseVersion, `PhaseListener` 호출 | 방 (`RoomContext`), 리스너 | 상태 머신, 스케줄러, 경쟁 조건 해결 | P0 | 2 |
@@ -46,7 +46,7 @@
 | ID | 모듈 | 기능 | 우선순위 | 완료 기준 |
 | --- | --- | --- | --- | --- |
 | F1-1 | 1 인증 | 손님으로 시작 | P0 | 닉네임만 넣으면 쿠키가 발급되고, 새로고침해도 같은 손님으로 남음 |
-| F1-2 | 1 인증 | 카카오 로그인 | P1 | 처음 로그인하면 회원이 생기고, 다시 로그인하면 같은 회원으로 들어옴 |
+| F1-2 | 1 인증 | 네이버·구글 로그인 | P1 | 처음 로그인하면 회원이 생기고, 다시 로그인하면 같은 회원으로 들어옴 |
 | F1-3 | 1 인증 | 권한 검사 | P1 | 손님은 같이 하기 방 만들기와 내 기록을 쓸 수 없음 (LOGIN\_REQUIRED) |
 | F2-1 | 2 게이트웨이 | 연결과 인증 | P0 | 쿠키의 JWT로 핸드셰이크하고, 다른 방의 토픽은 구독할 수 없음 |
 | F2-2 | 2 게이트웨이 | 이벤트 전송과 seq | P0 | 방 전체 이벤트는 seq가 1씩 늘고, 개인 이벤트는 따로 셈 |
@@ -57,7 +57,7 @@
 | F3-4 | 3 방·대기실 | 방 정리 | P0 | 모두 나가면 방이 사라지고, 혼자 하기는 24시간 동안 입력이 없거나 플레이어가 포기하면 정리됨 |
 | F3-5 | 3 방·대기실 | 방 락 제공 | P0 | `withLock` 안의 작업은 같은 방에서 한 번에 하나만 실행됨 |
 | F4-1 | 4 게임 루프 | 게임 시작 | P0 | 방장만 누를 수 있고, 같이 하기는 2명 이상, 혼자 하기는 바로 시작 |
-| F4-2 | 4 게임 루프 | 턴 진행 | P0 | 10턴 × (읽기 15초, 사고팔기 최대 50초, 지켜보기 25초)가 모든 화면에서 1초 이내 차이로 진행됨 |
+| F4-2 | 4 게임 루프 | 턴 진행 | P0 | 함께 하기는 10턴 × (읽기 15초, 사고팔기 최대 50초, 지켜보기 25초)가 모든 화면에서 1초 이내 차이로 진행됨. 혼자 하기는 뉴스 공개 직후 매매를 시작하고 지켜보기는 배속에 따라 25초 또는 12.5초 |
 | F4-3 | 4 게임 루프 | 준비 완료 | P0 | 접속 중인 사람이 모두 누르면 사고팔기가 바로 끝남. 타이머와 동시에 와도 턴이 한 번만 넘어감 |
 | F4-4 | 4 게임 루프 | 단계 알림 | P0 | 단계가 바뀔 때 `PhaseListener`를 정해진 순서(6 → 8 → 9 → 10a)로 부름 |
 | F11-1 | 11 채팅 | 채팅 | P0 | 같이 하기에서 200자까지, 초당 2개까지 보냄. 혼자 하기에는 없음 |
@@ -67,11 +67,12 @@
 | 종류 | 요청 | 권한 | 하는 일 | 모듈 |
 | --- | --- | --- | --- | --- |
 | REST | POST /auth/guest | 누구나 | 손님 토큰 발급. body: nickname | 1 |
-| REST | GET /auth/kakao/login | 누구나 | 카카오 인가 페이지로 보냄 | 1 |
-| REST | GET /auth/kakao/callback?code= | 누구나 | 회원 생성 또는 조회, 회원 쿠키 발급 | 1 |
-| REST | POST /auth/logout | 회원, 손님 | 쿠키 삭제 | 1 |
+| REST | GET /auth/{provider}/login | 누구나 | remember(기본 false), returnTo(기본 /enter). 해당 공급자 인가 페이지로 이동 | 1 |
+| REST | GET /auth/{provider}/callback?code=&state= | 누구나 | 일회용 state 검증 후 기존 회원은 로그인, 신규 회원은 가입 화면으로 이동 | 1 |
+| REST | POST /auth/{provider}/signup | 최초 가입자 | 5분 이내 발급된 가입 대기 쿠키와 폼 필드 nickname으로 가입 완료 후 로그인 | 1 |
+| REST | POST /auth/logout | 회원, 손님 | 이 로그인 세션의 JWT 일괄 무효화, 소켓 종료, 쿠키 삭제 | 1 |
 | REST | GET /me | 회원, 손님 | 내 정보(type, id, nickname)와 지금 들어가 있는 방(roomId, gameId, mode). 방이 없으면 셋 다 null이고, 대기실이면 gameId만 null (게임 중일 때만 gameId가 있음) | 1 |
-| REST | POST /rooms | MULTI는 회원 | 방 생성. body: mode. 응답: roomId, inviteCode | 3 |
+| REST | POST /rooms | MULTI는 회원 | 손님의 MULTI 생성은 이미 방에 있어도 403 LOGIN_REQUIRED, 회원의 중복 생성은 409 ALREADY_IN_ROOM. 방 생성. body: mode. 응답: roomId, inviteCode | 3 |
 | REST | GET /rooms/by-code/{inviteCode} | 누구나 | 초대 링크 미리보기. 응답: hostNickname, playerCount, maxPlayers, status | 3 |
 | REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected}\], hostSeat, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
 | REST | POST /rooms/by-code/{inviteCode}/join | 회원, 손님 | 자리 배정. 응답: roomId, seat. 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER\_JOINED는 다시 보내지 않음 | 3 |
@@ -79,12 +80,14 @@
 | REST | POST /rooms/{roomId}/abandon | 방 참가자 | 혼자 하기 방 포기. 응답: 204 No Content. 대기실이든 게임 중이든 방을 정리하고 ROOM\_CLOSED(reason=ABANDONED)를 보냄. 그 판은 기록하지 않음. 같이 하기 방이면 INVALID\_REQUEST. 끝난 방이면 아무것도 바꾸지 않고 204 | 3 |
 | REST | POST /rooms/{roomId}/start | 방장 | 게임 시작. 응답: gameId | 4 |
 | REST | POST /games/{gameId}/ready | 참가자 | body: requestId, turn, ready(true, false). 응답: 204 No Content. 같은 자리의 같은 requestId는 한 번만 반영하고 다시 와도 204. 사고팔기가 아니거나 turn이 지금 턴이 아니면 PHASE\_CLOSED | 4 |
-| REST | GET /games/{gameId}/state | 참가자 | 스냅샷. 각 모듈의 snapshot을 모아 조립 | 12 |
+| REST | POST /games/{gameId}/speed | 혼자 하기 참가자 | requestId(1~64자), speed(정수 1 또는 2). 성공 204. 동일 판의 같은 requestId는 한 번만 처리 | 4 |
+| REST | GET /games/{gameId}/state | 참가자 | 각 모듈의 스냅샷. loop에 speed(기본 1), phaseEndsAt 포함 | 12 |
+| WS 받기 | SPEED_CHANGED | 혼자 하기 참가자 | 실제 배속이 바뀔 때 speed와 phaseEndsAt(밀리초, 매매 중 null) 전송 | 4 |
 | WS | CONNECT /ws | 회원, 손님 | STOMP 연결 | 2 |
 | WS 받기 | ERROR | 나 | code, message | 2 |
 | WS 받기 | PLAYER\_JOINED, PLAYER\_LEFT | 방 전체 | seat, nickname | 3 |
 | WS 받기 | HOST\_CHANGED | 방 전체 | hostSeat | 3 |
-| WS 받기 | ROOM\_CLOSED | 방 전체 | reason (IDLE: 혼자 하기 24시간 방치로 정리됨, ABANDONED: 혼자 하기를 플레이어가 포기해 정리됨) | 3 |
+| WS 받기 | ROOM\_CLOSED | 방 전체 | reason (IDLE: 혼자 하기 24시간 방치로 정리됨, ABANDONED: 혼자 하기를 플레이어가 포기해 정리됨, PLAYBACK_FAILED: 주차 처리 재시도 소진으로 중단됨) | 3 |
 | WS 받기 | GAME\_STARTED | 방 전체 | gameId, seats\[{seat, nickname}\] | 4 |
 | WS 받기 | PHASE\_CHANGED | 방 전체 | turn, phase, endsAt (혼자 하기의 TRADING은 시간 제한이 없어 null) | 4 |
 | WS 받기 | READY\_UPDATED | 방 전체 | readySeats | 4 |
@@ -138,18 +141,19 @@
 | F9-2 | 9 순위·결과 | 최종 결과 | P0 | 10턴 뒤 순위와 생존(1,000만 원 이상), 겨우 버팀(300만 원 이상), 파산(300만 원 미만)이 보이고, 6의 결과 공개를 함께 보여줌 |
 | F10a-1 | 10a 결과 저장 | 결과 저장 | P1 | 게임이 끝나면 games, game\_players, trades가 한 트랜잭션으로 저장됨. 중간에 실패하면 아무것도 남지 않음 |
 | F10a-2 | 10a 결과 저장 | 중단된 게임 | P1 | 모두 나가 게임이 중단되면 games만 ABORTED로 남음 |
-| F10b-1 | 10b 기록 조회·순위표 | 내 기록 | P1 | 판 수, 1등 횟수, 최고 자산, 최근 10판이 모드별로 보임 |
+| F10b-1 | 10b 기록 조회·순위표 | 내 기록 | P1 | 모드별 전체 완료 기록을 최신순으로 조회하고 전체 통계를 함께 표시 |
 | F10b-2 | 10b 기록 조회·순위표 | 순위표 | P1 | 같이 하기와 혼자 하기 각각, 회원별 최고 자산 상위 50명. 실행 계획에서 인덱스를 탐 |
 
 | 종류 | 요청 | 권한 | 하는 일 | 모듈 |
 | --- | --- | --- | --- | --- |
 | REST | POST /games/{gameId}/orders | 참가자 | body: clientOrderId, companyCode, side, quantity. 응답: price, fee, portfolio | 8 |
-| REST | GET /games/{gameId}/portfolio | 참가자 | 내 현금, 보유 주식, 평가 금액, 긴급 매도 남은 횟수 | 8 |
+| REST | GET /games/{gameId}/portfolio | 참가자 | 내 현금, 보유 주식, 평가 금액, 총자산, 긴급 매도 남은 횟수 | 8 |
+| WS 받기 | PORTFOLIO_UPDATED | 본인 자리 | 매 주봉 공개 직후 turn, week, valuation, totalAsset. GET portfolio와 state.ledger도 마지막으로 공개된 주의 종가 기준 | 8 |
 | REST | POST /games/{gameId}/emergency-sell | 참가자 | body: clientOrderId, companyCode | 8 |
 | REST | GET /games/{gameId}/result | 참가자 | 최종 순위, outcome, 시나리오, 소문 진위. 응답: gameId, rankings\[{seat, nickname, asset, rank, outcome}\], scenario{crisis, recovery, boomSector}, rumors\[{turn, seat, companyCode, direction, genuine}\](요청한 사람이 받은 소문만. 다른 사람의 소문은 끝난 뒤에도 공개하지 않음). 10턴을 끝까지 마친 게임만 결과가 있고, 없거나 진행 중이거나 중단됐으면 GAME\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_GAME | 9 |
 | WS 받기 | RANKING\_UPDATED | 방 전체 | turn, rankings\[{seat, nickname, asset, rank}\]. 매 턴 지켜보기의 52번째 주에서 그 해 종가로 계산 | 9 |
 | WS 받기 | GAME\_FINISHED | 방 전체 | gameId (자세한 결과는 /result로) | 9 |
-| REST | GET /me/stats?mode= | 회원 | 응답: plays, wins, bestAsset, recent\[{gameId, finishedAt, finalAsset, rank, outcome}\]. mode(SINGLE, MULTI)별로 끝까지 마친(FINISHED) 판만 셈. wins는 1등으로 끝낸 판 수(공동 1등 포함). recent는 최근에 끝난 판부터 최대 10개, finishedAt은 epoch 밀리초. 한 판도 없으면 plays와 wins는 0, bestAsset은 null, recent는 빈 배열. 손님이면 LOGIN\_REQUIRED(mode가 틀려도 같음), mode가 없거나 SINGLE·MULTI가 아니면 INVALID\_REQUEST | 10b |
+| REST | GET /me/stats?mode=&page=0&size=5 | 회원 | mode, page, size, totalPages, plays, bestAsset, averageReturn, wins, winRate, records | 10b |
 | REST | GET /leaderboard?mode=&limit=50 | 누구나 | 응답: \[{rank, nickname, bestAsset, achievedAt}\]. rank는 1부터 차례로 매기고 공동 순위는 없음. nickname은 최고 자산을 낸 그 판에서 쓴 이름, achievedAt은 그 판이 끝난 시각(epoch 밀리초). limit은 1\~50이고 없으면 50. 기록이 없으면 빈 배열. mode가 없거나 SINGLE·MULTI가 아니거나, limit이 1\~50의 정수가 아니면 INVALID\_REQUEST | 10b |
 
 순위표 쿼리는 회원마다 최고 자산 한 판만 남깁니다. 같은 금액이면 먼저 달성한 사람이 위이고, 금액과 시각이 모두 같으면 user\_id가 작은 사람이 위입니다(부를 때마다 순서가 같게 하려는 것).
@@ -225,6 +229,7 @@ public interface RoomContext {
 // 4 게임 루프가 부르고, 6·8·9·10a가 구현
 public interface PhaseListener {
     void onGameStart(RoomContext room, String gameId);
+    default void onGameStartFailed(RoomContext room) {}  // 시작 확정 전 초기화 실패 시 역순 정리
     void onPhaseStart(RoomContext room, int turn, Phase phase);
     void onPlaybackTick(RoomContext room, int turn, int week);   // 약 0.48초마다
     void onGameEnd(RoomContext room, boolean aborted);
@@ -286,13 +291,21 @@ public interface SnapshotPart {
 
 ### 턴 진행 상태
 
+시작 요청은 방 잠금 안에서 시장·장부·순위·결과 저장 준비를 모두 마친 뒤 게임을 등록하고 GAME_STARTED를 보냅니다. 초기화에 실패하면 해당 모듈까지 역순으로 정리하고 503 GAME_START_FAILED를 반환합니다. 방과 참가자는 LOBBY에 남아 같은 방에서 재시도할 수 있습니다. 시작되지 않은 판에는 타이머, 중단 기록, 게임 시작·종료 알림이 없습니다.
+
 방은 `LOBBY → PLAYING → FINISHED`로, 턴 안의 단계는 `NEWS → TRADING → PLAYBACK`으로 움직입니다. 단계마다 번호(`phaseVersion`)를 붙여, 이미 지나간 단계의 타이머가 늦게 울리면 무시합니다.
 
 [embedded content: 턴 진행 상태 · 3단계 × 10턴\]
 
-플레이어가 무언가를 할 수 있는 단계는 사고팔기뿐이고, 나머지 단계는 서버 타이머가 넘깁니다.
+기본 시간은 아래와 같습니다. SINGLE은 뉴스와 소문을 공개하는 즉시 시간 제한 없는 매매로 넘어갑니다. 게임 화면 우측 상단에서 배속을 바꿀 수 있습니다. 지켜보기 52주는 1배속에서 25초, 2배속에서 12.5초가 걸립니다. 진행한 비율과 마지막 공개 주차를 보존하고 남은 구간만 재예약합니다. 같은 단계의 재예약은 PHASE_CHANGED를 보내지 않습니다. FE는 서버의 남은 시간에 배속을 곱한 게임 시간을 표시하고 화면 연출도 같은 배속으로 재생합니다. BGM과 효과음은 그대로 둡니다.
 
-- **NEWS (15초)**: 올해 뉴스 2개를 모두에게, 비밀 소문 1개를 사람마다 따로 보냅니다.
+배속은 JSON 정수 1 또는 2만 허용합니다. 한 판에 서로 다른 배속 요청 ID를 최대 4,096개 보관합니다. 이미 처리한 요청 또는 현재와 같은 배속은 204로 응답하되 이벤트를 보내거나 활동 시간을 늘리지 않습니다. 새 요청이 한도를 넘으면 SPEED_LIMIT입니다.
+
+주차 처리는 모든 리스너가 성공한 뒤 다음 주로 넘어갑니다. 처리에 실패한 리스너마다 독립적으로 100, 200, 400ms 간격으로 세 번 재시도합니다. 성공한 리스너는 다시 호출하지 않습니다. 끝내 실패하면 두 모드 모두 ROOM_CLOSED(PLAYBACK_FAILED)로 중단합니다. 함께 하기는 games에만 ABORTED로 남기며 혼자 하기는 저장하지 않습니다. 장부는 같은 턴의 같은 주차를 모두 평가한 후 한 번만 알림을 시도합니다. 평가에 실패한 주차는 다시 처리할 수 있습니다. 개인 자산 알림 전송 실패는 해당 자리만 건너뛰고 다음 자리와 주차를 계속 처리합니다. 클라이언트에서 알림이 누락되면 상태 스냅샷으로 복구합니다.
+
+다른 게임의 참가자는 NOT_IN_GAME, MULTI 또는 유효하지 않은 배속은 INVALID_REQUEST, 끝난 판은 PHASE_CLOSED, 없는 판은 GAME_NOT_FOUND입니다. 새로고침 시 market.revealedCandles에서 해당 턴에 이미 공개된 주차까지만 복원합니다.
+
+- **NEWS (혼자 하기 즉시, 함께 하기 15초)**: 올해 뉴스 2개를 모두에게, 비밀 소문 1개를 사람마다 따로 보냅니다.
 - **TRADING (최대 50초)**: 주문을 받습니다. 접속 중인 사람이 모두 준비 완료를 누르면 바로 끝납니다. 혼자 하기에서는 시간 제한이 없습니다.
 - **PLAYBACK (25초)**: 주봉 52개를 약 0.48초 간격으로 하나씩 보냅니다. 끝나면 자산과 순위를 다시 계산합니다. 9 순위·결과는 `onPlaybackTick(turn, 52)`에서 그 해 순위를 계산하고, 게임 루프는 52번째 틱을 부른 뒤에 다음 단계로 넘기거나(10턴째는) `onGameEnd`를 부릅니다.
 - 10턴째 PLAYBACK이 끝나면 결과를 계산해 DB에 저장하고 방을 FINISHED로 바꿉니다. 이때 참가자 모두의 방 배정을 풀어, 끝난 뒤 바로 새 방을 만들거나 들어갈 수 있게 합니다. 자리는 그대로 둡니다.
@@ -308,8 +321,8 @@ public interface SnapshotPart {
 | 컬럼 | 타입 | 설명 |
 | --- | --- | --- |
 | id | bigint PK |  |
-| oauth\_provider | varchar | 로그인 공급자 (KAKAO, GOOGLE, NAVER 등. 카카오 외 공급자는 아직 미구현) |
-| oauth\_id | varchar | 그 공급자 안에서의 회원번호 |
+| oauth\_provider | varchar | 로그인 공급자 (NAVER, GOOGLE) |
+| oauth\_id | varchar(255) | 공급자별 고유 문자열. 구글 sub 최대 길이에 맞춰 V5에서 확장 |
 | nickname | varchar(12) | 게임 안에서 쓰는 이름 |
 | created\_at | timestamptz |  |
 
@@ -346,7 +359,7 @@ public interface SnapshotPart {
 
 제약과 인덱스: `unique(game_id, seat)`, `index(user_id, mode)`, `index(mode, final_asset desc)`, `check(user_id/guest_id 중 정확히 하나만)`.
 
-`user_id`는 FK를 걸지 않습니다 — users에 INSERT하는 코드가 아직 없어서(카카오 로그인 미구현), FK를 걸면 회원이 한 명이라도 섞인 판을 저장할 때 그 판 전체가 트랜잭션 롤백으로 조용히 사라질 수 있습니다(이슈 #62).
+게임 결과는 기존 V3 스키마를 유지합니다. 회원의 user_id는 소셜 로그인에서 조회하거나 생성한 users.id를 사용하며 손님 기록은 회원에게 이전하지 않습니다.
 
 **trades** — 거래 기록. 화면에는 쓰지 않지만 버그를 추적하고 밸런스를 볼 때 필요합니다.
 
@@ -380,7 +393,7 @@ public interface SnapshotPart {
 | --- | --- | --- | --- |
 | Room | 3 방·대기실 | roomId, inviteCode, mode, hostSeat, seats, status, lastActivityAt | 방과 참가자. 방 락을 가짐 |
 | Seat | 3 방·대기실 | seat, principal(userId 또는 guestId), nickname, joinedAt, connected | 사람이 아니라 자리를 기준으로 식별해야 재접속이 쉬움 |
-| GameLoopState | 4 게임 루프 | gameId, turn, phase, phaseVersion, phaseEndsAt, readySeats, processedReadyRequestIds, scheduledTask | 턴과 단계. 준비 완료 요청 ID는 게임이 끝날 때까지 둠 |
+| GameLoopState | 4 게임 루프 | gameId, turn, phase, phaseVersion, phaseEndsAt, speed, lastWeek, tickListener, tickRetries, speedRequests, readySeats, processedReadyRequestIds, scheduledTask | 턴과 단계. 준비 완료 요청 ID는 게임이 끝날 때까지 둠 |
 | MarketState | 6 시장 공개 | script, revealedWeek | 방 하나의 시장 |
 | GameScript | 5 주가 엔진 | scenario, candles\[회사\]\[520주\], news\[턴\]\[2\], rumors\[턴\]\[자리\], events, defaults | 엔진이 시작 때 만든 결과. 바꾸지 않음 |
 | Candle | 5 주가 엔진 | week, open, high, low, close | 주봉 1개 |
@@ -488,7 +501,11 @@ POST /api/games/{gameId}/orders
 | NOT\_ENOUGH\_PLAYERS | 409 | 같이 하기에서 1명인데 시작 |
 | GAME\_NOT\_FOUND | 404 | 게임이 없거나 정리됨 |
 | NOT\_IN\_GAME | 403 | 게임 참가자가 아닌데 게임 요청 |
-| LOGIN\_REQUIRED | 403 | 손님이 방 만들기, 내 기록 요청 |
+| LOGIN\_REQUIRED | 403 | 손님이 함께 하기 방 만들기, 내 기록 요청 |
+| SPEED_LIMIT | 429 | 해당 판의 배속 요청 ID 한도 초과 |
+| LOGIN_RATE_LIMITED | 429 | 신규 손님 발급 요청 한도 초과 |
+| GAME_START_FAILED | 503 | 게임 초기화 실패. 같은 방에서 시작 재시도 가능 |
+| LOGIN_CAPACITY | 503 | 신규 손님 세션 수 상한 도달 |
 | PHASE\_CLOSED | 409 | 사고팔기 시간이 아닌데 주문이나 준비 완료 |
 | INSUFFICIENT\_CASH | 422 | 현금 부족 |
 | INSUFFICIENT\_SHARES | 422 | 가진 주식보다 많이 팖 |
@@ -528,15 +545,40 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 
 회원과 손님 모두 같은 모양의 JWT를 httpOnly 쿠키로 받습니다. 서버 안에서는 둘 다 `Principal { type: USER | GUEST, id, nickname }`으로 다루므로, 게임 코드는 회원인지 손님인지 신경 쓰지 않습니다.
 
-토큰과 쿠키의 유효 기간은 24시간이고, 게임 활동(게임 시작, 주문, 준비 완료) 요청이 성공할 때마다 응답에 새 쿠키를 구워 그 시각부터 24시간으로 다시 늘립니다. 혼자 하기 방을 마지막 입력 뒤 24시간 동안 남겨 두는 것과 같은 기준이라, 방이 남아 있는 동안에는 쿠키도 남아 있어 이어서 할 수 있습니다. 실패한 요청과 그 밖의 요청(`GET /me`, `GET /state` 등)은 유효 기간을 늘리지 않습니다. 이미 낸 토큰은 서버에서 무효로 만들지 않고 자기 만료 시각까지 그대로 통합니다.
+손님과 로그인 유지 회원은 활동 후 24시간 유효한 쿠키를 받습니다. 일반 회원은 세션 쿠키를 받으며 미활동 30분 뒤 서버 인증도 만료됩니다. 게임 시작·주문·준비 완료·배속 변경·긴급 매도가 실제로 반영됐을 때만 유효 시간을 갱신합니다. 중복 요청은 기존 성공 응답을 유지합니다. 중복 요청, 그대로인 준비 상태나 배속, 실패, 자동 조회 및 연결 유지 신호는 활동 시간과 인증을 연장하지 않습니다.
 
-### 카카오 로그인 흐름
+인증 이후 응답 전 로그아웃 또는 유휴 만료가 발생하면 이미 수락한 요청의 처리 결과를 유지하고 세션을 재발급하지 않습니다. 이후 인증이 필요한 요청은 401로 거절합니다. 회원은 재로그인 후 상태를 조회해 체결 여부를 확인합니다.
 
-1. 클라이언트가 `/api/auth/kakao/login`으로 이동하면 서버가 카카오 인가 페이지로 보냅니다.
-2. 카카오가 `/api/auth/kakao/callback?code=...`로 돌려보내면, 서버가 code를 토큰으로 바꾸고 카카오 회원번호를 조회합니다.
-3. users에 없으면 만들고, JWT 쿠키를 구운 뒤 프론트 메인 화면으로 보냅니다. 초대 링크로 들어온 사람은 로그인 후 그 방으로 돌아가게 `state` 파라미터에 돌아갈 주소를 담습니다.
+구글 공개키 조회와 소셜 로그인 제공자 API 요청은 연결 3초, 응답 읽기 5초로 제한합니다.
 
-카카오 동의 항목은 회원번호만 있으면 됩니다. 닉네임은 첫 로그인 때 게임 안에서 받습니다. 카카오 개발자 콘솔에 로컬과 배포 주소의 Redirect URI를 모두 등록해야 합니다.
+직접 접속에서는 전달 헤더를 사용하지 않습니다. 단일 Nginx 뒤에 배포할 때는 서버의 기존 활성 프로필에 `proxy`를 추가하고 `TRUSTED_PROXY_CIDR`에 BE가 실제로 연결을 받는 프록시 주소 범위만 지정합니다. 단일 IPv4 주소는 /32, IPv6 주소는 /128을 사용합니다. Nginx에서 `proxy_set_header X-Forwarded-For $remote_addr`와 `proxy_set_header X-Forwarded-Proto $scheme`으로 클라이언트가 보낸 값을 덮어쓰고 BE 포트 접근을 해당 프록시로 제한합니다. Tomcat이 접속 주소를 해석하며 손님과 소셜 로그인 모두 이 주소로 요청 한도를 구분합니다.
+
+로그아웃하면 같은 로그인에서 발급한 모든 토큰과 WebSocket을 종료합니다. 다른 기기에서 별도로 로그인한 세션은 유지합니다. 방 보관 시간은 마지막 게임 활동 후 24시간입니다. 재인증한 회원은 GET /me와 /state로 복귀합니다. 손님은 쿠키를 잃으면 복귀할 수 없음을 입장 시 안내합니다. 단일 서버 기준으로 로그인 세션과 게임은 메모리에 두므로 재시작하면 모두 만료됩니다.
+
+### 회원 기록 조회
+
+회원 본인의 mode(SINGLE 또는 MULTI)별 FINISHED 결과만 집계합니다. page는 0부터, size는 1~100입니다. finishedAt은 epoch 밀리초입니다. records는 finishedAt 내림차순이고 동시 종료 시 game_players.id 내림차순입니다. 페이지 범위를 넘으면 빈 목록을 반환하며 통계는 그대로입니다. 손님은 LOGIN_REQUIRED, 회원의 잘못된 mode·page·size는 INVALID_REQUEST입니다. 각 행에 gameId, finishedAt, finalAsset, profit, returnRate, outcome, rank가 있습니다. 아직 결과 저장이 끝나지 않았다면 다음 조회부터 보일 수 있습니다.
+
+원금은 1천만 원입니다. 손익은 최종 자산에서 원금을 뺀 금액이고 수익률은 손익을 원금으로 나눈 백분율입니다. 전체 완료 판의 반올림 전 수익률을 산술평균합니다. MULTI는 공동 1등을 포함한 승리 수와 전체 판 대비 승률을 함께 표시합니다. 비율은 백분율 소수 둘째 자리까지 HALF_UP으로 반올림합니다. 기록이 없으면 최고 자산과 비율이 null이고 SINGLE은 wins, winRate, rank가 null입니다.
+
+### 소셜 로그인 흐름
+
+1. FE는 닉네임 없이 GET /api/auth/{provider}/login으로 이동합니다. provider는 naver 또는 google입니다. 로그인 유지는 기본으로 끄고 선택한 경우에만 remember=true를 전달합니다.
+2. BE는 무작위 state, 브라우저 확인용 HttpOnly 쿠키, 제공자를 5분간 연결합니다. 로그인 재시도 시 같은 브라우저의 이전 요청은 교체합니다. 시작할 때 받은 returnTo는 /enter, /solo, /join/초대코드만 허용합니다.
+3. `GET /api/auth/{provider}/callback`에서 쿠키·제공자·state와 만료를 검사하고 일회용 요청을 소비합니다. 코드를 교환한 뒤 제공자별 식별자를 확인합니다. 토큰과 프로필 원문은 저장하지 않습니다.
+4. (oauth_provider, oauth_id)가 일치하는 기존 회원은 바로 로그인합니다. 최초 가입자만 새 일회용 쿠키를 받고 /enter?signup=naver 또는 /enter?signup=google로 이동합니다. FE가 2~12자의 게임 닉네임을 POST /api/auth/{provider}/signup에 폼으로 보냅니다. 입력 오류는 /enter?signup={provider}&loginError=NICKNAME_REQUIRED로 돌아오며 5분 안에 재입력할 수 있습니다. 가입 전에는 게임용 회원 쿠키를 발급하지 않습니다. 성공하면 게임 인증 쿠키를 발급하고 returnTo로 이동합니다. 이메일이나 닉네임이 같아도 계정은 합치지 않습니다.
+5. 실패하면 /enter?loginError=오류코드 로 돌아갑니다. FE는 NICKNAME_REQUIRED면 입력칸에 초점을 두고, INVALID_STATE·INVALID_RETURN·LOGIN_CANCELLED·UNAUTHENTICATED는 재시작을 안내합니다. LOGIN_RATE_LIMITED·LOGIN_CAPACITY·LOGIN_UNAVAILABLE·SOCIAL_LOGIN_UNAVAILABLE은 잠시 후 재시도를 안내합니다. 외부 오류 원문과 코드는 화면에 전달하지 않습니다.
+
+| 공급자 | 식별 및 로그인 동작 | 환경 변수 |
+| --- | --- | --- |
+| [네이버](https://developers.naver.com/docs/login/devguide/devguide.md) | /v1/nid/me의 response.id. auth_type=reauthenticate 재인증 | NAVER_CLIENT_ID, NAVER_CLIENT_SECRET, NAVER_REDIRECT_URI |
+| [구글](https://developers.google.com/identity/openid-connect/openid-connect) | ID 토큰의 서명·발급자·대상·만료·nonce 검증 후 sub 사용. openid 범위로 요청하며 prompt=select_account는 계정 선택만 요청 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI |
+
+각 공급자 콘솔에 해당 환경의 콜백 주소를 등록합니다. 설정이 빠진 공급자만 비활성화합니다. 게임 로그아웃 후에도 외부 서비스의 로그인 상태는 남을 수 있습니다.
+
+신규 손님 발급과 소셜 로그인 시작은 서로 독립적으로 주소당 최대 60회까지 연속 허용한 뒤 30초에 1회씩 회복합니다. 각 종류별로 최대 10,000개 주소를 보관하며, 모두 회복된 주소는 30초마다 제거합니다. 서버가 확인한 연결 주소만 사용합니다. 프록시 환경에서는 신뢰하는 프록시가 실제 접속 주소를 전달하도록 서버를 설정하고 프록시에서도 요청을 제한해야 합니다. 주소가 같게 보이면 여러 사용자가 한도를 공유합니다.
+
+서버 한 대의 초기 상한은 손님 10,000세션, 회원 10,000세션, 인증·가입 대기 합계 1,000건입니다. 부하 측정 후 if1997.auth.max-guest-sessions, max-member-sessions, max-pending-logins로 조정합니다. 한도에 도달하면 기존 사용자를 내보내지 않고 신규 발급을 거절합니다. 만료된 로그인은 1초, 대기 요청은 30초 주기로 정리합니다.
 
 ### 손님
 
@@ -594,7 +636,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 | 부도 종목 | 0원이 된 뒤 사고팔 수 있는지 기획서에 없음 | 부도 이후 거래 정지, 차트에는 0원으로 표시 |
 | 현금만 들고 있기 | 위기 동안 현금이 가장 안전해서 이길 수 있음 | 검증 규칙으로 회복기를 보장하고, 플레이 테스트로 현금 전략이 이기는지 확인 |
 | 나간 사람의 준비 상태 | 끊긴 사람을 기다리면 게임이 멈춤 | 준비 완료는 접속 중인 사람만 셈 |
-| 혼자 하기의 방치 | 시간 제한이 없어 방이 영원히 남음 | 마지막 입력(주문, 준비 완료) 후 24시간이 지나면 방을 정리하고 ROOM\_CLOSED(reason=IDLE)를 보냄. 그 전에 새 게임을 하려면 플레이어가 포기(`POST /rooms/{roomId}/abandon`)해서 방을 정리함(reason=ABANDONED). 입력을 받는 모듈(4, 8)이 `RoomContext.recordActivity`를 부름. 방치든 포기든 정리된 판은 기록 없이 사라지며 games에 저장하지 않음(ABORTED도 남기지 않음). 게임 중이었다면 4가 `onGameEnd(aborted=true)`를 부르고, 10a는 혼자 하기의 aborted 판을 저장하지 않음 |
+| 혼자 하기의 방치 | 시간 제한이 없어 방이 영원히 남음 | 마지막 입력(게임 시작, 주문, 준비 완료, 배속 변경, 긴급 매도) 후 24시간이 지나면 방을 정리하고 ROOM\_CLOSED(reason=IDLE)를 보냄. 그 전에 새 게임을 하려면 플레이어가 포기(`POST /rooms/{roomId}/abandon`)해서 방을 정리함(reason=ABANDONED). 입력을 받는 모듈(4, 8)이 `RoomContext.recordActivity`를 부름. 방치든 포기든 정리된 판은 기록 없이 사라지며 games에 저장하지 않음(ABORTED도 남기지 않음). 게임 중이었다면 4가 `onGameEnd(aborted=true)`를 부르고, 10a는 혼자 하기의 aborted 판을 저장하지 않음 |
 | 동점 | 자산이 같으면 순위가 정해지지 않음 | 공동 순위로 처리. 밀집 순위라 다음 순위를 건너뛰지 않음(1, 1, 2) |
 
 ### 콘텐츠와 일정
@@ -615,7 +657,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 - [x]  소문이 진짜일 확률 — 75%(충돌이 없을 때). 같은 해 같은 회사에 방향이 엇갈린 소문이 동시에 있으면 동전 던지기로 진짜 방향 하나가 100% 정해짐
 - [ ]  돌발 사건 힌트가 맞을 확률 — 가격 반영은 구현됐지만 알림·힌트(F6-7) 자체가 아직 없어 미정
 - [x]  부도 기준선과 부도 가능한 회사 — 기준선은 처음 가격의 10%. 부도 가능한 회사는 제한 없음(6개 중 누구나 부도 가능, 단 검증 규칙상 한 판에 최대 1개)
-- [ ]  혼자 하기에서 읽기와 지켜보기 단계도 시간 제한을 없앨지
+- [x]  혼자 하기는 뉴스 공개 직후 무제한 매매 시작. 지켜보기는 1배속 25초, 2배속 12.5초 유지
 - [ ]  현금에 이자를 줄지 (주지 않으면 현금 보유가 더 불리해짐)
 - [ ]  손님 게임 결과를 DB에 남길지
 - [ ]  채팅을 DB에 남길지 (남기지 않는 것을 제안)
@@ -632,13 +674,13 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 | 0. 약속 정하기 (1일차 오전, 셋이 함께) | 공통 뼈대, 모듈 사이 인터페이스, DB 스키마, 메시지 모양, 템플릿 형식 | 인터페이스와 가짜 구현이 커밋됨 |
 | 1. 의존 없는 모듈 (1일차) | 1 인증(손님 토큰), 2 게이트웨이, 화면 공통 틀, 3 방·대기실, 5 주가 엔진, 7 콘텐츠 데이터, 14 Compose·CI | 두 브라우저가 같은 방에 보이고, 엔진이 seed로 대본을 만듦 |
 | 2. 한 판 돌리기 (2일차) | 4 게임 루프, 6 시장 공개, 8 주문·포트폴리오, 9 순위·결과 | 두 명이 10턴을 끝까지 플레이함 |
-| 3. 저장과 공개 (3일차) | 10a 결과 저장, 10b 기록·순위표, 11 채팅, 12 스냅샷(새로고침), 1 카카오 로그인, 14 EC2 배포 | 외부 링크로 들어와 한 판을 하고, 기록이 남음 |
+| 3. 저장과 공개 (3일차) | 10a 결과 저장, 10b 기록·순위표, 11 채팅, 12 스냅샷(새로고침), 1 소셜 로그인, 14 EC2 배포 | 외부 링크로 들어와 한 판을 하고, 기록이 남음 |
 | 4. 운영과 마무리 (4일차) | 14 자동 배포, 15 모니터링·로깅, 16 부하 테스트와 개선, 밸런스 조정 | 대시보드와 부하 테스트 결과가 남음 |
 | 남으면 (P2) | 8 긴급 매도, 12 재접속, 6 돌발 사건 |  |
 
 [embedded content: 4일 로드맵 · 담당 3명 × 4일, 하루마다 통과 기준\]
 
-2일차 통과 기준(두 명이 10턴을 끝까지)이 가장 중요합니다. 일정이 밀리면 최대 수량, 방 정리 같은 편의 기능과 카카오 로그인보다 한 판이 끝까지 도는 것을 먼저 챙깁니다.
+2일차 통과 기준(두 명이 10턴을 끝까지)이 가장 중요합니다. 일정이 밀리면 최대 수량, 방 정리 같은 편의 기능과 소셜 로그인보다 한 판이 끝까지 도는 것을 먼저 챙깁니다.
 
 ### 담당 나누기
 

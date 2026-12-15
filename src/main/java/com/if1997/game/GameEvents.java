@@ -7,6 +7,8 @@ public final class GameEvents {
 	public static final String PHASE_CHANGED = "PHASE_CHANGED";
 	public static final String READY_UPDATED = "READY_UPDATED";
 
+	public static final String SPEED_CHANGED = "SPEED_CHANGED";
+
 	private GameEvents() {
 	}
 }

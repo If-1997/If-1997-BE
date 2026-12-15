@@ -36,6 +36,8 @@ import com.if1997.room.RoomService;
 
 class ChatServiceTest {
 
+	private static final Principal HOST = new Principal(PrincipalType.USER, "1", "방장");
+
 	private static final Instant NOW = Instant.parse("2026-12-13T06:00:00Z");
 
 	private final TestClock clock = new TestClock(NOW);
@@ -78,7 +80,7 @@ class ChatServiceTest {
 			return null;
 		});
 
-		chatService.send(guest("0"), room.roomId(), "지금 사요");
+		chatService.send(HOST, room.roomId(), "지금 사요");
 
 		assertThat(chats()).hasSize(1);
 	}
@@ -92,7 +94,7 @@ class ChatServiceTest {
 			return null;
 		});
 
-		assertRejected(() -> chatService.send(guest("0"), room.roomId(), "수고했어요"), ErrorCode.INVALID_REQUEST);
+		assertRejected(() -> chatService.send(HOST, room.roomId(), "수고했어요"), ErrorCode.INVALID_REQUEST);
 		assertThat(chats()).isEmpty();
 	}
 
@@ -118,10 +120,10 @@ class ChatServiceTest {
 		Room room = multiRoom(2);
 		String max = "가".repeat(200);
 
-		chatService.send(guest("0"), room.roomId(), " " + max + " ");
+		chatService.send(HOST, room.roomId(), " " + max + " ");
 		clock.advance(Duration.ofSeconds(1));
 
-		assertRejected(() -> chatService.send(guest("0"), room.roomId(), max + "나"), ErrorCode.INVALID_REQUEST);
+		assertRejected(() -> chatService.send(HOST, room.roomId(), max + "나"), ErrorCode.INVALID_REQUEST);
 		assertThat(chats()).hasSize(1);
 	}
 
@@ -129,7 +131,7 @@ class ChatServiceTest {
 	void 이모지처럼_두_칸을_쓰는_글자도_한_글자로_센다() {
 		Room room = multiRoom(2);
 
-		chatService.send(guest("0"), room.roomId(), "😀".repeat(200));
+		chatService.send(HOST, room.roomId(), "😀".repeat(200));
 
 		assertThat(chats()).hasSize(1);
 	}
@@ -138,8 +140,8 @@ class ChatServiceTest {
 	void 비었거나_공백뿐이면_INVALID_REQUEST() {
 		Room room = multiRoom(2);
 
-		assertRejected(() -> chatService.send(guest("0"), room.roomId(), null), ErrorCode.INVALID_REQUEST);
-		assertRejected(() -> chatService.send(guest("0"), room.roomId(), " \n\t "), ErrorCode.INVALID_REQUEST);
+		assertRejected(() -> chatService.send(HOST, room.roomId(), null), ErrorCode.INVALID_REQUEST);
+		assertRejected(() -> chatService.send(HOST, room.roomId(), " \n\t "), ErrorCode.INVALID_REQUEST);
 		assertThat(chats()).isEmpty();
 	}
 
@@ -147,14 +149,14 @@ class ChatServiceTest {
 	void 한_자리가_1초_안에_3번째를_보내면_CHAT_RATE_LIMITED이고_1초가_지나면_다시_보낼_수_있다() {
 		Room room = multiRoom(2);
 
-		chatService.send(guest("0"), room.roomId(), "하나");
+		chatService.send(HOST, room.roomId(), "하나");
 		clock.advance(Duration.ofMillis(500));
-		chatService.send(guest("0"), room.roomId(), "둘");
+		chatService.send(HOST, room.roomId(), "둘");
 		clock.advance(Duration.ofMillis(499));
-		assertRejected(() -> chatService.send(guest("0"), room.roomId(), "셋"), ErrorCode.CHAT_RATE_LIMITED);
+		assertRejected(() -> chatService.send(HOST, room.roomId(), "셋"), ErrorCode.CHAT_RATE_LIMITED);
 
 		clock.advance(Duration.ofMillis(1));
-		chatService.send(guest("0"), room.roomId(), "넷");
+		chatService.send(HOST, room.roomId(), "넷");
 
 		assertThat(chats()).extracting(sent -> ((ChatPayload) sent.payload()).text())
 				.containsExactly("하나", "둘", "넷");
@@ -164,8 +166,8 @@ class ChatServiceTest {
 	void 속도_제한은_사람마다_따로_센다() {
 		Room room = multiRoom(2);
 
-		chatService.send(guest("0"), room.roomId(), "하나");
-		chatService.send(guest("0"), room.roomId(), "둘");
+		chatService.send(HOST, room.roomId(), "하나");
+		chatService.send(HOST, room.roomId(), "둘");
 		chatService.send(guest("1"), room.roomId(), "나도");
 
 		assertThat(chats()).hasSize(3);
@@ -204,9 +206,9 @@ class ChatServiceTest {
 	void 잘못된_메시지는_전송_횟수에_세지_않는다() {
 		Room room = multiRoom(2);
 
-		chatService.send(guest("0"), room.roomId(), "하나");
-		assertRejected(() -> chatService.send(guest("0"), room.roomId(), " "), ErrorCode.INVALID_REQUEST);
-		chatService.send(guest("0"), room.roomId(), "둘");
+		chatService.send(HOST, room.roomId(), "하나");
+		assertRejected(() -> chatService.send(HOST, room.roomId(), " "), ErrorCode.INVALID_REQUEST);
+		chatService.send(HOST, room.roomId(), "둘");
 
 		assertThat(chats()).hasSize(2);
 	}
@@ -215,7 +217,7 @@ class ChatServiceTest {
 	void 메시지가_51개가_되면_스냅샷에는_최근_50개만_오래된_순으로_남는다() {
 		Room room = multiRoom(2);
 		for (int i = 1; i <= 51; i++) {
-			chatService.send(guest("0"), room.roomId(), "메시지" + i);
+			chatService.send(HOST, room.roomId(), "메시지" + i);
 			clock.advance(Duration.ofSeconds(1));
 		}
 
@@ -238,12 +240,12 @@ class ChatServiceTest {
 	@Test
 	void 방이_정리되면_그_방의_채팅이_사라진다() {
 		Room room = multiRoom(1);
-		chatService.send(guest("0"), room.roomId(), "혼자네");
+		chatService.send(HOST, room.roomId(), "혼자네");
 
-		roomService.leave(guest("0"), room.roomId());
+		roomService.leave(HOST, room.roomId());
 
 		assertThat(chatService.recentMessages(room.roomId())).isEmpty();
-		assertRejected(() -> chatService.send(guest("0"), room.roomId(), "다시"), ErrorCode.ROOM_NOT_FOUND);
+		assertRejected(() -> chatService.send(HOST, room.roomId(), "다시"), ErrorCode.ROOM_NOT_FOUND);
 	}
 
 	@Test
@@ -258,7 +260,7 @@ class ChatServiceTest {
 			results.add(executor.submit(() -> {
 				start.await();
 				try {
-					chatService.send(guest("0"), room.roomId(), text);
+					chatService.send(HOST, room.roomId(), text);
 					return true;
 				} catch (ApiException e) {
 					assertThat(e.errorCode()).isEqualTo(ErrorCode.CHAT_RATE_LIMITED);
@@ -281,7 +283,7 @@ class ChatServiceTest {
 	}
 
 	private Room multiRoom(int players) {
-		Room room = roomService.createRoom(guest("0"), GameMode.MULTI);
+		Room room = roomService.createRoom(HOST, GameMode.MULTI);
 		for (int i = 1; i < players; i++) {
 			roomService.joinByInviteCode(guest(String.valueOf(i)), room.inviteCode());
 		}

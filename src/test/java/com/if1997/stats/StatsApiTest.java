@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -90,7 +91,8 @@ class StatsApiTest {
 	// ---- 내 기록 (F10b-1) ----
 
 	@Test
-	void 회원은_내_기록을_받는다() throws Exception {
+	@DisplayName("회원은 자신의 기록을 조회할 수 있다")
+	void returnsMemberStats() throws Exception {
 		saved.finishedBy(MEMBER_ID, "회원7", GameMode.MULTI, 4_000_000L, 2, DAY1);
 		UUID latest = saved.finishedBy(MEMBER_ID, "회원7", GameMode.MULTI, 15_000_000L, 1, DAY2);
 
@@ -99,49 +101,60 @@ class StatsApiTest {
 				.andExpect(jsonPath("$.plays").value(2))
 				.andExpect(jsonPath("$.wins").value(1))
 				.andExpect(jsonPath("$.bestAsset").value(15_000_000L))
-				.andExpect(jsonPath("$.recent.length()").value(2))
-				.andExpect(jsonPath("$.recent[0].gameId").value(latest.toString()))
-				.andExpect(jsonPath("$.recent[0].finishedAt").value(DAY2.toEpochMilli()))
-				.andExpect(jsonPath("$.recent[0].finalAsset").value(15_000_000L))
-				.andExpect(jsonPath("$.recent[0].rank").value(1))
-				.andExpect(jsonPath("$.recent[0].outcome").value("SURVIVED"))
-				.andExpect(jsonPath("$.recent[1].outcome").value("BARELY"));
+				.andExpect(jsonPath("$.records.length()").value(2))
+				.andExpect(jsonPath("$.size").value(5))
+				.andExpect(jsonPath("$.records[0].profit").value(5000000))
+				.andExpect(jsonPath("$.records[0].returnRate").value(50))
+				.andExpect(jsonPath("$.averageReturn").value(-5))
+				.andExpect(jsonPath("$.winRate").value(50))
+				.andExpect(jsonPath("$.records[0].gameId").value(latest.toString()))
+				.andExpect(jsonPath("$.records[0].finishedAt").value(DAY2.toEpochMilli()))
+				.andExpect(jsonPath("$.records[0].finalAsset").value(15_000_000L))
+				.andExpect(jsonPath("$.records[0].rank").value(1))
+				.andExpect(jsonPath("$.records[0].outcome").value("SURVIVED"))
+				.andExpect(jsonPath("$.records[1].outcome").value("BARELY"));
 	}
 
 	@Test
-	void 기록이_없는_회원은_0판과_null_최고_자산과_빈_목록을_받는다() throws Exception {
+	@DisplayName("기록이 없는 회원은 0판, null 최고 자산, 빈 목록을 받는다")
+	void returnsEmptyStatsForNewMember() throws Exception {
 		getMyStats("?mode=SINGLE", memberCookie())
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.plays").value(0))
-				.andExpect(jsonPath("$.wins").value(0))
+				.andExpect(jsonPath("$.wins").isEmpty())
 				.andExpect(jsonPath("$.bestAsset").isEmpty())
-				.andExpect(jsonPath("$.recent.length()").value(0));
+				.andExpect(jsonPath("$.records.length()").value(0));
 	}
 
 	@Test
-	void 손님은_내_기록을_볼_수_없다() throws Exception {
+	@DisplayName("손님은 내 기록을 조회할 수 없다")
+	void deniesGuestStats() throws Exception {
 		getMyStats("?mode=SINGLE", guestCookie())
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
 	}
 
 	@Test
-	void 손님은_요청_값이_틀려도_LOGIN_REQUIRED를_받는다() throws Exception {
+	@DisplayName("손님은 요청 값이 잘못돼도 LOGIN_REQUIRED를 받는다")
+	void checksMembershipBeforeParameters() throws Exception {
 		getMyStats("", guestCookie())
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
 	}
 
 	@Test
-	void 로그인하지_않으면_내_기록은_401이다() throws Exception {
+	@DisplayName("로그인 없이 내 기록을 조회하면 401을 반환한다")
+	void rejectsAnonymousStats() throws Exception {
 		mockMvc.perform(get("/api/me/stats?mode=SINGLE"))
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 	}
 
 	@Test
-	void 내_기록의_mode가_없거나_SINGLE_MULTI가_아니면_400이다() throws Exception {
-		for (String query : new String[] {"", "?mode=", "?mode=single", "?mode=DUO"}) {
+	@DisplayName("내 기록의 모드나 페이지 조건이 잘못되면 400을 반환한다")
+	void rejectsInvalidStatsParameters() throws Exception {
+		for (String query : new String[] {"", "?mode=", "?mode=single", "?mode=DUO", "?mode=MULTI&page=-1", "?mode=SINGLE&page=x",
+				"?mode=MULTI&size=0", "?mode=SINGLE&size=101", "?mode=SINGLE&size=1.5"}) {
 			getMyStats(query, memberCookie())
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
@@ -151,7 +164,8 @@ class StatsApiTest {
 	// ---- 순위표 (F10b-2) ----
 
 	@Test
-	void 로그인하지_않아도_순위표를_받는다() throws Exception {
+	@DisplayName("로그인하지 않아도 순위표를 조회할 수 있다")
+	void allowsPublicLeaderboard() throws Exception {
 		saved.finishedBy(MEMBER_ID, "회원7", GameMode.SINGLE, 15_000_000L, 1, DAY2);
 		saved.finishedBy(8L, "회원8", GameMode.SINGLE, 22_000_000L, 1, DAY1);
 
@@ -169,14 +183,16 @@ class StatsApiTest {
 	}
 
 	@Test
-	void 기록이_없으면_순위표는_빈_배열이다() throws Exception {
+	@DisplayName("기록이 없으면 순위표는 빈 배열이다")
+	void returnsEmptyLeaderboardWithoutRecords() throws Exception {
 		getLeaderboard("?mode=MULTI")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.length()").value(0));
 	}
 
 	@Test
-	void limit이_없으면_50명까지만_주고_limit을_주면_그만큼만_준다() throws Exception {
+	@DisplayName("순위표는 기본 50명까지 반환하고 limit이 있으면 요청한 수만큼 반환한다")
+	void appliesDefaultAndExplicitLeaderboardLimits() throws Exception {
 		for (int i = 1; i <= 51; i++) {
 			saved.finishedBy(1000L + i, "회원" + i, GameMode.MULTI, i * 100_000L, 1, DAY1);
 		}
@@ -197,7 +213,8 @@ class StatsApiTest {
 	}
 
 	@Test
-	void 순위표의_limit이_1에서_50_사이의_숫자가_아니면_400이다() throws Exception {
+	@DisplayName("순위표의 limit이 1~50 범위의 정수가 아니면 400을 반환한다")
+	void rejectsInvalidLeaderboardLimit() throws Exception {
 		for (String limit : new String[] {"0", "51", "-1", "abc", "", "1.5", "99999999999"}) {
 			getLeaderboard("?mode=SINGLE&limit=" + limit)
 					.andExpect(status().isBadRequest())
@@ -206,7 +223,8 @@ class StatsApiTest {
 	}
 
 	@Test
-	void 순위표의_mode가_없거나_SINGLE_MULTI가_아니면_400이다() throws Exception {
+	@DisplayName("순위표의 mode가 없거나 SINGLE, MULTI가 아니면 400을 반환한다")
+	void rejectsInvalidLeaderboardMode() throws Exception {
 		for (String query : new String[] {"", "?mode=", "?mode=multi", "?limit=10"}) {
 			getLeaderboard(query)
 					.andExpect(status().isBadRequest())

@@ -68,9 +68,10 @@ class SnapshotStateIntegrationTest {
 	private final MarketPhaseListener marketPhaseListener =
 			new MarketPhaseListener(fixedSeedGenerator, contentService, broadcaster);
 	private final LedgerPhaseListener ledgerPhaseListener =
-			new LedgerPhaseListener(marketPhaseListener, new CompanyService(new ObjectMapper()), gameRegistry, clock);
+			new LedgerPhaseListener(marketPhaseListener, new CompanyService(new ObjectMapper()), gameRegistry, clock, broadcaster);
+	private final GameResultStore results = new GameResultStore();
 	private final RankingService rankingService =
-			new RankingService(marketPhaseListener, ledgerPhaseListener, broadcaster, new GameResultStore());
+			new RankingService(marketPhaseListener, ledgerPhaseListener, broadcaster, results);
 	private final ChatService chatService = new ChatService(roomRegistry, broadcaster, clock);
 	private final RoomSnapshotPart roomSnapshotPart = new RoomSnapshotPart(roomRegistry);
 
@@ -94,16 +95,16 @@ class SnapshotStateIntegrationTest {
 	@Test
 	@DisplayName("새로고침 복구: 입장 → 시작 → NEWS 경과 → 준비 완료 → 지켜보기 10틱 뒤 각 자리의 /state가 자기 몫만 담는다")
 	void stateReflectsEachSeatsOwnViewAfterNewsAndSomePlayback() {
-		Room room = roomService.createRoom(guest("0"), GameMode.MULTI);
+		Room room = roomService.createRoom(GameLoopFixture.host(), GameMode.MULTI);
 		roomService.joinByInviteCode(guest("1"), room.inviteCode());
-		String gameId = gameLoopService.start(guest("0"), room.roomId());
+		String gameId = gameLoopService.start(GameLoopFixture.host(), room.roomId());
 
 		timer.advance(PROPERTIES.newsDuration());
-		gameLoopService.ready(guest("0"), gameId, "ready-0", 1, true);
+		gameLoopService.ready(GameLoopFixture.host(), gameId, "ready-0", 1, true);
 		gameLoopService.ready(guest("1"), gameId, "ready-1", 1, true);
 		timer.advance(PROPERTIES.playbackDuration().multipliedBy(10).dividedBy(GameLoopService.WEEKS_PER_TURN));
 
-		GameStateResponse stateForSeat0 = gameStateService.stateOf(guest("0"), gameId);
+		GameStateResponse stateForSeat0 = gameStateService.stateOf(GameLoopFixture.host(), gameId);
 		GameStateResponse stateForSeat1 = gameStateService.stateOf(guest("1"), gameId);
 
 		assertThat(stateForSeat0.loop()).isNotNull();
@@ -121,13 +122,54 @@ class SnapshotStateIntegrationTest {
 	@Test
 	@DisplayName("참가자가 아니면 NOT_IN_GAME을 받는다")
 	void stateRejectsANonParticipant() {
-		Room room = roomService.createRoom(guest("0"), GameMode.MULTI);
+		Room room = roomService.createRoom(GameLoopFixture.host(), GameMode.MULTI);
 		roomService.joinByInviteCode(guest("1"), room.inviteCode());
-		String gameId = gameLoopService.start(guest("0"), room.roomId());
+		String gameId = gameLoopService.start(GameLoopFixture.host(), room.roomId());
 
 		assertThatThrownBy(() -> gameStateService.stateOf(guest("stranger"), gameId))
 				.isInstanceOf(ApiException.class)
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.NOT_IN_GAME);
+	}
+
+	@Test
+	@DisplayName("같은 시드로 같은 주차에 주문과 긴급 매도를 하면 1배속과 2배속의 주봉과 최종 결과가 일치한다")
+	void sameSeedAndOrdersGiveSameCandlesAndFinalResultAtBothSpeeds() {
+		var doubleSpeed = new SnapshotStateIntegrationTest();
+		var normal = play(1);
+		var fast = doubleSpeed.play(2);
+		assertThat(fast.players()).isEqualTo(normal.players());
+		assertThat(fast.reveal()).isEqualTo(normal.reveal());
+		assertThat(doubleSpeed.candles()).hasSize(520).isEqualTo(candles());
+		assertThat(clock.instant()).isEqualTo(NOW.plusSeconds(250));
+		assertThat(doubleSpeed.clock.instant()).isEqualTo(NOW.plusSeconds(125));
+	}
+
+	private List<Object> candles() {
+		return broadcaster.sent().stream().filter(s -> s.type().equals("CANDLE")).map(s -> s.payload()).toList();
+	}
+
+	private com.if1997.contract.model.GameResult play(int speed) {
+		Principal player = guest("0");
+		Room room = roomService.createRoom(player, GameMode.SINGLE);
+		String id = gameLoopService.start(player, room.roomId());
+		gameLoopService.changeSpeed(player, id, "speed", speed);
+		for (int turn = 1; turn <= 10; turn++) {
+			if (turn == 1) {
+				ledgerPhaseListener.placeOrder(player, id, "trade", "NEULBOM",
+						com.if1997.contract.model.Side.BUY, 10);
+			}
+			gameLoopService.ready(player, id, "ready-" + turn, turn, true);
+			var remaining = PROPERTIES.playbackDuration().dividedBy(speed);
+			if (turn == 1) {
+				var throughWeek13 = remaining.dividedBy(4);
+				timer.advance(throughWeek13);
+				assertThat(candles()).hasSize(13);
+				ledgerPhaseListener.emergencySell(player, id, "emergency", "NEULBOM");
+				remaining = remaining.minus(throughWeek13);
+			}
+			timer.advance(remaining);
+		}
+		return results.result(id).orElseThrow();
 	}
 }

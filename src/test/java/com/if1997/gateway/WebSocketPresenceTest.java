@@ -71,11 +71,41 @@ class WebSocketPresenceTest {
 	private RecordingListener listener;
 
 	private StompSession connect(Principal principal) throws Exception {
+		return connect(jwtService.issue(principal));
+	}
+
+	private StompSession connect(String token) throws Exception {
 		WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
 		WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
-		headers.add(HttpHeaders.COOKIE, AuthCookie.NAME + "=" + jwtService.issue(principal));
+		headers.add(HttpHeaders.COOKIE, AuthCookie.NAME + "=" + token);
 		return client.connectAsync("ws://localhost:" + port + "/ws", headers, new StompHeaders(),
 				new StompSessionHandlerAdapter() { }).get(5, TimeUnit.SECONDS);
+	}
+
+	@Test
+	@DisplayName("로그아웃하면 해당 로그인 세션의 소켓만 모두 닫힌다")
+	void logoutClosesOnlySocketsOfThatLogin() throws Exception {
+		var player = new Principal(PrincipalType.GUEST, UUID.randomUUID().toString(), "로그아웃");
+		String token = jwtService.issue(player);
+		StompSession first = connect(token);
+		StompSession second = connect(token);
+		StompSession other = connect(player);
+		try {
+			var status = org.springframework.web.client.RestClient.create()
+					.post().uri("http://localhost:" + port + "/api/auth/logout")
+					.header(HttpHeaders.COOKIE, AuthCookie.NAME + "=" + token)
+					.retrieve().toBodilessEntity().getStatusCode();
+			assertThat(status.value()).isEqualTo(204);
+			assertThat(waitUntil(() -> !first.isConnected() && !second.isConnected())).isTrue();
+			assertThat(other.isConnected()).isTrue();
+			assertThat(jwtService.parse(token)).isEmpty();
+		} finally {
+			for (var socket : List.of(first, second, other)) {
+				if (socket.isConnected()) {
+					socket.disconnect();
+				}
+			}
+		}
 	}
 
 	private static boolean waitUntil(BooleanSupplier condition) throws InterruptedException {

@@ -1,6 +1,7 @@
 package com.if1997.game;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -9,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,8 +18,10 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
+import com.if1997.common.error.ApiException;
 import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomBroadcaster;
+import com.if1997.contract.RoomContext;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
@@ -29,6 +33,7 @@ import com.if1997.room.Room;
 import com.if1997.room.RoomRegistry;
 import com.if1997.room.RoomService;
 import com.if1997.room.RoomStatus;
+import com.if1997.room.dto.RoomClosedPayload;
 
 /**
  * 가짜(Recording) 리스너 대신 실제 Spring 빈 4개(6·8·9·10a)를 그대로 끼워서 게임 루프를 10턴 끝까지 돌리고,
@@ -86,7 +91,9 @@ class GameLoopResultPersistenceTest {
 		GameLoopService service = new GameLoopService(roomRegistry, roomService, gameRegistry, roomBroadcaster,
 				realListeners, timer, clock, properties);
 
-		Principal host = guest("p0");
+		jdbcTemplate.update("INSERT INTO users (id, oauth_provider, oauth_id, nickname, created_at) VALUES (?, ?, ?, ?, ?)",
+				750078L, "NAVER", "game-loop-host", "p0", clock.instant());
+		Principal host = new Principal(PrincipalType.USER, "750078", "p0");
 		Room room = roomService.createRoom(host, GameMode.MULTI);
 		roomService.joinByInviteCode(guest("p1"), room.inviteCode());
 		String gameId = service.start(host, room.roomId());
@@ -113,6 +120,42 @@ class GameLoopResultPersistenceTest {
 		assertThat(tradeCount).isZero();
 	}
 
+	@Test
+	@DisplayName("함께 하기 주차 처리 실패가 계속되면 방을 닫고 games에만 ABORTED를 남긴다")
+	void savesOnlyAbortedGameAfterMultiPlaybackFailure() {
+		var fixture = new GameLoopFixture();
+		var failing = new RecordingPhaseListener.Ledger(fixture.calls) {
+			@Override
+			public void onPlaybackTick(RoomContext room, int turn, int week) {
+				super.onPlaybackTick(room, turn, week);
+				throw new IllegalStateException("persistent failure");
+			}
+		};
+		var loop = new GameLoopService(fixture.roomRegistry, fixture.roomService, fixture.gameRegistry,
+				fixture.broadcaster, List.of(marketPhaseListener, failing, rankingService, resultPersistenceListener),
+				fixture.timer, fixture.clock, properties);
+		fixture.closeListeners.set(0, loop);
+		Principal host = new Principal(PrincipalType.USER, "1", "방장");
+		Room room = fixture.roomService.createRoom(host, GameMode.MULTI);
+		fixture.roomService.joinByInviteCode(guest("참가자"), room.inviteCode());
+		String gameId = loop.start(host, room.roomId());
+		fixture.timer.advance(Duration.ofMinutes(2));
+
+		assertThat(fixture.calls.stream().filter(c -> c.startsWith("8:tick:")).toList())
+				.containsExactly("8:tick:1:1", "8:tick:1:1", "8:tick:1:1", "8:tick:1:1");
+		assertThat(fixture.sent("ROOM_CLOSED")).extracting(event -> event.payload())
+				.containsExactly(new RoomClosedPayload(RoomClosedPayload.Reason.PLAYBACK_FAILED));
+		assertThat(fixture.roomRegistry.findById(room.roomId())).isEmpty();
+		assertThat(fixture.gameRegistry.findById(gameId)).isEmpty();
+		assertThat(fixture.timer.pending()).isEmpty();
+		UUID id = UUID.fromString(gameId);
+		Map<String, Object> game = awaitResult(() -> jdbcTemplate.queryForMap(
+				"SELECT status, mode FROM games WHERE id = ?", id));
+		assertThat(game).containsEntry("STATUS", "ABORTED").containsEntry("MODE", "MULTI");
+		assertThat(jdbcTemplate.queryForObject(
+				"SELECT COUNT(*) FROM game_players WHERE game_id = ?", Integer.class, id)).isZero();
+	}
+
 	/** games 행이 resultSaveExecutor(비동기)로 올라올 때까지 최대 2초, 20ms 간격으로 기다린다. */
 	private static <T> T awaitResult(Supplier<T> query) {
 		long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
@@ -131,5 +174,29 @@ class GameLoopResultPersistenceTest {
 				}
 			}
 		}
+	}
+
+	@Test
+	@DisplayName("시장과 장부가 준비된 뒤 순위 초기화가 실패하면 실제 두 모듈의 상태를 정리한다")
+	void releasesRealMarketAndLedgerAfterStartFailure() {
+		var clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+		var failing = new RecordingPhaseListener.Ranking(new java.util.ArrayList<>()) {
+			@Override
+			public void onGameStart(RoomContext room, String gameId) {
+				assertThat(marketPhaseListener.snapshotFor(room.roomId(), 0)).isNotNull();
+				assertThat(ledgerPhaseListener.snapshotFor(room.roomId(), 0)).isNotNull();
+				throw new IllegalStateException("순위 초기화 실패");
+			}
+		};
+		var loop = new GameLoopService(roomRegistry, roomService, gameRegistry, roomBroadcaster,
+				List.of(marketPhaseListener, ledgerPhaseListener, failing, resultPersistenceListener),
+				new ManualGameTimer(clock), clock, properties);
+		Principal player = guest("초기화");
+		Room room = roomService.createRoom(player, GameMode.SINGLE);
+		assertThatThrownBy(() -> loop.start(player, room.roomId())).isInstanceOf(ApiException.class);
+		assertThat(room.status()).isEqualTo(RoomStatus.LOBBY);
+		assertThat(gameRegistry.gameIdOfRoom(room.roomId())).isEmpty();
+		assertThat(marketPhaseListener.snapshotFor(room.roomId(), 0)).isNull();
+		assertThat(ledgerPhaseListener.snapshotFor(room.roomId(), 0)).isNull();
 	}
 }

@@ -11,6 +11,7 @@ import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBr
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.StompWebSocketEndpointRegistration;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 import com.if1997.auth.JwtService;
 import com.if1997.room.RoomRegistry;
@@ -56,6 +57,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 		if (allowedOriginPatterns.length > 0) {
 			endpoint.setAllowedOriginPatterns(allowedOriginPatterns);
 		}
+	}
+
+	@Override
+	public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+		registration.addDecoratorFactory(handler -> new AuthenticatedSocketHandler(handler, jwtService));
 	}
 
 	@Override

@@ -23,6 +23,7 @@ import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.PrincipalType;
 import com.if1997.contract.model.Seat;
 import com.if1997.room.dto.HostChangedPayload;
 import com.if1997.room.dto.PlayerEventPayload;
@@ -74,9 +75,13 @@ public class RoomService {
 
 	/**
 	 * 방을 만들고 만든 사람을 0번 자리의 방장으로 앉힌다.
+	 * MULTI 생성 권한을 먼저 확인해 손님은 기존 방 유무와 관계없이 LOGIN_REQUIRED로 거절한다.
 	 * 한 사람은 동시에 방 하나에만 있을 수 있으므로, 이미 방에 있으면 ALREADY_IN_ROOM.
 	 */
 	public Room createRoom(Principal creator, GameMode mode) {
+		if (mode == GameMode.MULTI && creator.type() != PrincipalType.USER) {
+			throw new ApiException(ErrorCode.LOGIN_REQUIRED);
+		}
 		String roomId = UUID.randomUUID().toString();
 		String memberKey = creator.identityKey();
 		if (!roomRegistry.assignMember(memberKey, roomId)) {
@@ -260,6 +265,13 @@ public class RoomService {
 			}
 		}
 		return closed;
+	}
+
+	/** 방 락을 보유한 게임 루프가 주차 처리를 복구하지 못했을 때만 호출한다. */
+	public void abortPlayback(Room room) {
+		closeRoom(room);
+		notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED,
+				new RoomClosedPayload(RoomClosedPayload.Reason.PLAYBACK_FAILED));
 	}
 
 	/**

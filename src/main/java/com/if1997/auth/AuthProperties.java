@@ -13,5 +13,13 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record AuthProperties(
 		String jwtSecret,
 		@DefaultValue("true") boolean cookieSecure,
-		@DefaultValue("1d") Duration tokenTtl) {
+		@DefaultValue("1d") Duration tokenTtl,
+		@DefaultValue("10000") int maxGuestSessions,
+		@DefaultValue("10000") int maxMemberSessions,
+		@DefaultValue("1000") int maxPendingLogins) {
+	public AuthProperties {
+		if (maxGuestSessions < 1 || maxMemberSessions < 1 || maxPendingLogins < 1) {
+			throw new IllegalArgumentException("로그인 수 상한은 양수여야 합니다.");
+		}
+	}
 }

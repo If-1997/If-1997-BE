@@ -1,11 +1,11 @@
 package com.if1997.stats.dto;
 
+import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * 내 기록 (PRD GET /me/stats, F10b-1). 요청한 모드에서 끝까지 마친 판만 센다.
- * wins는 1등으로 끝낸 판 수이고 공동 1등도 센다. 한 판도 없으면 bestAsset은 null이고 recent는 비어 있다.
- * recent는 최근에 끝난 판부터 최대 10개다.
- */
-public record MyStatsResponse(long plays, long wins, Long bestAsset, List<RecentGameEntry> recent) {
+import com.if1997.contract.model.GameMode;
+
+/** 통계는 요청한 모드의 모든 완료 판 기준. SINGLE에서는 승리 수와 승률을 제공하지 않는다. */
+public record MyStatsResponse(GameMode mode, int page, int size, long totalPages, long plays,
+		Long bestAsset, BigDecimal averageReturn, Long wins, BigDecimal winRate, List<RecentGameEntry> records) {
 }
