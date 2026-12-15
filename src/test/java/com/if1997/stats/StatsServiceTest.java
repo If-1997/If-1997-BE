@@ -260,6 +260,23 @@ class StatsServiceTest {
 	}
 
 	@Test
+	@DisplayName("통합 전 두 계정이 상위를 차지해도 다음 사람까지 채우고 변경한 이름을 쓴다")
+	void fillsLeaderboardAfterCombiningAccounts() {
+		jdbcTemplate.update("""
+				INSERT INTO users (id, nickname, nickname_key, created_at, merged_into) VALUES
+				(501, '현재회원', '현재회원', CURRENT_TIMESTAMP, NULL),
+				(502, '이전회원', NULL, CURRENT_TIMESTAMP, 501),
+				(503, '다음회원', '다음회원', CURRENT_TIMESTAMP, NULL)
+				""");
+		saved.finishedBy(501, "옛이름", GameMode.SINGLE, 18_000_000L, 1, DAY1);
+		saved.finishedBy(502, "이전회원", GameMode.SINGLE, 20_000_000L, 1, DAY2);
+		saved.finishedBy(503, "다음회원", GameMode.SINGLE, 16_000_000L, 1, DAY3);
+		assertThat(statsService.leaderboard(GameMode.SINGLE, 2)).containsExactly(
+				new LeaderboardEntry(1, "현재회원", 20_000_000L, DAY2.toEpochMilli()),
+				new LeaderboardEntry(2, "다음회원", 16_000_000L, DAY3.toEpochMilli()));
+	}
+
+	@Test
 	@DisplayName("손님은 순위표에 오르지 않는다")
 	void excludesGuestsFromLeaderboard() {
 		UUID gameId = saved.finished(GameMode.MULTI, DAY1);

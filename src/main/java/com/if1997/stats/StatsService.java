@@ -62,7 +62,7 @@ public class StatsService {
 	}
 
 	/** 순위는 쿼리가 돌려준 순서대로 1부터 매긴다. 같은 금액이어도 먼저 달성한 사람이 앞 순위다. */
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public List<LeaderboardEntry> leaderboard(GameMode mode, int limit) {
 		List<BestGame> best = repository.topBestGames(mode, limit);
 		List<LeaderboardEntry> entries = new ArrayList<>(best.size());
