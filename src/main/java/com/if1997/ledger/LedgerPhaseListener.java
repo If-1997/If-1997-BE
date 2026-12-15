@@ -57,7 +57,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	private static final Logger log = LoggerFactory.getLogger(LedgerPhaseListener.class);
 
 	/** 초기 자산: 현금 1,000만 원, 주식 없음 (기획 의도 "초기 자산"). */
-	static final long STARTING_CASH = 10_000_000L;
+	static final long STARTING_CASH = com.if1997.contract.model.GameRules.STARTING_CASH;
 	/** 한 판의 긴급 매도 횟수 (PRD). */
 	static final int EMERGENCY_SELLS_PER_GAME = 3;
 	static final String SNAPSHOT_KEY = "ledger";

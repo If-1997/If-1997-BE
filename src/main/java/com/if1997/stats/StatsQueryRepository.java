@@ -1,5 +1,6 @@
 package com.if1997.stats;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -37,23 +38,24 @@ class StatsQueryRepository {
 		return jdbcClient.sql("""
 				SELECT COUNT(*) AS plays,
 				       COALESCE(SUM(CASE WHEN gp.rank = 1 THEN 1 ELSE 0 END), 0) AS wins,
-				       MAX(gp.final_asset) AS best_asset
+				       MAX(gp.final_asset) AS best_asset, SUM(gp.final_asset) AS assets
 				""" + FINISHED_GAMES_OF_MEMBER)
 				.param("userId", userId)
 				.param("mode", mode.name())
 				.query((rs, rowNum) -> new Summary(rs.getLong("plays"), rs.getLong("wins"),
-						rs.getObject("best_asset", Long.class)))
+						rs.getObject("best_asset", Long.class), rs.getBigDecimal("assets")))
 				.single();
 	}
 
 	/** 그 회원의 그 모드 판을 최근에 끝난 것부터 limit개. */
-	List<PlayedGame> recentGamesOf(long userId, GameMode mode, int limit) {
+	List<PlayedGame> gamesOf(long userId, GameMode mode, int limit, long offset) {
 		return jdbcClient.sql("""
 				SELECT gp.game_id, g.finished_at, gp.final_asset, gp.rank, gp.outcome
 				""" + FINISHED_GAMES_OF_MEMBER + """
 				ORDER BY g.finished_at DESC, gp.id DESC
-				LIMIT :limit
+				LIMIT :limit OFFSET :offset
 				""")
+				.param("offset", offset)
 				.param("userId", userId)
 				.param("mode", mode.name())
 				.param("limit", limit)
@@ -100,7 +102,7 @@ class StatsQueryRepository {
 		return rs.getObject(column, OffsetDateTime.class).toInstant();
 	}
 
-	record Summary(long plays, long wins, Long bestAsset) {
+	record Summary(long plays, long wins, Long bestAsset, BigDecimal assets) {
 	}
 
 	record PlayedGame(UUID gameId, Instant finishedAt, long finalAsset, int rank, Outcome outcome) {

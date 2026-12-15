@@ -37,12 +37,26 @@ public class StatsController {
 
 	/** 내 기록 (F10b-1). 회원만 볼 수 있고 손님은 LOGIN_REQUIRED다. 로그인 여부를 요청 값보다 먼저 본다. */
 	@GetMapping("/me/stats")
-	public MyStatsResponse myStats(@RequestParam(name = "mode", required = false) String mode) {
+	public MyStatsResponse myStats(@RequestParam(name = "mode", required = false) String mode,
+			@RequestParam(name = "page", required = false) String page,
+			@RequestParam(name = "size", required = false) String size) {
 		Principal principal = currentPrincipalProvider.current();
 		if (principal.type() != PrincipalType.USER) {
 			throw new ApiException(ErrorCode.LOGIN_REQUIRED);
 		}
-		return statsService.myStats(Long.parseLong(principal.id()), modeOf(mode));
+		return statsService.myStats(Long.parseLong(principal.id()), modeOf(mode),
+				number(page, 0), number(size, 5));
+	}
+
+	private static int number(String value, int fallback) {
+		if (value == null) {
+			return fallback;
+		}
+		try {
+			return Integer.parseInt(value);
+		} catch (NumberFormatException e) {
+			throw new ApiException(ErrorCode.INVALID_REQUEST);
+		}
 	}
 
 	/** 순위표 (F10b-2). 누구나 볼 수 있다. limit은 1~50이고 없으면 50이다. */

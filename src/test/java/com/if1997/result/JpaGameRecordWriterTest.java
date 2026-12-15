@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -65,11 +66,12 @@ class JpaGameRecordWriterTest {
 	private void givenMember(long userId) {
 		jdbcTemplate.update(
 				"INSERT INTO users (id, oauth_provider, oauth_id, nickname, created_at) VALUES (?, ?, ?, ?, ?)",
-				userId, "KAKAO", "oauth-" + userId, "회원" + userId, Instant.now());
+				userId, "NAVER", "oauth-" + userId, "회원" + userId, Instant.now());
 	}
 
 	@Test
-	void 정상_종료는_games_game_players_trades를_한_트랜잭션으로_남긴다() {
+	@DisplayName("정상 종료 시 games, game_players, trades를 한 트랜잭션으로 저장한다")
+	void savesFinishedGamePlayersAndTradesAtomically() {
 		givenMember(42L);
 		String gameId = UUID.randomUUID().toString();
 		PlayerResult member = memberPlayer(0, 1);
@@ -120,13 +122,14 @@ class JpaGameRecordWriterTest {
 	}
 
 	/**
-	 * user_id에 REFERENCES users(id)를 걸면, 카카오 로그인이 실제로 붙어 회원이 한 명이라도 섞인 판에서 그
+	 * user_id에 REFERENCES users(id)를 걸면, 소셜 로그인이 실제로 붙어 회원이 한 명이라도 섞인 판에서 그
 	 * 회원의 users 행이 아직 없을 때 FK 위반으로 트랜잭션 전체가 롤백된다 — 같은 판의 손님들 기록까지
 	 * 통째로, 아무 알림도 없이 사라진다(onGameEnd의 리스너 예외는 로그만 남기고 삼켜진다). 그래서 user_id는
 	 * FK를 걸지 않는다 — 이 테스트는 users 행이 없는 회원이 섞여도 그 판 전체가 정상적으로 저장되는지 확인한다.
 	 */
 	@Test
-	void 회원의_users_행이_없어도_그_판_전체가_저장된다() {
+	@DisplayName("회원의 users 행이 없어도 그 판 전체가 저장된다")
+	void savesGameWithoutUserRow() {
 		String gameId = UUID.randomUUID().toString();
 		GameResult result = new GameResult(gameId, "room-1", GameMode.MULTI, new Reveal(SCENARIO, List.of()),
 				List.of(memberPlayer(0, 1), guestPlayer(1, 2)));
@@ -140,7 +143,8 @@ class JpaGameRecordWriterTest {
 
 	/** user_id/guest_id 둘 다 비었거나 둘 다 채워진 행은 chk_game_players_user_xor_guest가 막는다. */
 	@Test
-	void user_id와_guest_id_중_정확히_하나만_있지_않으면_DB가_거부한다() {
+	@DisplayName("user_id와 guest_id 중 정확히 하나만 있어야 저장된다")
+	void requiresExactlyOnePlayerIdentity() {
 		UUID gameId = UUID.randomUUID();
 		gameRepository.save(new GameEntity(gameId, GameMode.MULTI, 1L, CrisisSeverity.WEAK, RecoverySpeed.FAST,
 				BoomSector.EXPORT, GameStatus.FINISHED, STARTED_AT, FINISHED_AT));
@@ -155,7 +159,8 @@ class JpaGameRecordWriterTest {
 	}
 
 	@Test
-	void 중단_MULTI는_games만_ABORTED로_남기고_seed와_시나리오는_null이다() {
+	@DisplayName("중단된 함께 하기는 games에만 ABORTED로 남기고 시드와 시나리오는 null이다")
+	void savesOnlyAbortedGameWithoutScenario() {
 		String gameId = UUID.randomUUID().toString();
 
 		writer.saveAbortedMulti(gameId, GameMode.MULTI, STARTED_AT, FINISHED_AT);
@@ -177,7 +182,8 @@ class JpaGameRecordWriterTest {
 	 * nickname 컬럼이 12자였을 때는 이런 판이 제약 위반으로 통째로 롤백됐다(리뷰에서 지적됨).
 	 */
 	@Test
-	void 방에서_겹쳐_14자가_된_닉네임도_저장된다() {
+	@DisplayName("방에서 중복을 피하려고 14자가 된 닉네임도 저장한다")
+	void savesNicknameWithSeatSuffix() {
 		String gameId = UUID.randomUUID().toString();
 		String fourteenChars = "aaaaaaaaaaaa#2";
 		assertThat(fourteenChars).hasSize(14);
@@ -193,7 +199,8 @@ class JpaGameRecordWriterTest {
 	}
 
 	@Test
-	void alreadySaved는_games_행이_있으면_true_없으면_false다() {
+	@DisplayName("alreadySaved는 games 행이 있으면 true, 없으면 false를 반환한다")
+	void checksWhetherGameExists() {
 		String gameId = UUID.randomUUID().toString();
 		writer.saveAbortedMulti(gameId, GameMode.MULTI, STARTED_AT, FINISHED_AT);
 
@@ -202,7 +209,8 @@ class JpaGameRecordWriterTest {
 	}
 
 	@Test
-	void 저장_도중_실패하면_games_행도_남지_않는다() {
+	@DisplayName("저장 중 실패하면 games 행도 남지 않는다")
+	void rollsBackGameOnWriteFailure() {
 		String gameId = UUID.randomUUID().toString();
 		// 같은 자리 번호 두 명 — game_players의 unique(game_id, seat) 제약을 어긴다.
 		GameResult result = new GameResult(gameId, "room-1", GameMode.MULTI, new Reveal(SCENARIO, List.of()),

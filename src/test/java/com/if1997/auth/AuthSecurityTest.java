@@ -447,4 +447,12 @@ class AuthSecurityTest {
 				.andExpect(status().isOk()).andExpect(jsonPath("$.loop.speed").value(2));
 		abandon(room, fresh).andExpect(status().isNoContent());
 	}
+
+	@Test
+	@DisplayName("손님은 회원 전용 기록을 조회할 수 없다")
+	void statsNeedsMembership() throws Exception {
+		mockMvc.perform(get("/api/me/stats?mode=SINGLE")).andExpect(status().isUnauthorized());
+		mockMvc.perform(get("/api/me/stats?mode=SINGLE").cookie(guestCookie("기록손님")))
+				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
+	}
 }
