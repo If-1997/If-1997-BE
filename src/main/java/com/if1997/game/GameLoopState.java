@@ -152,6 +152,8 @@ class GameLoopState {
 
 	void listenerCompleted() {
 		tickListener++;
+		tickRetries = 0;
+		retryAt = null;
 	}
 
 	int retryTick(Instant now) {

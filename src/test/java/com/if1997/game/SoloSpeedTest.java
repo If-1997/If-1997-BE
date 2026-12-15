@@ -47,6 +47,46 @@ class SoloSpeedTest extends GameLoopFixture {
 	}
 
 	@Test
+	@DisplayName("같은 주차에 두 리스너가 연달아 실패해도 각각 세 번씩 재시도한다")
+	void retriesEachListenerIndependently() {
+		var market = new RecordingPhaseListener.Market(calls) {
+			private int failures;
+
+			@Override
+			public void onPlaybackTick(com.if1997.contract.RoomContext room, int turn, int week) {
+				if (week == 1 && failures++ < 3) {
+					throw new IllegalStateException("market retry");
+				}
+				super.onPlaybackTick(room, turn, week);
+			}
+		};
+		var ledger = new RecordingPhaseListener.Ledger(calls) {
+			private int failures;
+
+			@Override
+			public void onPlaybackTick(com.if1997.contract.RoomContext room, int turn, int week) {
+				if (week == 1 && failures++ < 3) {
+					throw new IllegalStateException("ledger retry");
+				}
+				super.onPlaybackTick(room, turn, week);
+			}
+		};
+		var loop = new GameLoopService(roomRegistry, roomService, gameRegistry, broadcaster,
+				java.util.List.of(market, ledger), timer, clock, PROPERTIES);
+		closeListeners.set(0, loop);
+		String id = loop.start(guest("0"), singleRoom().roomId());
+		loop.ready(guest("0"), id, "ready", 1, true);
+		timer.advance(PLAYBACK.dividedBy(52));
+		for (int delay : new int[] { 100, 200, 400, 100, 200, 400 }) {
+			assertThat(timer.pending()).extracting(ManualGameTimer.Task::at)
+					.containsExactly(clock.instant().plusMillis(delay));
+			timer.advance(Duration.ofMillis(delay));
+		}
+		assertThat(calls).containsOnlyOnce("6:tick:1:1", "8:tick:1:1").contains("6:tick:1:2");
+		assertThat(sent("ROOM_CLOSED")).isEmpty();
+	}
+
+	@Test
 	@DisplayName("배속을 변경해도 실패한 주차의 재시도 시각과 횟수를 유지한다")
 	void changingSpeedPreservesRetryDeadlines() {
 		var ledger = new RecordingPhaseListener.Ledger(calls) {
