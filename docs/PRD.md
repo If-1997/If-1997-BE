@@ -57,7 +57,7 @@
 | F3-4 | 3 방·대기실 | 방 정리 | P0 | 모두 나가면 방이 사라지고, 혼자 하기는 24시간 동안 입력이 없거나 플레이어가 포기하면 정리됨 |
 | F3-5 | 3 방·대기실 | 방 락 제공 | P0 | `withLock` 안의 작업은 같은 방에서 한 번에 하나만 실행됨 |
 | F4-1 | 4 게임 루프 | 게임 시작 | P0 | 방장만 누를 수 있고, 같이 하기는 2명 이상, 혼자 하기는 바로 시작 |
-| F4-2 | 4 게임 루프 | 턴 진행 | P0 | 10턴 × (읽기 15초, 사고팔기 최대 50초, 지켜보기 25초)가 모든 화면에서 1초 이내 차이로 진행됨 |
+| F4-2 | 4 게임 루프 | 턴 진행 | P0 | 함께 하기는 10턴 × (읽기 15초, 사고팔기 최대 50초, 지켜보기 25초)가 모든 화면에서 1초 이내 차이로 진행됨. 혼자 하기는 뉴스 공개 직후 매매를 시작하고 지켜보기는 배속에 따라 25초 또는 12.5초 |
 | F4-3 | 4 게임 루프 | 준비 완료 | P0 | 접속 중인 사람이 모두 누르면 사고팔기가 바로 끝남. 타이머와 동시에 와도 턴이 한 번만 넘어감 |
 | F4-4 | 4 게임 루프 | 단계 알림 | P0 | 단계가 바뀔 때 `PhaseListener`를 정해진 순서(6 → 8 → 9 → 10a)로 부름 |
 | F11-1 | 11 채팅 | 채팅 | P0 | 같이 하기에서 200자까지, 초당 2개까지 보냄. 혼자 하기에는 없음 |
@@ -72,7 +72,7 @@
 | REST | POST /auth/{provider}/signup | 최초 가입자 | 5분 이내 발급된 가입 대기 쿠키와 폼 필드 nickname으로 가입 완료 후 로그인 | 1 |
 | REST | POST /auth/logout | 회원, 손님 | 이 로그인 세션의 JWT 일괄 무효화, 소켓 종료, 쿠키 삭제 | 1 |
 | REST | GET /me | 회원, 손님 | 내 정보(type, id, nickname)와 지금 들어가 있는 방(roomId, gameId, mode). 방이 없으면 셋 다 null이고, 대기실이면 gameId만 null (게임 중일 때만 gameId가 있음) | 1 |
-| REST | POST /rooms | MULTI는 회원 | 방 생성. body: mode. 응답: roomId, inviteCode | 3 |
+| REST | POST /rooms | MULTI는 회원 | 손님의 MULTI 생성은 이미 방에 있어도 403 LOGIN_REQUIRED, 회원의 중복 생성은 409 ALREADY_IN_ROOM. 방 생성. body: mode. 응답: roomId, inviteCode | 3 |
 | REST | GET /rooms/by-code/{inviteCode} | 누구나 | 초대 링크 미리보기. 응답: hostNickname, playerCount, maxPlayers, status | 3 |
 | REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected}\], hostSeat, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
 | REST | POST /rooms/by-code/{inviteCode}/join | 회원, 손님 | 자리 배정. 응답: roomId, seat. 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER\_JOINED는 다시 보내지 않음 | 3 |
@@ -147,7 +147,8 @@
 | 종류 | 요청 | 권한 | 하는 일 | 모듈 |
 | --- | --- | --- | --- | --- |
 | REST | POST /games/{gameId}/orders | 참가자 | body: clientOrderId, companyCode, side, quantity. 응답: price, fee, portfolio | 8 |
-| REST | GET /games/{gameId}/portfolio | 참가자 | 내 현금, 보유 주식, 평가 금액, 긴급 매도 남은 횟수 | 8 |
+| REST | GET /games/{gameId}/portfolio | 참가자 | 내 현금, 보유 주식, 평가 금액, 총자산, 긴급 매도 남은 횟수 | 8 |
+| WS 받기 | PORTFOLIO_UPDATED | 본인 자리 | 매 주봉 공개 직후 turn, week, valuation, totalAsset. GET portfolio와 state.ledger도 마지막으로 공개된 주의 종가 기준 | 8 |
 | REST | POST /games/{gameId}/emergency-sell | 참가자 | body: clientOrderId, companyCode | 8 |
 | REST | GET /games/{gameId}/result | 참가자 | 최종 순위, outcome, 시나리오, 소문 진위. 응답: gameId, rankings\[{seat, nickname, asset, rank, outcome}\], scenario{crisis, recovery, boomSector}, rumors\[{turn, seat, companyCode, direction, genuine}\](요청한 사람이 받은 소문만. 다른 사람의 소문은 끝난 뒤에도 공개하지 않음). 10턴을 끝까지 마친 게임만 결과가 있고, 없거나 진행 중이거나 중단됐으면 GAME\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_GAME | 9 |
 | WS 받기 | RANKING\_UPDATED | 방 전체 | turn, rankings\[{seat, nickname, asset, rank}\]. 매 턴 지켜보기의 52번째 주에서 그 해 종가로 계산 | 9 |
@@ -293,15 +294,15 @@ public interface SnapshotPart {
 
 [embedded content: 턴 진행 상태 · 3단계 × 10턴\]
 
-기본 시간은 아래와 같습니다. SINGLE은 모든 단계에서 배속을 바꿀 수 있습니다. 2배속에서 뉴스는 7.5초, 지켜보기는 12.5초이며 매매는 계속 무제한입니다. 진행한 비율과 마지막 공개 주차를 보존하고 남은 구간만 재예약합니다. 같은 단계의 재예약은 PHASE_CHANGED를 보내지 않습니다. FE는 serverTime과 새 종료 시각으로 표시를 조정하고 화면 연출에만 배속을 적용합니다. BGM과 효과음은 그대로 둡니다.
+기본 시간은 아래와 같습니다. SINGLE은 뉴스와 소문을 공개하는 즉시 시간 제한 없는 매매로 넘어갑니다. 게임 화면 우측 상단에서 배속을 바꿀 수 있습니다. 지켜보기 52주는 1배속에서 25초, 2배속에서 12.5초가 걸립니다. 진행한 비율과 마지막 공개 주차를 보존하고 남은 구간만 재예약합니다. 같은 단계의 재예약은 PHASE_CHANGED를 보내지 않습니다. FE는 서버의 남은 시간에 배속을 곱한 게임 시간을 표시하고 화면 연출도 같은 배속으로 재생합니다. BGM과 효과음은 그대로 둡니다.
 
 배속은 JSON 정수 1 또는 2만 허용합니다. 한 판에 서로 다른 배속 요청 ID를 최대 4,096개 보관합니다. 이미 처리한 요청 또는 현재와 같은 배속은 204로 응답하되 이벤트를 보내거나 활동 시간을 늘리지 않습니다. 새 요청이 한도를 넘으면 SPEED_LIMIT입니다.
 
-주차 처리는 모든 리스너가 성공한 뒤 다음 주로 넘어갑니다. 예외 시 실패한 리스너부터 100, 200, 400ms 간격으로 다시 시도하며, 끝내 실패하면 ROOM_CLOSED(PLAYBACK_FAILED)로 중단합니다. 성공한 리스너는 다시 호출하지 않습니다. 클라이언트에서 알림이 누락되면 상태 스냅샷으로 복구합니다.
+주차 처리는 모든 리스너가 성공한 뒤 다음 주로 넘어갑니다. 처리에 실패한 리스너마다 독립적으로 100, 200, 400ms 간격으로 세 번 재시도합니다. 성공한 리스너는 다시 호출하지 않습니다. 끝내 실패하면 두 모드 모두 ROOM_CLOSED(PLAYBACK_FAILED)로 중단합니다. 함께 하기는 games에만 ABORTED로 남기며 혼자 하기는 저장하지 않습니다. 개인 자산 알림 전송 실패는 해당 자리만 건너뛰고 다음 자리와 주차를 계속 처리합니다. 클라이언트에서 알림이 누락되면 상태 스냅샷으로 복구합니다.
 
 다른 게임의 참가자는 NOT_IN_GAME, MULTI 또는 유효하지 않은 배속은 INVALID_REQUEST, 끝난 판은 PHASE_CLOSED, 없는 판은 GAME_NOT_FOUND입니다. 새로고침 시 market.revealedCandles에서 해당 턴에 이미 공개된 주차까지만 복원합니다.
 
-- **NEWS (15초)**: 올해 뉴스 2개를 모두에게, 비밀 소문 1개를 사람마다 따로 보냅니다.
+- **NEWS (혼자 하기 즉시, 함께 하기 15초)**: 올해 뉴스 2개를 모두에게, 비밀 소문 1개를 사람마다 따로 보냅니다.
 - **TRADING (최대 50초)**: 주문을 받습니다. 접속 중인 사람이 모두 준비 완료를 누르면 바로 끝납니다. 혼자 하기에서는 시간 제한이 없습니다.
 - **PLAYBACK (25초)**: 주봉 52개를 약 0.48초 간격으로 하나씩 보냅니다. 끝나면 자산과 순위를 다시 계산합니다. 9 순위·결과는 `onPlaybackTick(turn, 52)`에서 그 해 순위를 계산하고, 게임 루프는 52번째 틱을 부른 뒤에 다음 단계로 넘기거나(10턴째는) `onGameEnd`를 부릅니다.
 - 10턴째 PLAYBACK이 끝나면 결과를 계산해 DB에 저장하고 방을 FINISHED로 바꿉니다. 이때 참가자 모두의 방 배정을 풀어, 끝난 뒤 바로 새 방을 만들거나 들어갈 수 있게 합니다. 자리는 그대로 둡니다.
@@ -637,7 +638,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 - [ ]  다른 사람의 자산 총액을 게임 중에 공개할지, 턴 끝마다만 공개할지
 - [ ]  소문이 진짜일 확률, 돌발 사건 힌트가 맞을 확률
 - [x]  부도 기준선과 부도 가능한 회사 — 기준선은 처음 가격의 15%. 부도 가능한 회사는 제한 없음(6개 중 누구나 부도 가능, 단 검증 규칙상 한 판에 최대 1개)
-- [ ]  혼자 하기에서 읽기와 지켜보기 단계도 시간 제한을 없앨지
+- [x]  혼자 하기는 뉴스 공개 직후 무제한 매매 시작. 지켜보기는 1배속 25초, 2배속 12.5초 유지
 - [ ]  현금에 이자를 줄지 (주지 않으면 현금 보유가 더 불리해짐)
 - [ ]  손님 게임 결과를 DB에 남길지
 - [ ]  채팅을 DB에 남길지 (남기지 않는 것을 제안)
