@@ -39,7 +39,7 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.GET, "/api/auth/naver/login", "/api/auth/naver/callback",
 								"/api/auth/google/login", "/api/auth/google/callback").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/rooms/by-code/*").permitAll()
-						.requestMatchers(HttpMethod.GET, "/api/companies", "/api/leaderboard").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/companies", "/api/leaderboard", "/api/auth/nickname").permitAll()
 						// WebSocket 핸드셰이크는 게이트웨이(모듈 2)가 쿠키로 직접 확인한다.
 						.requestMatchers("/ws/**").permitAll()
 						// 처리 중 난 오류가 /error로 넘어갈 때 401로 바뀌지 않게 연다.

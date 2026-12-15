@@ -135,6 +135,11 @@ public class JwtService {
 		release(session);
 	}
 
+	void renameMember(String id, String nickname) {
+		sessions.values().stream().filter(s -> s.principal().type() == PrincipalType.USER
+				&& s.principal().id().equals(id)).forEach(s -> s.rename(nickname));
+	}
+
 	private Semaphore slotsFor(LoginSession session) {
 		return session.principal().type() == PrincipalType.GUEST ? guestSlots : memberSlots;
 	}

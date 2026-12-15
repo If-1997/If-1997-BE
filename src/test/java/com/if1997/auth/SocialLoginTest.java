@@ -362,4 +362,18 @@ class SocialLoginTest {
 		verify(transport).setReadTimeout(Duration.ofSeconds(5));
 		verify(transport).createRequest(endpoint, HttpMethod.GET);
 	}
+
+	@Test
+	@DisplayName("닉네임 확인은 로그인과 별도 한도를 쓰고 1초에 한 건만 회복한다")
+	void restoresOneNicknameCheckPerSecond() {
+		var limiter = new LoginRateLimiter(clock);
+		for (int i = 0; i < LoginRateLimiter.NICKNAME_BURST; i++) limiter.nickname("one");
+		limiter.guest("one");
+		limiter.social("one");
+		clock.set(clock.instant().plusMillis(999));
+		assertThatThrownBy(() -> limiter.nickname("one")).isInstanceOf(ApiException.class);
+		clock.set(clock.instant().plusMillis(1));
+		limiter.nickname("one");
+		assertThatThrownBy(() -> limiter.nickname("one")).isInstanceOf(ApiException.class);
+	}
 }

@@ -33,7 +33,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
-		tokenOf(request).flatMap(jwtService::authenticate).ifPresent(session -> {
+		var session = tokenOf(request).flatMap(jwtService::authenticate).orElse(null);
+		String path = request.getRequestURI().substring(request.getContextPath().length());
+		if (session != null && request.getMethod().equals("POST")
+				&& (path.equals("/api/rooms") || path.matches("/api/rooms/by-code/[^/]+/join"))) {
+			// 방에 배정되기 직전에 계정 변경이 끝났다면 새 이름과 세션 유효성을 다시 읽는다.
+			synchronized (MemberLocks.of(session.principal().id())) {
+				proceed(request, response, chain, session);
+			}
+			return;
+		}
+		proceed(request, response, chain, session);
+	}
+
+	private void proceed(HttpServletRequest request, HttpServletResponse response, FilterChain chain,
+			LoginSession session) throws ServletException, IOException {
+		if (session != null && jwtService.active(session)) {
 			var principal = session.principal();
 			SecurityContext context = SecurityContextHolder.createEmptyContext();
 			var authentication = UsernamePasswordAuthenticationToken.authenticated(
@@ -41,7 +56,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 			authentication.setDetails(session);
 			context.setAuthentication(authentication);
 			SecurityContextHolder.setContext(context);
-		});
+		}
 		chain.doFilter(request, response);
 	}
 
