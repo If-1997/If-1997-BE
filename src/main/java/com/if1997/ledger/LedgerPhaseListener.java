@@ -3,6 +3,7 @@ package com.if1997.ledger;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,6 +19,7 @@ import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.LedgerView;
 import com.if1997.contract.MarketView;
 import com.if1997.contract.PhaseListener;
+import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.RoomContext;
 import com.if1997.contract.SnapshotPart;
 import com.if1997.contract.model.Phase;
@@ -31,6 +33,7 @@ import com.if1997.game.GameRoomLookup;
 import com.if1997.game.PhaseListenerOrder;
 import com.if1997.ledger.dto.OrderResponse;
 import com.if1997.ledger.dto.PortfolioResponse;
+import com.if1997.ledger.dto.WeeklyPortfolioPayload;
 import com.if1997.market.CompanyService;
 
 /**
@@ -68,14 +71,16 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	private final CompanyService companyService;
 	private final GameRoomLookup gameRoomLookup;
 	private final Clock clock;
+	private final RoomBroadcaster broadcaster;
 	private final ConcurrentMap<String, LedgerState> statesByRoomId = new ConcurrentHashMap<>();
 
 	public LedgerPhaseListener(MarketView marketView, CompanyService companyService, GameRoomLookup gameRoomLookup,
-			Clock clock) {
+			Clock clock, RoomBroadcaster broadcaster) {
 		this.marketView = marketView;
 		this.companyService = companyService;
 		this.gameRoomLookup = gameRoomLookup;
 		this.clock = clock;
+		this.broadcaster = broadcaster;
 	}
 
 	@Override
@@ -105,6 +110,20 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			return;
 		}
 		state.markWeek(week);
+		// 뒷자리 평가가 실패해 재시도할 때 앞자리로 중복 발송되지 않도록 계산을 먼저 마친다.
+		Map<Integer, WeeklyPortfolioPayload> updates = new LinkedHashMap<>();
+		for (Seat seat : room.seats()) {
+			PortfolioResponse value = portfolioResponseOf(room.roomId(), state.portfolioOf(seat.seat()), state);
+			updates.put(seat.seat(), new WeeklyPortfolioPayload(turn, week, value.valuation(), value.totalAsset()));
+		}
+		updates.forEach((seat, payload) -> {
+			try {
+				broadcaster.toSeat(room.roomId(), seat, "PORTFOLIO_UPDATED", payload);
+			} catch (RuntimeException e) {
+				log.warn("주간 자산 알림 실패: roomId={}, seat={}, turn={}, week={}",
+						room.roomId(), seat, turn, week, e);
+			}
+		});
 	}
 
 	@Override
@@ -159,7 +178,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		if (portfolio == null) {
 			return null;
 		}
-		return portfolioResponseOf(roomId, portfolio, state.currentTurn());
+		return portfolioResponseOf(roomId, portfolio, state);
 	}
 
 	// ===== REST(OrderController)에서 쓰는 주문 처리 =====
@@ -257,14 +276,14 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			LedgerState state = stateOf(room);
 			int seat = seatOf(room, requester);
 			Portfolio portfolio = state.portfolioOf(seat);
-			return portfolioResponseOf(room.roomId(), portfolio, state.currentTurn());
+			return portfolioResponseOf(room.roomId(), portfolio, state);
 		});
 	}
 
 	/** viewPortfolio와 snapshotFor(스냅샷 "ledger")가 같이 써서, 두 응답의 평가·총자산 계산이 어긋나지
 	 * 않게 한다 (리뷰에서 지적됨 — 전에는 이 조립이 두 곳에 똑같이 복붙돼 있었다). */
-	private PortfolioResponse portfolioResponseOf(String roomId, Portfolio portfolio, int turn) {
-		long valuation = valuationOf(roomId, portfolio, turn);
+	private PortfolioResponse portfolioResponseOf(String roomId, Portfolio portfolio, LedgerState state) {
+		long valuation = valuationOf(roomId, portfolio, state.currentTurn(), state.currentWeek());
 		return new PortfolioResponse(portfolio.cash(), portfolio.holdings(), portfolio.emergencySellsLeft(),
 				valuation, Math.addExact(portfolio.cash(), valuation));
 	}
@@ -274,14 +293,18 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	 * 관례를 그대로 따름). long 범위를 넘으면 조용히 틀린 평가액을 보여주지 않고 ArithmeticException으로
 	 * 멈춘다 ({@link com.if1997.ranking.AssetCalculator}와 같은 안전장치).
 	 */
-	private long valuationOf(String roomId, Portfolio portfolio, int turn) {
+	private long valuationOf(String roomId, Portfolio portfolio, int turn, int week) {
+		int priceTurn = week > 0 ? turn : turn - 1;
+		int priceWeek = week > 0 ? week : GameLoopService.WEEKS_PER_TURN;
 		long total = 0L;
 		for (Map.Entry<String, Integer> holding : portfolio.holdings().entrySet()) {
 			String companyCode = holding.getKey();
-			if (marketView.isDefaulted(roomId, companyCode, turn - 1, GameLoopService.WEEKS_PER_TURN)) {
+			if (marketView.isDefaulted(roomId, companyCode, priceTurn, priceWeek)) {
 				continue;
 			}
-			long value = Math.multiplyExact(marketView.tradePrice(roomId, companyCode, turn), holding.getValue().longValue());
+			long price = week > 0 ? marketView.revealedClose(roomId, companyCode, turn, week)
+					: marketView.tradePrice(roomId, companyCode, turn);
+			long value = Math.multiplyExact(price, holding.getValue().longValue());
 			total = Math.addExact(total, value);
 		}
 		return total;
