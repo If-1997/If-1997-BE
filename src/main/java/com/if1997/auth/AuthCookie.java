@@ -19,7 +19,10 @@ public final class AuthCookie {
 		return base(token, secure).maxAge(ttl).build();
 	}
 
-	/** 같은 이름, 같은 경로로 수명 0을 보내면 브라우저가 지운다. */
+	static ResponseCookie session(String token, boolean secure) {
+		return base(token, secure).build();
+	}
+
 	static ResponseCookie expire(boolean secure) {
 		return base("", secure).maxAge(Duration.ZERO).build();
 	}

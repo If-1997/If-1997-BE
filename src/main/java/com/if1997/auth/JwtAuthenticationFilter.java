@@ -33,10 +33,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
-		tokenOf(request).flatMap(jwtService::parse).ifPresent(principal -> {
+		tokenOf(request).flatMap(jwtService::authenticate).ifPresent(session -> {
+			var principal = session.principal();
 			SecurityContext context = SecurityContextHolder.createEmptyContext();
-			context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-					principal, null, List.of(new SimpleGrantedAuthority("ROLE_" + principal.type().name()))));
+			var authentication = UsernamePasswordAuthenticationToken.authenticated(
+					principal, null, List.of(new SimpleGrantedAuthority("ROLE_" + principal.type().name())));
+			authentication.setDetails(session);
+			context.setAuthentication(authentication);
 			SecurityContextHolder.setContext(context);
 		});
 		chain.doFilter(request, response);

@@ -13,8 +13,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.pattern.PathPattern;
 import org.springframework.web.util.pattern.PathPatternParser;
 
-import com.if1997.contract.model.Principal;
-
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,12 +21,11 @@ import jakarta.servlet.http.HttpServletResponseWrapper;
 
 /**
  * 게임 활동 요청이 성공하면 인증 쿠키를 새로 구워, 유효 기간을 그 시각부터 다시 센다 (PRD "인증, 손님, 권한").
- * 게임 활동은 혼자 하기 방을 남겨 두는 기준(RoomContext.recordActivity)과 같은 입력인 게임 시작, 주문, 준비 완료다.
- * 방은 마지막 입력 뒤 24시간 동안 남는데 쿠키가 발급 시각 기준이면 방보다 먼저 만료될 수 있다.
- * 그러면 돌아와도 다른 사람이 되어 그 방을 이어서 할 수 없으므로, 쿠키도 같은 기준으로 늘린다.
+ * 게임 활동은 혼자 하기 방을 남겨 두는 기준(RoomContext.recordActivity)과 같은 입력인 게임 시작, 주문, 준비 완료, 배속 변경, 긴급 매도다.
+ * 손님과 로그인 유지 회원은 24시간, 일반 회원은 30분 동안 유효하다. 방 보관 시간은 별도다.
  *
  * 성공(2xx)한 응답에만 굽는다. 실패한 요청과 게임 활동이 아닌 요청(GET /me, GET /state 등)은 늘리지 않는다.
- * 같은 사람(type, id, nickname)으로 다시 발급하고, 이전 토큰은 자기 만료 시각까지 그대로 통한다.
+ * 같은 사람(type, id, nickname)으로 다시 발급하고, 로그아웃하면 같은 세션의 토큰을 모두 거절한다.
  *
  * 컨트롤러가 본문을 쓰면 응답이 바로 나가 버려 그 뒤에는 헤더를 붙일 수 없다. 그래서 응답이 나가기 직전에
  * 상태 코드를 보고 붙이고(OnCommittedResponseWrapper), 본문 없이 끝난 응답(204)은 처리가 끝난 뒤에 붙인다.
@@ -40,25 +37,31 @@ public class AuthCookieRenewalFilter extends OncePerRequestFilter {
 	private static final List<PathPattern> GAME_ACTIVITY_PATHS = List.of(
 			PathPatternParser.defaultInstance.parse("/api/rooms/{roomId}/start"),
 			PathPatternParser.defaultInstance.parse("/api/games/{gameId}/orders"),
-			PathPatternParser.defaultInstance.parse("/api/games/{gameId}/ready"));
+			PathPatternParser.defaultInstance.parse("/api/games/{gameId}/ready"),
+			PathPatternParser.defaultInstance.parse("/api/games/{gameId}/speed"),
+			PathPatternParser.defaultInstance.parse("/api/games/{gameId}/emergency-sell"));
+
+	private static final String SKIP = AuthCookieRenewalFilter.class.getName() + ".skip";
+
+	public static void skipRenewal(HttpServletRequest request) {
+		request.setAttribute(SKIP, true);
+	}
 
 	private final JwtService jwtService;
-	private final AuthProperties properties;
 
-	public AuthCookieRenewalFilter(JwtService jwtService, AuthProperties properties) {
+	public AuthCookieRenewalFilter(JwtService jwtService) {
 		this.jwtService = jwtService;
-		this.properties = properties;
 	}
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
-		Principal principal = isGameActivity(request) ? currentPrincipal() : null;
-		if (principal == null) {
+		LoginSession session = isGameActivity(request) ? currentSession() : null;
+		if (session == null) {
 			chain.doFilter(request, response);
 			return;
 		}
-		RenewingResponse renewing = new RenewingResponse(response, principal);
+		RenewingResponse renewing = new RenewingResponse(request, response, session);
 		chain.doFilter(request, new ErrorAwareResponse(renewing));
 		// 본문 없이 끝난 응답(준비 완료의 204)은 아직 나가지 않았으므로 여기서 붙인다. 예외가 올라오면 여기까지 오지 않는다.
 		renewing.renewIfSuccessful();
@@ -73,22 +76,24 @@ public class AuthCookieRenewalFilter extends OncePerRequestFilter {
 		return GAME_ACTIVITY_PATHS.stream().anyMatch(pattern -> pattern.matches(path));
 	}
 
-	private static Principal currentPrincipal() {
+	private static LoginSession currentSession() {
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-		return authentication != null && authentication.getPrincipal() instanceof Principal principal
-				? principal
+		return authentication != null && authentication.getDetails() instanceof LoginSession session
+				? session
 				: null;
 	}
 
 	/** 응답이 나가기 직전에 한 번만, 성공한 응답일 때만 새 쿠키를 붙인다. */
 	private final class RenewingResponse extends OnCommittedResponseWrapper {
 
-		private final Principal principal;
+		private final HttpServletRequest request;
+		private final LoginSession session;
 		private boolean decided;
 
-		RenewingResponse(HttpServletResponse response, Principal principal) {
+		RenewingResponse(HttpServletRequest request, HttpServletResponse response, LoginSession session) {
 			super(response);
-			this.principal = principal;
+			this.request = request;
+			this.session = session;
 		}
 
 		@Override
@@ -102,11 +107,10 @@ public class AuthCookieRenewalFilter extends OncePerRequestFilter {
 			}
 			decided = true;
 			int status = getStatus();
-			if (status < 200 || status >= 300 || isCommitted()) {
+			if (status < 200 || status >= 300 || isCommitted() || Boolean.TRUE.equals(request.getAttribute(SKIP))) {
 				return;
 			}
-			addHeader(HttpHeaders.SET_COOKIE, AuthCookie.issue(jwtService.issue(principal),
-					properties.tokenTtl(), properties.cookieSecure()).toString());
+			jwtService.renew(session).ifPresent(cookie -> addHeader(HttpHeaders.SET_COOKIE, cookie.toString()));
 		}
 
 		void skip() {

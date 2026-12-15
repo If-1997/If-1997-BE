@@ -13,7 +13,7 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 
 import com.if1997.auth.AuthCookie;
 import com.if1997.auth.JwtService;
-import com.if1997.contract.model.Principal;
+import com.if1997.auth.LoginSession;
 
 import jakarta.servlet.http.Cookie;
 
@@ -34,12 +34,13 @@ public class CookieJwtHandshakeInterceptor implements HandshakeInterceptor {
 	@Override
 	public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,
 			WebSocketHandler wsHandler, Map<String, Object> attributes) {
-		Optional<Principal> principal = tokenOf(request).flatMap(jwtService::parse);
+		Optional<LoginSession> principal = tokenOf(request).flatMap(jwtService::authenticate);
 		if (principal.isEmpty()) {
 			response.setStatusCode(HttpStatus.UNAUTHORIZED);
 			return false;
 		}
-		attributes.put(PRINCIPAL_ATTRIBUTE, principal.get());
+		attributes.put(PRINCIPAL_ATTRIBUTE, principal.get().principal());
+		attributes.put(LoginSession.class.getName(), principal.get());
 		return true;
 	}
 

@@ -85,7 +85,8 @@ class AuthSecurityTest {
 	// ---- 손님으로 시작 ----
 
 	@Test
-	void 손님으로_시작하면_HttpOnly_쿠키가_발급되고_손님_정보가_돌아온다() throws Exception {
+	@DisplayName("손님으로 시작하면 HttpOnly 쿠키와 손님 정보를 반환한다")
+	void issuesHttpOnlyCookieAndReturnsGuest() throws Exception {
 		MvcResult result = postGuest("{\"nickname\":\"동욱\"}")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.type").value("GUEST"))
@@ -99,14 +100,16 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 앞뒤_공백은_빼고_닉네임으로_쓴다() throws Exception {
+	@DisplayName("닉네임 앞뒤 공백을 제거한다")
+	void trimsNickname() throws Exception {
 		postGuest("{\"nickname\":\"  동욱  \"}")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.nickname").value("동욱"));
 	}
 
 	@Test
-	void 닉네임이_2자_미만이거나_12자_초과이거나_비어_있으면_400() throws Exception {
+	@DisplayName("닉네임이 비어 있거나 2~12자 범위를 벗어나면 400을 반환한다")
+	void rejectsInvalidNickname() throws Exception {
 		String[] invalid = {"\"a\"", "\"열세글자열세글자열세글자열\"", "\"   \"", "\"\"", "null"};
 		for (String nickname : invalid) {
 			postGuest("{\"nickname\":" + nickname + "}")
@@ -119,7 +122,8 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 이미_로그인한_쿠키로_다시_시작하면_같은_손님을_돌려주고_쿠키는_새로_굽지_않는다() throws Exception {
+	@DisplayName("기존 쿠키로 다시 시작하면 쿠키 재발급 없이 같은 손님을 반환한다")
+	void reusesGuestWithoutReissuingCookie() throws Exception {
 		Cookie cookie = guestCookie("동욱");
 		String firstId = JsonPath.read(
 				mockMvc.perform(get("/api/me").cookie(cookie)).andReturn().getResponse().getContentAsString(),
@@ -135,7 +139,8 @@ class AuthSecurityTest {
 	// ---- 내 정보와 로그아웃 ----
 
 	@Test
-	void 쿠키가_있으면_내_정보를_돌려준다() throws Exception {
+	@DisplayName("유효한 쿠키가 있으면 내 정보를 반환한다")
+	void returnsProfileWithValidCookie() throws Exception {
 		Cookie cookie = guestCookie("동욱");
 
 		mockMvc.perform(get("/api/me").cookie(cookie))
@@ -168,21 +173,24 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 쿠키가_없으면_401_UNAUTHENTICATED() throws Exception {
+	@DisplayName("쿠키가 없으면 401 UNAUTHENTICATED를 반환한다")
+	void rejectsMissingCookie() throws Exception {
 		mockMvc.perform(get("/api/me"))
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 	}
 
 	@Test
-	void 쿠키가_깨졌으면_401_UNAUTHENTICATED() throws Exception {
+	@DisplayName("쿠키가 손상됐으면 401 UNAUTHENTICATED를 반환한다")
+	void rejectsMalformedCookie() throws Exception {
 		mockMvc.perform(get("/api/me").cookie(new Cookie(AuthCookie.NAME, "garbage.token.value")))
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 	}
 
 	@Test
-	void 로그아웃하면_쿠키를_지운다() throws Exception {
+	@DisplayName("로그아웃하면 인증 쿠키를 지운다")
+	void clearsCookieOnLogout() throws Exception {
 		Cookie cookie = guestCookie("동욱");
 
 		MvcResult result = mockMvc.perform(post("/api/auth/logout").cookie(cookie))
@@ -195,7 +203,8 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 로그인하지_않고_로그아웃하면_401() throws Exception {
+	@DisplayName("로그인 없이 로그아웃하면 401을 반환한다")
+	void rejectsAnonymousLogout() throws Exception {
 		mockMvc.perform(post("/api/auth/logout"))
 				.andExpect(status().isUnauthorized());
 	}
@@ -203,7 +212,8 @@ class AuthSecurityTest {
 	// ---- 요청별 접근 규칙 ----
 
 	@Test
-	void PRD에서_누구나인_요청은_로그인_없이_401이_아니다() throws Exception {
+	@DisplayName("공개 API는 로그인 없이 호출해도 401을 반환하지 않는다")
+	void allowsAnonymousAccessToPublicEndpoints() throws Exception {
 		for (String path : new String[] {"/api/rooms/by-code/ABC234", "/api/companies", "/api/leaderboard"}) {
 			int statusCode = mockMvc.perform(get(path)).andReturn().getResponse().getStatus();
 			assertThat(statusCode).as(path).isNotEqualTo(401);
@@ -211,7 +221,8 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 로그인_없이_방을_만들면_401() throws Exception {
+	@DisplayName("로그인 없이 방을 만들면 401을 반환한다")
+	void rejectsAnonymousRoomCreation() throws Exception {
 		postRoom()
 				.andExpect(status().isUnauthorized())
 				.andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
@@ -226,7 +237,8 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 손님마다_다른_사람으로_구분된다() throws Exception {
+	@DisplayName("손님마다 서로 다른 식별자를 부여한다")
+	void distinguishesGuests() throws Exception {
 		Cookie first = guestCookie("첫째");
 		Cookie second = guestCookie("둘째");
 
@@ -257,7 +269,8 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 방이_없으면_내_정보의_roomId와_gameId와_mode는_null이다() throws Exception {
+	@DisplayName("참여한 방이 없으면 내 정보의 roomId, gameId, mode가 모두 null이다")
+	void returnsNullRoomFieldsWithoutRoom() throws Exception {
 		me(guestCookie("동욱"))
 				.andExpect(jsonPath("$.roomId").value(nullValue()))
 				.andExpect(jsonPath("$.gameId").value(nullValue()))
@@ -265,7 +278,8 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 대기실에_있으면_내_정보에_roomId와_mode가_있고_gameId는_null이다() throws Exception {
+	@DisplayName("대기실에서는 내 정보에 roomId와 mode가 있고 gameId는 null이다")
+	void includesRoomAndModeInLobby() throws Exception {
 		Cookie cookie = guestCookie("동욱");
 		String roomId = createSingleRoom(cookie);
 
@@ -278,7 +292,8 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 혼자_하기_게임_중이면_내_정보의_gameId로_그_게임을_이어서_할_수_있고_포기하면_새_게임을_시작할_수_있다() throws Exception {
+	@DisplayName("내 정보의 gameId로 혼자 하기를 이어가고 포기 후 새 게임을 시작할 수 있다")
+	void resumesSoloGameAndAllowsRestartAfterAbandonment() throws Exception {
 		Cookie cookie = guestCookie("동욱");
 		String roomId = createSingleRoom(cookie);
 		String gameId = JsonPath.read(startGame(roomId, cookie).andExpect(status().isOk())
@@ -312,7 +327,8 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 게임이_끝나_방_배정이_풀리면_내_정보에_방이_나오지_않는다() throws Exception {
+	@DisplayName("게임이 끝나 방 배정이 풀리면 내 정보에 방이 표시되지 않는다")
+	void omitsRoomAfterGameEnds() throws Exception {
 		Cookie cookie = guestCookie("동욱");
 		Room room = roomRegistry.findById(createSingleRoom(cookie)).orElseThrow();
 		room.withLock(() -> {
@@ -328,7 +344,8 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 남의_방은_내_정보에_나오지_않는다() throws Exception {
+	@DisplayName("내 정보에는 다른 사람의 방이 표시되지 않는다")
+	void excludesOtherPlayersRooms() throws Exception {
 		Cookie owner = guestCookie("첫째");
 		String roomId = createSingleRoom(owner);
 
@@ -340,7 +357,8 @@ class AuthSecurityTest {
 	// ---- 게임 활동이 있으면 쿠키를 다시 구움 ----
 
 	@Test
-	void 게임_시작이_성공하면_같은_사람의_24시간짜리_쿠키를_다시_굽는다() throws Exception {
+	@DisplayName("게임 시작이 성공하면 같은 손님의 쿠키를 24시간 갱신한다")
+	void renewsGuestCookieOnGameStart() throws Exception {
 		Cookie cookie = guestCookie("동욱");
 		String myId = JsonPath.read(me(cookie).andReturn().getResponse().getContentAsString(), "$.id");
 		String roomId = createSingleRoom(cookie);
@@ -357,7 +375,8 @@ class AuthSecurityTest {
 	}
 
 	@Test
-	void 실패한_게임_활동과_게임_활동이_아닌_요청은_쿠키를_다시_굽지_않는다() throws Exception {
+	@DisplayName("실패한 게임 활동과 게임 외 요청은 쿠키를 갱신하지 않는다")
+	void skipsRenewalOnFailureOrNonGameRequest() throws Exception {
 		Cookie cookie = guestCookie("동욱");
 		String roomId = createSingleRoom(cookie);
 

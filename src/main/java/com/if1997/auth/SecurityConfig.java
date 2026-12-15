@@ -25,8 +25,7 @@ import jakarta.servlet.http.HttpServletResponse;
 public class SecurityConfig {
 
 	@Bean
-	public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService,
-			AuthProperties properties) throws Exception {
+	public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService) throws Exception {
 		http
 				.csrf(csrf -> csrf.disable())
 				.formLogin(form -> form.disable())
@@ -48,7 +47,7 @@ public class SecurityConfig {
 								writeError(response, ErrorCode.UNAUTHENTICATED)))
 				.addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
 				// 누구의 요청인지 알아야 하므로 JWT 필터 뒤에 둔다.
-				.addFilterAfter(new AuthCookieRenewalFilter(jwtService, properties), JwtAuthenticationFilter.class);
+				.addFilterAfter(new AuthCookieRenewalFilter(jwtService), JwtAuthenticationFilter.class);
 		return http.build();
 	}
 

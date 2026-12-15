@@ -4,6 +4,8 @@ import org.springframework.http.HttpStatus;
 
 /** PRD "오류 코드" 표. 응답은 { code, message } 모양이다. */
 public enum ErrorCode {
+	LOGIN_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요."),
+	LOGIN_CAPACITY(HttpStatus.SERVICE_UNAVAILABLE, "접속자가 많습니다. 잠시 후 다시 시도해 주세요."),
 	INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 값이 없거나 형식이 잘못되었습니다."),
 	UNAUTHENTICATED(HttpStatus.UNAUTHORIZED, "로그인 정보가 없거나 만료되었습니다."),
 	ALREADY_IN_ROOM(HttpStatus.CONFLICT, "이미 다른 방에 있습니다."),
