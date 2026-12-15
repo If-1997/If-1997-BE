@@ -316,11 +316,14 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 	}
 
 	/**
-	 * 원래 COMPANY 뉴스의 방향은 "그 회사가 뜨는 업종과 같은지"로 정해진 것이라, 그 해 실제 거시
-	 * 성장률과는 무관하다 — 그대로 MARKET 뉴스에 재사용하면 그 해 실제 흐름과 반대 방향을 보여줄
-	 * 수 있다(PRD F6-2 위반, 리뷰에서 지적됨). 그래서 시장 전체로 바꿀 때는 {@link ScenarioConfig}로
-	 * 그 해 거시 성장률을 다시 구해 방향을 새로 정한다 — {@link StockPriceEngine#directionFor}와
-	 * 똑같은 규칙(부호 그대로, 0이면 결정론적으로 하나를 고름)이다. 세기는 원래 값을 그대로 쓴다.
+	 * COMPANY 뉴스의 방향은 그 회사 하나의 거시 요인(수출비중·빚 민감도·업종 보너스까지 섞인
+	 * {@link StockPriceEngine#macroDrift})을 기준으로 정해진 것이라, 시장 전체의 거시 성장률
+	 * m_y와는 같지 않을 수 있다 — 그대로 MARKET 뉴스에 재사용하면 그 해 실제 흐름과 반대
+	 * 방향을 보여줄 수 있다(PRD F6-2 위반, 리뷰에서 지적됨). 그래서 시장 전체로 바꿀 때는
+	 * {@link ScenarioConfig}로 그 해 거시 성장률을 다시 구해 방향을 새로 정한다 — {@link
+	 * StockPriceEngine#directionFor}와 같은 부호 규칙이지만, 0 판정은 엄밀한 {@code ==0.0}
+	 * 비교를 쓰고(directionFor의 1e-12 허용오차와는 다른 기준이다) 동전 던지기 대신 결정론적
+	 * 해시 선택({@link #pick})을 쓴다. 세기는 원래 값을 그대로 쓴다.
 	 * 패키지 전용 — 테스트에서 변환 결과를 직접 확인한다.
 	 */
 	NewsEvent asMarketNews(NewsEvent event, GameScript script, int turn) {
