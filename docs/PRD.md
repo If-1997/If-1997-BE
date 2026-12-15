@@ -149,18 +149,27 @@
 | REST | GET /games/{gameId}/result | 참가자 | 최종 순위, outcome, 시나리오, 소문 진위. 응답: gameId, rankings\[{seat, nickname, asset, rank, outcome}\], scenario{crisis, recovery, boomSector}, rumors\[{turn, seat, companyCode, direction, genuine}\](요청한 사람이 받은 소문만. 다른 사람의 소문은 끝난 뒤에도 공개하지 않음). 10턴을 끝까지 마친 게임만 결과가 있고, 없거나 진행 중이거나 중단됐으면 GAME\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_GAME | 9 |
 | WS 받기 | RANKING\_UPDATED | 방 전체 | turn, rankings\[{seat, nickname, asset, rank}\]. 매 턴 지켜보기의 52번째 주에서 그 해 종가로 계산 | 9 |
 | WS 받기 | GAME\_FINISHED | 방 전체 | gameId (자세한 결과는 /result로) | 9 |
-| REST | GET /me/stats?mode= | 회원 | plays, wins, bestAsset, recent\[10\] | 10b |
-| REST | GET /leaderboard?mode=&limit=50 | 누구나 | rank, nickname, bestAsset, achievedAt | 10b |
+| REST | GET /me/stats?mode= | 회원 | 응답: plays, wins, bestAsset, recent\[{gameId, finishedAt, finalAsset, rank, outcome}\]. mode(SINGLE, MULTI)별로 끝까지 마친(FINISHED) 판만 셈. wins는 1등으로 끝낸 판 수(공동 1등 포함). recent는 최근에 끝난 판부터 최대 10개, finishedAt은 epoch 밀리초. 한 판도 없으면 plays와 wins는 0, bestAsset은 null, recent는 빈 배열. 손님이면 LOGIN\_REQUIRED(mode가 틀려도 같음), mode가 없거나 SINGLE·MULTI가 아니면 INVALID\_REQUEST | 10b |
+| REST | GET /leaderboard?mode=&limit=50 | 누구나 | 응답: \[{rank, nickname, bestAsset, achievedAt}\]. rank는 1부터 차례로 매기고 공동 순위는 없음. nickname은 최고 자산을 낸 그 판에서 쓴 이름, achievedAt은 그 판이 끝난 시각(epoch 밀리초). limit은 1\~50이고 없으면 50. 기록이 없으면 빈 배열. mode가 없거나 SINGLE·MULTI가 아니거나, limit이 1\~50의 정수가 아니면 INVALID\_REQUEST | 10b |
 
-순위표 쿼리는 회원마다 최고 자산 한 판만 남깁니다. 같은 금액이면 먼저 달성한 사람이 위입니다.
+순위표 쿼리는 회원마다 최고 자산 한 판만 남깁니다. 같은 금액이면 먼저 달성한 사람이 위이고, 금액과 시각이 모두 같으면 user\_id가 작은 사람이 위입니다(부를 때마다 순서가 같게 하려는 것).
 
 ```sql
-SELECT DISTINCT ON (gp.user_id) gp.user_id, gp.nickname, gp.final_asset, g.finished_at
+SELECT gp.nickname, gp.final_asset, g.finished_at
 FROM game_players gp JOIN games g ON g.id = gp.game_id
 WHERE gp.mode = :mode AND gp.user_id IS NOT NULL AND g.status = 'FINISHED'
-ORDER BY gp.user_id, gp.final_asset DESC, g.finished_at ASC;
--- 이 결과를 final_asset DESC, finished_at ASC로 다시 정렬해 상위 50개
+  AND NOT EXISTS (                       -- 그 회원에게 이보다 나은 판이 없는 행만 남김
+      SELECT 1
+      FROM game_players better JOIN games bg ON bg.id = better.game_id
+      WHERE better.user_id = gp.user_id AND better.mode = gp.mode AND bg.status = 'FINISHED'
+        AND (better.final_asset > gp.final_asset
+             OR (better.final_asset = gp.final_asset AND bg.finished_at < g.finished_at)
+             OR (better.final_asset = gp.final_asset AND bg.finished_at = g.finished_at AND better.id < gp.id)))
+ORDER BY gp.final_asset DESC, g.finished_at ASC, gp.user_id ASC
+LIMIT :limit;
 ```
+
+회원별로 묶는 `DISTINCT ON (user_id)`로 쓰면 그 모드의 회원 행을 전부 읽고 정렬해야 해서 인덱스를 타지 못합니다. 위 모양이면 `index(mode, final_asset desc)`를 자산이 큰 쪽부터 읽다가 limit명이 차면 멈추고, 더 나은 판이 있는지는 `index(user_id, mode)`로 그 회원의 행만 봅니다. 읽는 행 수는 limit번째 회원의 최고 자산보다 큰 행의 수라서, 몇몇 회원이 높은 자산의 판을 많이 쌓을수록 늘어납니다(#76, 회원 5,000명이 고르게 한 6만 판 더미 데이터에서 약 50ms → 약 2.5ms).
 
 ### 운영 (14, 15, 16)
 

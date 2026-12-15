@@ -1,0 +1,78 @@
+package com.if1997.stats;
+
+import java.util.List;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.if1997.common.error.ApiException;
+import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.CurrentPrincipalProvider;
+import com.if1997.contract.model.GameMode;
+import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.PrincipalType;
+import com.if1997.stats.dto.LeaderboardEntry;
+import com.if1997.stats.dto.MyStatsResponse;
+
+/**
+ * 내 기록과 순위표 (모듈 10b).
+ * 쿼리 파라미터는 문자열로 받아 직접 검사한다. 타입으로 받으면 값이 없거나 틀렸을 때 Spring이 먼저 거절해서
+ * PRD의 { code, message } 모양으로 나가지 않는다.
+ */
+@RestController
+@RequestMapping("/api")
+public class StatsController {
+
+	static final int LEADERBOARD_MAX_LIMIT = 50;
+
+	private final StatsService statsService;
+	private final CurrentPrincipalProvider currentPrincipalProvider;
+
+	public StatsController(StatsService statsService, CurrentPrincipalProvider currentPrincipalProvider) {
+		this.statsService = statsService;
+		this.currentPrincipalProvider = currentPrincipalProvider;
+	}
+
+	/** 내 기록 (F10b-1). 회원만 볼 수 있고 손님은 LOGIN_REQUIRED다. 로그인 여부를 요청 값보다 먼저 본다. */
+	@GetMapping("/me/stats")
+	public MyStatsResponse myStats(@RequestParam(name = "mode", required = false) String mode) {
+		Principal principal = currentPrincipalProvider.current();
+		if (principal.type() != PrincipalType.USER) {
+			throw new ApiException(ErrorCode.LOGIN_REQUIRED);
+		}
+		return statsService.myStats(Long.parseLong(principal.id()), modeOf(mode));
+	}
+
+	/** 순위표 (F10b-2). 누구나 볼 수 있다. limit은 1~50이고 없으면 50이다. */
+	@GetMapping("/leaderboard")
+	public List<LeaderboardEntry> leaderboard(@RequestParam(name = "mode", required = false) String mode,
+			@RequestParam(name = "limit", required = false) String limit) {
+		return statsService.leaderboard(modeOf(mode), limitOf(limit));
+	}
+
+	private static GameMode modeOf(String mode) {
+		for (GameMode candidate : GameMode.values()) {
+			if (candidate.name().equals(mode)) {
+				return candidate;
+			}
+		}
+		throw new ApiException(ErrorCode.INVALID_REQUEST, "mode는 SINGLE 또는 MULTI여야 합니다.");
+	}
+
+	private static int limitOf(String limit) {
+		if (limit == null) {
+			return LEADERBOARD_MAX_LIMIT;
+		}
+		try {
+			int parsed = Integer.parseInt(limit);
+			if (parsed >= 1 && parsed <= LEADERBOARD_MAX_LIMIT) {
+				return parsed;
+			}
+		} catch (NumberFormatException e) {
+			// 아래에서 같은 오류로 거절한다.
+		}
+		throw new ApiException(ErrorCode.INVALID_REQUEST, "limit은 1~" + LEADERBOARD_MAX_LIMIT + " 사이의 숫자여야 합니다.");
+	}
+}
