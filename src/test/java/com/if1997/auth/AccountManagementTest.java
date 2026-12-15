@@ -340,6 +340,32 @@ class AccountManagementTest {
 	}
 
 	@Test
+	@DisplayName("회원 통합 뒤 네이버 연결을 해제해도 대표 회원의 두 경기와 통계 및 순위가 유지된다")
+	void retainsMergedHistoryAfterUnlink() throws Exception {
+		var user = members.findOrCreate(GOOGLE, "keep-history", "기록대표");
+		var source = members.findOrCreate(NAVER, "naver-keep-history", "기록통합대상");
+		recordGame(user, 11_000_000L);
+		recordGame(source, 19_000_000L);
+		var browser = cookie(user);
+		var merge = authorize(browser, "link", "keep-history");
+		confirm(browser, merge, "MERGE", preview(browser, merge, "MERGE"), 200);
+
+		long id = Long.parseLong(user.id());
+		var before = stats.myStats(id, GameMode.SINGLE, 0, 5);
+		assertThat(before.plays()).isEqualTo(2);
+		assertThat(before.records()).extracting(record -> record.finalAsset())
+				.containsExactlyInAnyOrder(11_000_000L, 19_000_000L);
+
+		var unlink = authorize(browser, "unlink", "keep-history");
+		confirm(browser, unlink, "UNLINK", preview(browser, unlink, "UNLINK"), 200);
+		assertThat(members.find(NAVER, "naver-keep-history")).isEmpty();
+		assertThat(members.find(GOOGLE, "keep-history")).contains(user);
+		assertThat(stats.myStats(id, GameMode.SINGLE, 0, 5)).isEqualTo(before);
+		assertThat(stats.leaderboard(GameMode.SINGLE, 50)).filteredOn(row -> row.nickname().equals("기록대표"))
+				.singleElement().satisfies(row -> assertThat(row.bestAsset()).isEqualTo(19_000_000L));
+	}
+
+	@Test
 	@DisplayName("게임 종료 직후 저장이 밀리면 확인을 보류하고 저장 후 같은 요청으로 중복 참가를 검출한다")
 	void waitsForResultBeforeCheckingOverlap() throws Exception {
 		var queue = new ArrayList<Runnable>();
