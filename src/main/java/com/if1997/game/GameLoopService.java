@@ -126,7 +126,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 
 			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.GAME_STARTED, GameStartedPayload.of(game.gameId(), seats));
 			callListeners("onGameStart", listener -> listener.onGameStart(room, game.gameId()));
-			enterPhase(game, 1, Phase.NEWS);
+			startTurn(game, 1);
 			return game.gameId();
 		});
 	}
@@ -260,6 +260,14 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 				.collect(Collectors.toSet());
 	}
 
+	/** 혼자 하기는 뉴스·소문을 배포한 뒤 같은 방 락 안에서 곧바로 주문을 허용한다. */
+	private void startTurn(ActiveGame game, int turn) {
+		enterPhase(game, turn, Phase.NEWS);
+		if (game.room().mode() == GameMode.SINGLE) {
+			enterPhase(game, turn, Phase.TRADING);
+		}
+	}
+
 	/**
 	 * 새 단계에 들어간다: phaseVersion을 올리고, PHASE_CHANGED를 보내고, 리스너를 부르고, 다음 타이머를 건다.
 	 * 방 락 안에서만 부른다.
@@ -283,10 +291,10 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		}
 	}
 
-	/** 혼자 하기의 사고팔기는 시간 제한이 없어 null. */
+	/** 혼자 하기의 뉴스와 매매에는 타이머가 없다. */
 	private Duration durationOf(Phase phase, GameMode mode) {
 		return switch (phase) {
-			case NEWS -> properties.newsDuration();
+			case NEWS -> mode == GameMode.SINGLE ? null : properties.newsDuration();
 			case TRADING -> mode == GameMode.SINGLE ? null : properties.tradingDuration();
 			case PLAYBACK -> properties.playbackDuration();
 		};
@@ -347,7 +355,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 			if (week < WEEKS_PER_TURN) {
 				scheduleTick(game, version, week + 1);
 			} else if (turn < TURNS) {
-				enterPhase(game, turn + 1, Phase.NEWS);
+				startTurn(game, turn + 1);
 			} else {
 				finish(game);
 			}

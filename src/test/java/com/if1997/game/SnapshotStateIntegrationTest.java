@@ -141,8 +141,8 @@ class SnapshotStateIntegrationTest {
 		assertThat(fast.players()).isEqualTo(normal.players());
 		assertThat(fast.reveal()).isEqualTo(normal.reveal());
 		assertThat(doubleSpeed.candles()).hasSize(520).isEqualTo(candles());
-		assertThat(clock.instant()).isEqualTo(NOW.plusSeconds(400));
-		assertThat(doubleSpeed.clock.instant()).isEqualTo(NOW.plusSeconds(200));
+		assertThat(clock.instant()).isEqualTo(NOW.plusSeconds(250));
+		assertThat(doubleSpeed.clock.instant()).isEqualTo(NOW.plusSeconds(125));
 	}
 
 	private List<Object> candles() {
@@ -155,7 +155,6 @@ class SnapshotStateIntegrationTest {
 		String id = gameLoopService.start(player, room.roomId());
 		gameLoopService.changeSpeed(player, id, "speed", speed);
 		for (int turn = 1; turn <= 10; turn++) {
-			timer.advance(PROPERTIES.newsDuration().dividedBy(speed));
 			if (turn == 1) {
 				ledgerPhaseListener.placeOrder(player, id, "trade", "NEULBOM",
 						com.if1997.contract.model.Side.BUY, 10);

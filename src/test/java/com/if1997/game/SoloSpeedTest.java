@@ -38,7 +38,6 @@ class SoloSpeedTest extends GameLoopFixture {
 		var loop = new GameLoopService(roomRegistry, roomService, gameRegistry, broadcaster,
 				java.util.List.of(new RecordingPhaseListener.Market(calls), ledger), timer, clock, PROPERTIES);
 		String id = loop.start(guest("0"), singleRoom().roomId());
-		timer.advance(NEWS);
 		loop.ready(guest("0"), id, "ready", 1, true);
 		timer.advance(PLAYBACK);
 		for (String prefix : java.util.List.of("6:tick:1:", "8:tick:1:")) {
@@ -63,7 +62,6 @@ class SoloSpeedTest extends GameLoopFixture {
 		var loop = new GameLoopService(roomRegistry, roomService, gameRegistry, broadcaster,
 				java.util.List.of(new RecordingPhaseListener.Market(calls), ledger), timer, clock, PROPERTIES);
 		String id = loop.start(guest("0"), singleRoom().roomId());
-		timer.advance(NEWS);
 		loop.ready(guest("0"), id, "ready", 1, true);
 		timer.advance(PLAYBACK.dividedBy(52));
 		for (int delay : new int[] { 100, 200, 400 }) {
@@ -91,7 +89,6 @@ class SoloSpeedTest extends GameLoopFixture {
 		closeListeners.set(0, loop);
 		var room = singleRoom();
 		String id = loop.start(guest("0"), room.roomId());
-		timer.advance(NEWS);
 		loop.ready(guest("0"), id, "ready", 1, true);
 		timer.advance(PLAYBACK);
 		assertThat(calls.stream().filter("attempt"::equals).count()).isEqualTo(4);
@@ -117,13 +114,8 @@ class SoloSpeedTest extends GameLoopFixture {
 	@DisplayName("배속을 여러 번 바꿔도 진행률을 유지하고 52주를 순서대로 한 번씩 공개한다")
 	void preservesProgressAndDoesNotRepeatWeeks() {
 		String id = startSolo();
-		var oldNews = timer.takeNext();
-		timer.advance(Duration.ofSeconds(5));
+		assertThat(state(id).phase()).isEqualTo(Phase.TRADING);
 		service.changeSpeed(guest("0"), id, "first", 2);
-		oldNews.run();
-		assertThat(state(id).phase()).isEqualTo(Phase.NEWS);
-		assertThat(state(id).phaseEndsAt()).isEqualTo(NOW.plusSeconds(10));
-		timer.advance(Duration.ofSeconds(5));
 		service.changeSpeed(guest("0"), id, "trade", 1);
 		service.changeSpeed(guest("0"), id, "first", 2);
 		assertThat(state(id).speed()).isOne();
@@ -143,12 +135,13 @@ class SoloSpeedTest extends GameLoopFixture {
 		service.changeSpeed(guest("0"), id, "again", 2);
 		var snapshot = (GameLoopSnapshot) service.snapshotFor(roomOf(id).roomId(), 0);
 		assertThat(snapshot.speed()).isEqualTo(2);
-		assertThat(snapshot.phaseEndsAt()).isEqualTo(NOW.plusMillis(25625).toEpochMilli());
+		assertThat(snapshot.phaseEndsAt()).isEqualTo(NOW.plusMillis(15625).toEpochMilli());
 		timer.advance(Duration.ofMillis(9375));
 		assertThat(calls.stream().filter(c -> c.startsWith("6:tick:1:")).toList())
 				.isEqualTo(IntStream.rangeClosed(1, 52).mapToObj(w -> "6:tick:1:" + w).toList());
 		assertThat(state(id).turn()).isEqualTo(2);
-		assertThat(state(id).phaseEndsAt()).isEqualTo(NOW.plusMillis(33125));
+		assertThat(state(id).phase()).isEqualTo(Phase.TRADING);
+		assertThat(state(id).phaseEndsAt()).isNull();
 		assertThat(sent(GameEvents.SPEED_CHANGED)).hasSize(5);
 	}
 
@@ -156,7 +149,6 @@ class SoloSpeedTest extends GameLoopFixture {
 	@DisplayName("2배속에서도 매매는 사용자가 종료할 때까지 기다린다")
 	void tradingWaitsForInputEvenAtDoubleSpeed() {
 		String id = startSolo();
-		timer.advance(NEWS);
 		service.changeSpeed(guest("0"), id, "double", 2);
 		timer.advance(Duration.ofHours(1));
 		assertThat(state(id).phase()).isEqualTo(Phase.TRADING);
