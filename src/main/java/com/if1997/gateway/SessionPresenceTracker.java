@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +31,14 @@ import com.if1997.contract.model.Principal;
  * 순서가 보장되지 않는다. 닫힘이 먼저 처리되면 그 세션을 잠깐 기억해 두었다가, 뒤늦게 온 연결 이벤트를 무시한다.
  * 그렇게 하지 않으면 이미 닫힌 세션이 열린 것으로 세어져, 그 사람은 끊김 알림을 다시 받지 못하고 계속 접속 중으로 남는다.
  *
+ * 세션 수를 세는 것은 전역으로 짧게 잠그지만, 리스너를 부르는 것은 사람마다 고정된 락 하나로 따로
+ * 보호한다(리뷰에서 지적됨) — 그래서 리스너가 방 락을 잡거나 방송을 보내는 등 오래 걸리는 일을 해도
+ * 다른 사람의 접속·해제 처리를 막지 않으면서도, 같은 사람의 onConnected/onDisconnected 순서는
+ * "세기"와 "알리기"를 한 덩어리로 묶어서 그대로 지킨다. 락은 identityKey별로 매번 새로 만드는 대신
+ * 고정된 개수로 미리 만들어 해시로 나눠 쓴다(striped lock) — 손님은 접속할 때마다 새 UUID를 받으므로,
+ * 사람별로 맵에 락을 쌓으면 서버가 떠 있는 동안 영원히 늘어난다(리뷰에서 지적됨). 서로 다른 사람이
+ * 가끔 같은 락을 나눠 쓰게 돼 드물게 불필요하게 순서를 기다릴 수 있지만, 정확성에는 영향이 없다.
+ *
  * 이 클래스는 Seat.connected를 바꾸지 않는다. 그건 알림을 받는 방 모듈이 한다.
  */
 @Component
@@ -41,6 +51,8 @@ public class SessionPresenceTracker {
 	 * 연결 이벤트가 오지 않은 채 닫힌 세션(STOMP 연결 전에 끊긴 경우)도 기억하므로, 이 시간이 지나면 지워 쌓이지 않게 한다.
 	 */
 	static final Duration EARLY_CLOSE_MEMORY = Duration.ofMinutes(1);
+	/** identityKey를 해시로 나눠 담을 고정 락 개수. 사람 수만큼 느는 맵이 아니라 이 개수만큼만 만든다. */
+	static final int LOCK_STRIPE_COUNT = 64;
 
 	private final ObjectProvider<SessionPresenceListener> listeners;
 	private final Clock clock;
@@ -48,10 +60,14 @@ public class SessionPresenceTracker {
 	private final Map<String, Integer> sessionCountByIdentityKey = new HashMap<>();
 	/** 닫힘 이벤트가 연결 이벤트보다 먼저 온 세션과 그 시각. 넣은 순서대로 두어 오래된 것부터 지운다. */
 	private final Map<String, Instant> earlyClosedAtBySessionId = new LinkedHashMap<>();
+	private final Lock[] identityLockStripes = new Lock[LOCK_STRIPE_COUNT];
 
 	public SessionPresenceTracker(ObjectProvider<SessionPresenceListener> listeners, Clock clock) {
 		this.listeners = listeners;
 		this.clock = clock;
+		for (int i = 0; i < identityLockStripes.length; i++) {
+			identityLockStripes[i] = new ReentrantLock();
+		}
 	}
 
 	@EventListener
@@ -64,18 +80,26 @@ public class SessionPresenceTracker {
 			return;
 		}
 		String identityKey = user.principal().identityKey();
-		synchronized (this) {
-			forgetExpiredEarlyCloses(clock.instant());
-			if (earlyClosedAtBySessionId.remove(sessionId) != null) {
-				return;
+		Lock identityLock = lockFor(identityKey);
+		identityLock.lock();
+		try {
+			boolean firstSession;
+			synchronized (this) {
+				forgetExpiredEarlyCloses(clock.instant());
+				if (earlyClosedAtBySessionId.remove(sessionId) != null) {
+					return;
+				}
+				if (identityKeyBySessionId.putIfAbsent(sessionId, identityKey) != null) {
+					return;
+				}
+				int count = sessionCountByIdentityKey.merge(identityKey, 1, Integer::sum);
+				firstSession = count == 1;
 			}
-			if (identityKeyBySessionId.putIfAbsent(sessionId, identityKey) != null) {
-				return;
-			}
-			int count = sessionCountByIdentityKey.merge(identityKey, 1, Integer::sum);
-			if (count == 1) {
+			if (firstSession) {
 				notifyListeners(listener -> listener.onConnected(user.principal()), user.principal(), "연결");
 			}
+		} finally {
+			identityLock.unlock();
 		}
 	}
 
@@ -84,20 +108,36 @@ public class SessionPresenceTracker {
 		if (!(event.getUser() instanceof GatewayUser user)) {
 			return;
 		}
-		synchronized (this) {
-			Instant now = clock.instant();
-			forgetExpiredEarlyCloses(now);
-			String identityKey = identityKeyBySessionId.remove(event.getSessionId());
-			if (identityKey == null) {
-				earlyClosedAtBySessionId.putIfAbsent(event.getSessionId(), now);
-				return;
+		String identityKey = user.principal().identityKey();
+		Lock identityLock = lockFor(identityKey);
+		identityLock.lock();
+		try {
+			boolean lastSession;
+			synchronized (this) {
+				Instant now = clock.instant();
+				forgetExpiredEarlyCloses(now);
+				String removedIdentityKey = identityKeyBySessionId.remove(event.getSessionId());
+				if (removedIdentityKey == null) {
+					earlyClosedAtBySessionId.putIfAbsent(event.getSessionId(), now);
+					return;
+				}
+				int count = sessionCountByIdentityKey.merge(removedIdentityKey, -1, Integer::sum);
+				lastSession = count <= 0;
+				if (lastSession) {
+					sessionCountByIdentityKey.remove(removedIdentityKey);
+				}
 			}
-			int count = sessionCountByIdentityKey.merge(identityKey, -1, Integer::sum);
-			if (count <= 0) {
-				sessionCountByIdentityKey.remove(identityKey);
+			if (lastSession) {
 				notifyListeners(listener -> listener.onDisconnected(user.principal()), user.principal(), "끊김");
 			}
+		} finally {
+			identityLock.unlock();
 		}
+	}
+
+	private Lock lockFor(String identityKey) {
+		int index = Math.floorMod(identityKey.hashCode(), identityLockStripes.length);
+		return identityLockStripes[index];
 	}
 
 	/** 오래된 것부터 지운다. 넣은 순서대로 쌓이므로 아직 지나지 않은 것을 만나면 멈춘다. */

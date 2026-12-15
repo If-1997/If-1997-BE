@@ -1,0 +1,64 @@
+package com.if1997.room;
+
+import static com.if1997.common.broadcast.RoomNotifications.notifyRoom;
+
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+import com.if1997.contract.RoomBroadcaster;
+import com.if1997.contract.SessionPresenceListener;
+import com.if1997.contract.SessionPresenceOrder;
+import com.if1997.contract.model.Principal;
+import com.if1997.room.dto.PlayerConnectionPayload;
+
+/**
+ * 세션이 끊기고 다시 붙는 것을 Seat.connected에 반영한다 (F12-2).
+ * SessionPresenceTracker가 사람 기준으로 한 번씩만 불러줘서(같은 사람의 다른 탭이 남아 있으면
+ * 다시 안 불림), 이 클래스는 Seat.connected를 바꾸는 유일한 production 코드다.
+ * 게임 루프(4)가 바뀐 connected 값으로 "준비 완료" 재판단을 하므로, @Order로 먼저 불리게 한다.
+ */
+@Component
+@Order(SessionPresenceOrder.ROOM)
+public class RoomPresenceListener implements SessionPresenceListener {
+
+	private final RoomRegistry roomRegistry;
+	private final RoomBroadcaster roomBroadcaster;
+
+	public RoomPresenceListener(RoomRegistry roomRegistry, RoomBroadcaster roomBroadcaster) {
+		this.roomRegistry = roomRegistry;
+		this.roomBroadcaster = roomBroadcaster;
+	}
+
+	@Override
+	public void onConnected(Principal principal) {
+		markSeat(principal, true);
+	}
+
+	@Override
+	public void onDisconnected(Principal principal) {
+		markSeat(principal, false);
+	}
+
+	/**
+	 * 그 사람이 있는 방을 찾아 자리의 connected를 바꾸고 PLAYER_CONNECTION을 보낸다. 어느 방에도
+	 * 없거나, 그 사이 방이 닫혔거나, 이미 같은 값이면 조용히 무시한다. 확인과 변경을 방 락 안에서
+	 * 한 번에 묶어 closeRoom과 순서가 어긋나지 않게 한다 (#67에서 고친 것과 같은 이유).
+	 */
+	private void markSeat(Principal principal, boolean connected) {
+		roomRegistry.roomIdOfMember(principal.identityKey())
+				.flatMap(roomRegistry::findById)
+				.ifPresent(room -> room.withLock(() -> {
+					if (room.isClosed()) {
+						return null;
+					}
+					room.seatOf(principal)
+							.filter(seat -> seat.connected() != connected)
+							.ifPresent(seat -> {
+								seat.markConnected(connected);
+								notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_CONNECTION,
+										PlayerConnectionPayload.from(seat));
+							});
+					return null;
+				}));
+	}
+}

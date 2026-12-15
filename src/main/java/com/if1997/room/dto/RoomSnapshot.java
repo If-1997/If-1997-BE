@@ -12,9 +12,8 @@ import com.if1997.room.RoomStatus;
 public record RoomSnapshot(List<Participant> participants, int hostSeat, RoomStatus status,
 		GameMode mode, String inviteCode) {
 
-	/** connected는 {@link com.if1997.contract.model.Seat#connected}를 그대로 읽는다 — 그 필드는
-	 * 세터가 없어 항상 true다(끊김 추적 자체가 아직 없음, 이슈 #64 선행 필요). #64가 들어오면 이 값도
-	 * 별도 변경 없이 바로 정확해진다. */
+	/** connected는 {@link com.if1997.contract.model.Seat#connected}를 그대로 읽는다 — 세션이 끊기고
+	 * 다시 붙는 것을 반영하는 건 {@link com.if1997.room.RoomPresenceListener}(#64)의 몫이다. */
 	public record Participant(int seat, String nickname, boolean connected) {
 	}
 }

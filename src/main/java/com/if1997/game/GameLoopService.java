@@ -158,13 +158,42 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 			if (state.setReady(seat, ready)) {
 				notifyRoom(roomBroadcaster, room.roomId(), GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()));
 			}
-			// TODO F12: 지금은 준비 완료 요청이 올 때만 다시 판단한다. 접속이 끊겨 남은 사람이 모두 준비한 상태가 되면
-			// 끊김 처리 쪽에서도 이 판단을 다시 해야 한다. 혼자 하기에서 유일한 자리가 끊기면 사고팔기가 끝나지 않는다.
-			if (state.allConnectedReady(connectedSeats(room))) {
-				enterPhase(game, state.turn(), Phase.PLAYBACK);
-			}
+			advanceToPlaybackIfAllConnectedReady(game, state, room);
 			return null;
 		});
+	}
+
+	/** 접속 중인 사람이 모두 준비했으면 지켜보기로 넘긴다. ready()와 reevaluateReadiness()가 같이 쓴다. */
+	private void advanceToPlaybackIfAllConnectedReady(ActiveGame game, GameLoopState state, Room room) {
+		if (state.allConnectedReady(connectedSeats(room))) {
+			enterPhase(game, state.turn(), Phase.PLAYBACK);
+		}
+	}
+
+	/**
+	 * 접속 상태가 바뀌면(F12-2) 그 사람의 방이 지금 사고팔기 중인지 다시 본다 — 접속 중인 사람이
+	 * 이미 모두 준비했는데 한 명이 더 끊겨서 "접속 중인 사람 전부 준비됨"이 된 경우, 다음 준비 완료
+	 * 요청이 올 때까지 기다리지 않고 바로 지켜보기로 넘어가게 한다.
+	 * {@link GameLoopPresenceListener}(SessionPresenceListener를 대신 구현)가 부른다 — 이 클래스 자체는
+	 * RoomCloseListener 순서(@Order)만 갖고 SessionPresenceListener 순서에는 끼어들지 않으려는 것이다.
+	 * RoomPresenceListener(모듈 3, @Order로 먼저 불림)가 Seat.connected를 이미 바꾼 뒤에 불린다.
+	 */
+	void reevaluateReadiness(Principal principal) {
+		roomRegistry.roomIdOfMember(principal.identityKey())
+				.flatMap(gameRegistry::findByRoomId)
+				.ifPresent(game -> {
+					Room room = game.room();
+					room.withLock(() -> {
+						if (room.isClosed()) {
+							return null;
+						}
+						GameLoopState state = game.state();
+						if (!state.finished() && state.phase() == Phase.TRADING) {
+							advanceToPlaybackIfAllConnectedReady(game, state, room);
+						}
+						return null;
+					});
+				});
 	}
 
 	/** 없는 게임이거나, 방이 정리되어 더 진행할 수 없는 게임이면 GAME_NOT_FOUND. */
