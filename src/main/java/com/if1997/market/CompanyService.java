@@ -14,21 +14,30 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import com.if1997.contract.CompanyCatalog;
+
 /** 서버 시작 시 companies.json을 한 번 읽어 메모리에 둔다. 항상 6개가 있어야 하며, 아니면 서버가 뜨지 않는다. */
 @Service
-public class CompanyService {
+public class CompanyService implements CompanyCatalog {
 
 	static final String DEFAULT_RESOURCE_PATH = "companies.json";
 	static final int EXPECTED_COMPANY_COUNT = 6;
 
 	private final List<Company> companies;
+	private final List<String> companyCodes;
 
 	public CompanyService(ObjectMapper objectMapper) {
 		this.companies = load(objectMapper, DEFAULT_RESOURCE_PATH);
+		this.companyCodes = companies.stream().map(Company::code).toList();
 	}
 
 	public List<Company> findAll() {
 		return companies;
+	}
+
+	@Override
+	public List<String> companyCodes() {
+		return companyCodes;
 	}
 
 	/** 테스트에서 다른 리소스 경로(없는 파일, 깨진 파일 등)로 fail-fast 동작을 직접 확인하기 위한 통로. */
