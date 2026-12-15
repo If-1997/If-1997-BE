@@ -1,28 +1,39 @@
 package com.if1997.engine;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import com.if1997.contract.model.Candle;
-import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.GameScript;
-import com.if1997.contract.model.RumorEvent;
 
 /**
- * 생성된 {@link GameScript}가 PRD 검증 규칙 4개를 지키는지 확인한다 (F5-3).
+ * 생성된 {@link GameScript}가 PRD 검증 규칙 3개를 지키는지 확인한다 (F5-3).
  * {@link StockPriceEngine}이 위반이 있으면 seed+1로 다시 만든다. 변동폭 상한·하한(S10)은
  * 검증 규칙이 아니라 {@code StockPriceEngine}의 캔들 생성 단계에서, 부도가 아닌 주에 대해서는
  * 애초에 어길 수 없게 강제하므로 여기 없다 (부도로 확정되는 주의 종가 0원은 이 캡과 무관한
  * 별도 예외다 — 사실상 -100%짜리 주간 변동이라 캡의 보장 범위 밖이다).
+ *
+ * "같은 해 같은 회사에 방향이 다른 진짜 소문" 규칙은 이슈 #81에서 삭제했다 —
+ * {@link StockPriceEngine#drawRumors}가 충돌(같은 해 같은 회사에 UP·DOWN 소문이 모두 있는 경우)을
+ * 그 자리에서 동전 던지기로 해소해 한쪽 방향만 genuine=true로 만들기 때문에, 생성된 결과에
+ * 이 위반이 구조적으로 나타날 수 없다.
  *
  * 수치(MIN_RECOVERY_RATIO 등)는 플레이테스트 전 placeholder다. Python으로 현재 공식을
  * 재현해 18가지 시나리오 전부를 시뮬레이션한 결과를 근거로 골랐다 (PR 설명 참고).
  */
 class ScenarioValidator {
 
-	/** "10년 뒤 시장 평균이 1997년 바닥보다 충분히 올라있어야" (PRD, G9) — 최종/바닥 비율 최소치. */
+	/**
+	 * "10년 뒤 시장 평균이 1997년 바닥보다 충분히 올라있어야" (PRD, G9) — 최종/바닥 비율 최소치.
+	 * 이슈 #81(뉴스·소문 강화 + 돌발 급등 추가)에서 거시 성장 경로 상수를 크게 재조정했지만,
+	 * 이 값은 지시대로 그대로 뒀다. 다만 재조정 후 5,000판 실측 결과 이 기준에 미달하는
+	 * 판은 0.04%뿐이고(최악 5퍼센타일도 1.67배), 1.1~1.3배 사이에서 아슬아슬하게 넘는 판도
+	 * 0.4%에 불과해 — 사실상 거의 항상 가볍게 통과한다. 이미 이전부터 "회복은 거의 항상
+	 * 통과"였던 성격이 이번 패치로 더 뚜렷해진 것뿐이라 새로 생긴 문제는 아니지만, 지금은
+	 * 이 검증이 "현금 버티기가 안정적으로 1등하면 안 된다"(G9)는 실질적인 안전장치라기보다
+	 * 거의 발동하지 않는 형식적 하한에 가깝다 — 다음 밸런스 조정 때 올릴지 팀 확인이 필요하다.
+	 */
 	private static final double MIN_RECOVERY_RATIO = 1.1;
 	private static final int MAX_DEFAULTS_PER_GAME = 1;
 	private static final long MIN_NON_DEFAULT_PRICE = 1L;
@@ -31,7 +42,6 @@ class ScenarioValidator {
 		List<String> violations = new ArrayList<>();
 		checkRecovery(script, violations);
 		checkDefaultCount(script, violations);
-		checkRumorDirectionConsistency(script, violations);
 		checkNonDefaultFloor(script, violations);
 		return violations;
 	}
@@ -68,23 +78,6 @@ class ScenarioValidator {
 		if (script.defaults().size() > MAX_DEFAULTS_PER_GAME) {
 			violations.add("부도 회사가 %d개로 최대 %d개를 넘음: %s"
 					.formatted(script.defaults().size(), MAX_DEFAULTS_PER_GAME, script.defaults().keySet()));
-		}
-	}
-
-	/** 같은 해 같은 회사에 대한 "진짜" 소문은 한 방향만이어야 한다. 가짜 소문은 가격에 영향이 없어 대상이 아니다. */
-	private void checkRumorDirectionConsistency(GameScript script, List<String> violations) {
-		for (Map.Entry<Integer, List<RumorEvent>> entry : script.rumors().entrySet()) {
-			Map<String, Direction> genuineDirectionByCompany = new HashMap<>();
-			for (RumorEvent rumor : entry.getValue()) {
-				if (!rumor.genuine()) {
-					continue;
-				}
-				Direction existing = genuineDirectionByCompany.putIfAbsent(rumor.companyCode(), rumor.direction());
-				if (existing != null && existing != rumor.direction()) {
-					violations.add("%d턴 %s 회사에 방향이 다른 진짜 소문이 동시에 있음 (%s, %s)"
-							.formatted(entry.getKey(), rumor.companyCode(), existing, rumor.direction()));
-				}
-			}
 		}
 	}
 
