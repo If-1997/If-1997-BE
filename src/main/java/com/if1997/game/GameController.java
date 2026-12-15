@@ -38,7 +38,8 @@ public class GameController {
 
 	@PostMapping("/api/games/{gameId}/ready")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void ready(@PathVariable("gameId") String gameId, @RequestBody ReadyRequest request) {
+	public void ready(@PathVariable("gameId") String gameId, @RequestBody ReadyRequest request,
+			HttpServletRequest http) {
 		if (request.requestId() == null || request.requestId().isBlank()
 				|| request.requestId().length() > MAX_REQUEST_ID_LENGTH) {
 			throw new ApiException(ErrorCode.INVALID_REQUEST,
@@ -47,8 +48,10 @@ public class GameController {
 		if (request.turn() == null || request.ready() == null) {
 			throw new ApiException(ErrorCode.INVALID_REQUEST, "turn과 ready가 필요합니다.");
 		}
-		gameLoopService.ready(currentPrincipalProvider.current(), gameId, request.requestId(), request.turn(),
-				request.ready());
+		if (!gameLoopService.ready(currentPrincipalProvider.current(), gameId, request.requestId(), request.turn(),
+				request.ready())) {
+			AuthCookieRenewalFilter.skipRenewal(http);
+		}
 	}
 
 	@PostMapping("/api/games/{gameId}/speed")

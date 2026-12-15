@@ -156,10 +156,10 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	 * 같은 자리의 같은 requestId는 한 번만 반영하고, 다시 오면 아무것도 바꾸지 않고 성공으로 끝낸다 (S8).
 	 * 접속 중인 사람이 모두 누르면 사고팔기를 바로 끝낸다.
 	 */
-	public void ready(Principal principal, String gameId, String requestId, int turn, boolean ready) {
+	public boolean ready(Principal principal, String gameId, String requestId, int turn, boolean ready) {
 		ActiveGame game = findGame(gameId);
 		Room room = game.room();
-		room.withLock(() -> {
+		return room.withLock(() -> {
 			if (room.isClosed()) {
 				throw new ApiException(ErrorCode.GAME_NOT_FOUND);
 			}
@@ -168,19 +168,20 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 					.seat();
 			GameLoopState state = game.state();
 			if (state.isReadyRequestProcessed(seat, requestId)) {
-				return null;
+				return false;
 			}
 			if (state.finished() || state.phase() != Phase.TRADING || state.turn() != turn) {
 				throw new ApiException(ErrorCode.PHASE_CLOSED, READY_PHASE_CLOSED_MESSAGE);
 			}
 
 			state.markReadyRequestProcessed(seat, requestId);
-			room.recordActivity(clock.instant());
-			if (state.setReady(seat, ready)) {
-				notifyRoom(roomBroadcaster, room.roomId(), GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()));
+			if (!state.setReady(seat, ready)) {
+				return false;
 			}
+			room.recordActivity(clock.instant());
+			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()));
 			advanceToPlaybackIfAllConnectedReady(game, state, room);
-			return null;
+			return true;
 		});
 	}
 

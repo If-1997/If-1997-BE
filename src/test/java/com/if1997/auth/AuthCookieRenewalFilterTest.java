@@ -260,4 +260,22 @@ class AuthCookieRenewalFilterTest {
 		jwt.expireIdleSessions();
 		assertThat(jwt.issue(GUEST)).isNotBlank();
 	}
+
+	@Test
+	@DisplayName("인증 직후 유휴 만료 시각을 넘기면 정리 작업 전에도 세션을 되살리지 않는다")
+	void refusesRenewalIfSessionExpiresDuringRequest() throws Exception {
+		Instant now = Instant.now();
+		clock.set(now);
+		var member = new Principal(PrincipalType.USER, "750080", "검증회원");
+		String token = jwtService.start(member, false).getValue();
+		clock.set(now.plusSeconds(1798));
+		loginWith(token);
+		var response = run("POST", "/api/games/play/ready", (request, result) -> {
+			clock.set(now.plusSeconds(1801));
+			respondingWithoutBody(204).doFilter(request, result);
+		});
+		assertThat(response.getStatus()).isEqualTo(204);
+		assertThat(response.getHeader(HttpHeaders.SET_COOKIE)).isNull();
+		assertThat(jwtService.parse(token)).isEmpty();
+	}
 }

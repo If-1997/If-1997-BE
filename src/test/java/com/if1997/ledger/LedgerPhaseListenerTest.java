@@ -164,7 +164,7 @@ class LedgerPhaseListenerTest {
 		TestRoom room = startTrading(1, 0);
 		marketView.setPrice(TAESAN, 10_000L);
 
-		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.BUY, 100);
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "order-1", TAESAN, Side.BUY, 100).response();
 
 		long expectedFee = Math.ceilDiv(10_000L * 100, 1000L);
 		assertThat(response.price()).isEqualTo(10_000L);
@@ -180,7 +180,7 @@ class LedgerPhaseListenerTest {
 		marketView.setPrice(TAESAN, 10_000L);
 		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 100);
 
-		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "sell-1", TAESAN, Side.SELL, 40);
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "sell-1", TAESAN, Side.SELL, 40).response();
 
 		long fee = Math.ceilDiv(10_000L * 40, 1000L);
 		assertThat(response.portfolio().holdings()).containsEntry(TAESAN, 60);
@@ -195,7 +195,7 @@ class LedgerPhaseListenerTest {
 		marketView.setPrice(TAESAN, 10_000L);
 		listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 50);
 
-		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "sell-1", TAESAN, Side.SELL, 50);
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "sell-1", TAESAN, Side.SELL, 50).response();
 
 		assertThat(response.portfolio().holdings()).doesNotContainKey(TAESAN);
 	}
@@ -232,10 +232,12 @@ class LedgerPhaseListenerTest {
 		startTrading(1, 0);
 		marketView.setPrice(TAESAN, 10_000L);
 
-		OrderResponse first = listener.placeOrder(TestRoom.principal(0), "game-1", "dup-1", TAESAN, Side.BUY, 100);
-		OrderResponse second = listener.placeOrder(TestRoom.principal(0), "game-1", "dup-1", TAESAN, Side.BUY, 100);
+		var first = listener.placeOrder(TestRoom.principal(0), "game-1", "dup-1", TAESAN, Side.BUY, 100);
+		var second = listener.placeOrder(TestRoom.principal(0), "game-1", "dup-1", TAESAN, Side.BUY, 100);
 
-		assertThat(second).isEqualTo(first);
+		assertThat(first.replayed()).isFalse();
+		assertThat(second.replayed()).isTrue();
+		assertThat(second.response()).isEqualTo(first.response());
 		assertThat(listener.portfolio("room-1", 0).holdings()).containsEntry(TAESAN, 100);
 	}
 
@@ -338,7 +340,7 @@ class LedgerPhaseListenerTest {
 		}
 		int maxQuantity = low;
 
-		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "max-1", TAESAN, Side.BUY, maxQuantity);
+		OrderResponse response = listener.placeOrder(TestRoom.principal(0), "game-1", "max-1", TAESAN, Side.BUY, maxQuantity).response();
 
 		assertThat(response.portfolio().cash()).isGreaterThanOrEqualTo(0L);
 	}
@@ -479,7 +481,7 @@ class LedgerPhaseListenerTest {
 	void emergencySellLiquidatesEntireHoldingAtRevealedCloseAndUsesOneSlot() {
 		startTrading(1, 0);
 		marketView.setPrice(TAESAN, 10_000L);
-		OrderResponse buyResponse = listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 100);
+		OrderResponse buyResponse = listener.placeOrder(TestRoom.principal(0), "game-1", "buy-1", TAESAN, Side.BUY, 100).response();
 		long cashAfterBuy = buyResponse.portfolio().cash();
 		TestRoom room = TestRoom.withSeats(0);
 		rooms.put("game-1", room);
@@ -487,7 +489,7 @@ class LedgerPhaseListenerTest {
 		listener.onPlaybackTick(room, 1, 1);
 		marketView.setRevealedClose(TAESAN, 9_000L);
 
-		OrderResponse response = listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN);
+		OrderResponse response = listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN).response();
 
 		long fee = Math.ceilDiv(9_000L * 100, 1000L);
 		assertThat(response.price()).isEqualTo(9_000L);
@@ -509,7 +511,7 @@ class LedgerPhaseListenerTest {
 		listener.onPlaybackTick(room, 1, 1);
 		marketView.setRevealedClose(TAESAN, 7_000L);
 
-		OrderResponse response = listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN);
+		OrderResponse response = listener.emergencySell(TestRoom.principal(0), "game-1", "emg-1", TAESAN).response();
 
 		assertThat(response.price()).isEqualTo(7_000L);
 	}
@@ -643,10 +645,12 @@ class LedgerPhaseListenerTest {
 		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
 		listener.onPlaybackTick(room, 1, 1);
 
-		OrderResponse first = listener.emergencySell(TestRoom.principal(0), "game-1", "dup-1", TAESAN);
-		OrderResponse second = listener.emergencySell(TestRoom.principal(0), "game-1", "dup-1", TAESAN);
+		var first = listener.emergencySell(TestRoom.principal(0), "game-1", "dup-1", TAESAN);
+		var second = listener.emergencySell(TestRoom.principal(0), "game-1", "dup-1", TAESAN);
 
-		assertThat(second).isEqualTo(first);
+		assertThat(first.replayed()).isFalse();
+		assertThat(second.replayed()).isTrue();
+		assertThat(second.response()).isEqualTo(first.response());
 		assertThat(listener.portfolio("room-1", 0).emergencySellsLeft()).isEqualTo(2);
 	}
 
@@ -663,8 +667,8 @@ class LedgerPhaseListenerTest {
 		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
 		listener.onPlaybackTick(room, 1, 1);
 
-		OrderResponse taesanResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "o1", TAESAN);
-		OrderResponse daonResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "o1", DAON);
+		OrderResponse taesanResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "o1", TAESAN).response();
+		OrderResponse daonResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "o1", DAON).response();
 
 		assertThat(daonResponse).isNotEqualTo(taesanResponse);
 		assertThat(daonResponse.price()).isEqualTo(20_000L);
@@ -683,7 +687,7 @@ class LedgerPhaseListenerTest {
 		listener.onPhaseStart(room, 1, Phase.PLAYBACK);
 		listener.onPlaybackTick(room, 1, 1);
 
-		OrderResponse emergencyResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "same-id", TAESAN);
+		OrderResponse emergencyResponse = listener.emergencySell(TestRoom.principal(0), "game-1", "same-id", TAESAN).response();
 
 		assertThat(emergencyResponse.portfolio().holdings()).doesNotContainKey(TAESAN);
 	}

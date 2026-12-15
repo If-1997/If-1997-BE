@@ -192,12 +192,16 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 
 	// ===== REST(OrderController)에서 쓰는 주문 처리 =====
 
+	/** 같은 방 락 안에서 체결 여부와 응답을 함께 결정한다. HTTP 본문에는 기존 응답만 보낸다. */
+	public record OrderExecution(OrderResponse response, boolean replayed) {
+	}
+
 	/**
 	 * 주문 체결 (F8-1 사기, F8-2 팔기, F8-3 멱등 주문, F8-4 최대 수량).
 	 * 사고팔기 단계가 아니면 PHASE_CLOSED, 이전 턴까지 부도난 회사면 COMPANY_DEFAULTED,
 	 * 살 때 현금이 모자라면 INSUFFICIENT_CASH, 팔 때 보유가 모자라면 INSUFFICIENT_SHARES.
 	 */
-	public OrderResponse placeOrder(Principal requester, String gameId, String clientOrderId, String companyCode,
+	public OrderExecution placeOrder(Principal requester, String gameId, String clientOrderId, String companyCode,
 			Side side, long quantity) {
 		RoomContext room = roomOf(gameId);
 		return room.withLock(() -> {
@@ -205,7 +209,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			int seat = seatOf(room, requester);
 			OrderResponse cached = state.processedOrder(seat, clientOrderId);
 			if (cached != null) {
-				return cached;
+				return new OrderExecution(cached, true);
 			}
 			if (state.currentPhase() != Phase.TRADING) {
 				throw new ApiException(ErrorCode.PHASE_CLOSED);
@@ -227,7 +231,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 
 			OrderResponse response = new OrderResponse(turn, price, fee, after);
 			state.rememberOrder(seat, clientOrderId, response);
-			return response;
+			return new OrderExecution(response, false);
 		});
 	}
 
@@ -237,14 +241,14 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	 * 기준이 "지금 턴·지금까지 공개된 주차"(revealedClose/isDefaulted(turn, week))라 전년 종가 기준인
 	 * tradePrice/isDefaulted(turn-1, WEEKS_PER_TURN)를 그대로 재사용하면 안 된다.
 	 */
-	public OrderResponse emergencySell(Principal requester, String gameId, String clientOrderId, String companyCode) {
+	public OrderExecution emergencySell(Principal requester, String gameId, String clientOrderId, String companyCode) {
 		RoomContext room = roomOf(gameId);
 		return room.withLock(() -> {
 			LedgerState state = stateOf(room);
 			int seat = seatOf(room, requester);
 			OrderResponse cached = state.processedEmergencySell(seat, clientOrderId, companyCode);
 			if (cached != null) {
-				return cached;
+				return new OrderExecution(cached, true);
 			}
 			int turn = state.currentTurn();
 			int week = state.currentWeek();
@@ -274,7 +278,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 
 			OrderResponse response = new OrderResponse(turn, price, fee, after);
 			state.rememberEmergencySell(seat, clientOrderId, companyCode, response);
-			return response;
+			return new OrderExecution(response, false);
 		});
 	}
 

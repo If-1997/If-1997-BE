@@ -7,6 +7,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletRequest;
+
+import com.if1997.auth.AuthCookieRenewalFilter;
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
 import com.if1997.contract.CurrentPrincipalProvider;
@@ -34,18 +37,28 @@ public class OrderController {
 	}
 
 	@PostMapping("/orders")
-	public OrderResponse placeOrder(@PathVariable("gameId") String gameId, @RequestBody PlaceOrderRequest request) {
+	public OrderResponse placeOrder(@PathVariable("gameId") String gameId,
+			@RequestBody PlaceOrderRequest request, HttpServletRequest http) {
 		validate(request);
-		return ledgerPhaseListener.placeOrder(currentPrincipalProvider.current(), gameId, request.clientOrderId(),
+		var execution = ledgerPhaseListener.placeOrder(currentPrincipalProvider.current(), gameId, request.clientOrderId(),
 				request.companyCode(), request.side(), request.quantity());
+		return orderResponse(execution, http);
 	}
 
 	@PostMapping("/emergency-sell")
 	public OrderResponse emergencySell(@PathVariable("gameId") String gameId,
-			@RequestBody EmergencySellRequest request) {
+			@RequestBody EmergencySellRequest request, HttpServletRequest http) {
 		validate(request);
-		return ledgerPhaseListener.emergencySell(currentPrincipalProvider.current(), gameId, request.clientOrderId(),
+		var execution = ledgerPhaseListener.emergencySell(currentPrincipalProvider.current(), gameId, request.clientOrderId(),
 				request.companyCode());
+		return orderResponse(execution, http);
+	}
+
+	private OrderResponse orderResponse(LedgerPhaseListener.OrderExecution execution, HttpServletRequest http) {
+		if (execution.replayed()) {
+			AuthCookieRenewalFilter.skipRenewal(http);
+		}
+		return execution.response();
 	}
 
 	@GetMapping("/portfolio")

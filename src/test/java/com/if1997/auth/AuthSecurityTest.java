@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import jakarta.servlet.Filter;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -454,5 +456,60 @@ class AuthSecurityTest {
 		mockMvc.perform(get("/api/me/stats?mode=SINGLE")).andExpect(status().isUnauthorized());
 		mockMvc.perform(get("/api/me/stats?mode=SINGLE").cookie(guestCookie("기록손님")))
 				.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
+	}
+
+	@Test
+	@DisplayName("주문과 준비 요청은 처음 반영할 때만 쿠키를 갱신하고 응답 내용은 그대로 유지한다")
+	void renewsCookieOnlyWhenGameStateChanges() throws Exception {
+		Cookie cookie = guestCookie("주문검증");
+		String roomId = createSingleRoom(cookie);
+		String id = JsonPath.read(startGame(roomId, cookie).andReturn().getResponse().getContentAsString(), "$.gameId");
+		String base = "/api/games/" + id;
+		String buy = """
+				{"clientOrderId":"b","companyCode":"NEULBOM","side":"BUY","quantity":1}
+				""";
+		assertRenewedOnlyOnce(cookie, base + "/orders", buy);
+		mockMvc.perform(post(base + "/ready").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"requestId\":\"same\",\"turn\":1,\"ready\":false}"))
+				.andExpect(status().isNoContent()).andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+		assertRenewedOnlyOnce(cookie, base + "/ready", "{\"requestId\":\"r\",\"turn\":1,\"ready\":true}");
+		abandon(roomId, cookie).andExpect(status().isNoContent());
+	}
+
+	private void assertRenewedOnlyOnce(Cookie cookie, String url, String body) throws Exception {
+		var first = mockMvc.perform(post(url).cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().is2xxSuccessful()).andExpect(header().exists(HttpHeaders.SET_COOKIE))
+				.andReturn().getResponse();
+		var replay = mockMvc.perform(post(url).cookie(cookie).contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().is(first.getStatus())).andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+				.andReturn().getResponse();
+		assertThat(replay.getContentAsString()).isEqualTo(first.getContentAsString());
+	}
+
+	@Test
+	@DisplayName("인증 후 다른 탭에서 로그아웃하면 이미 수락한 주문은 체결하고 세션은 복원하지 않는다")
+	void logoutAfterAuthenticationDoesNotReviveSession() throws Exception {
+		var member = new com.if1997.contract.model.Principal(com.if1997.contract.model.PrincipalType.USER,
+				"750082", "로그아웃");
+		Cookie cookie = new Cookie(AuthCookie.NAME, tokens.issue(member));
+		String roomId = createSingleRoom(cookie);
+		String id = JsonPath.read(startGame(roomId, cookie).andReturn().getResponse().getContentAsString(), "$.gameId");
+		Filter logout = (request, response, chain) -> {
+			var auth = SecurityContextHolder.getContext().getAuthentication();
+			tokens.logout((LoginSession) auth.getDetails());
+			chain.doFilter(request, response);
+		};
+		var concurrent = MockMvcBuilders.webAppContextSetup(context).addFilters(securityFilterChain, logout).build();
+		concurrent.perform(post("/api/games/{id}/orders", id).cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"clientOrderId":"c","companyCode":"NEULBOM","side":"BUY","quantity":1}
+								"""))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.portfolio.holdings.NEULBOM").value(1))
+				.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+		mockMvc.perform(get("/api/me").cookie(cookie)).andExpect(status().isUnauthorized());
+		Cookie fresh = new Cookie(AuthCookie.NAME, tokens.issue(member));
+		mockMvc.perform(get("/api/games/{id}/portfolio", id).cookie(fresh))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.holdings.NEULBOM").value(1));
+		abandon(roomId, fresh).andExpect(status().isNoContent());
 	}
 }
