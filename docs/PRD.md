@@ -229,6 +229,7 @@ public interface RoomContext {
 // 4 게임 루프가 부르고, 6·8·9·10a가 구현
 public interface PhaseListener {
     void onGameStart(RoomContext room, String gameId);
+    default void onGameStartFailed(RoomContext room) {}  // 시작 확정 전 초기화 실패 시 역순 정리
     void onPhaseStart(RoomContext room, int turn, Phase phase);
     void onPlaybackTick(RoomContext room, int turn, int week);   // 약 0.48초마다
     void onGameEnd(RoomContext room, boolean aborted);
@@ -290,6 +291,8 @@ public interface SnapshotPart {
 
 ### 턴 진행 상태
 
+시작 요청은 방 잠금 안에서 시장·장부·순위·결과 저장 준비를 모두 마친 뒤 게임을 등록하고 GAME_STARTED를 보냅니다. 초기화에 실패하면 해당 모듈까지 역순으로 정리하고 503 GAME_START_FAILED를 반환합니다. 방과 참가자는 LOBBY에 남아 같은 방에서 재시도할 수 있습니다. 시작되지 않은 판에는 타이머, 중단 기록, 게임 시작·종료 알림이 없습니다.
+
 방은 `LOBBY → PLAYING → FINISHED`로, 턴 안의 단계는 `NEWS → TRADING → PLAYBACK`으로 움직입니다. 단계마다 번호(`phaseVersion`)를 붙여, 이미 지나간 단계의 타이머가 늦게 울리면 무시합니다.
 
 [embedded content: 턴 진행 상태 · 3단계 × 10턴\]
@@ -298,7 +301,7 @@ public interface SnapshotPart {
 
 배속은 JSON 정수 1 또는 2만 허용합니다. 한 판에 서로 다른 배속 요청 ID를 최대 4,096개 보관합니다. 이미 처리한 요청 또는 현재와 같은 배속은 204로 응답하되 이벤트를 보내거나 활동 시간을 늘리지 않습니다. 새 요청이 한도를 넘으면 SPEED_LIMIT입니다.
 
-주차 처리는 모든 리스너가 성공한 뒤 다음 주로 넘어갑니다. 처리에 실패한 리스너마다 독립적으로 100, 200, 400ms 간격으로 세 번 재시도합니다. 성공한 리스너는 다시 호출하지 않습니다. 끝내 실패하면 두 모드 모두 ROOM_CLOSED(PLAYBACK_FAILED)로 중단합니다. 함께 하기는 games에만 ABORTED로 남기며 혼자 하기는 저장하지 않습니다. 개인 자산 알림 전송 실패는 해당 자리만 건너뛰고 다음 자리와 주차를 계속 처리합니다. 클라이언트에서 알림이 누락되면 상태 스냅샷으로 복구합니다.
+주차 처리는 모든 리스너가 성공한 뒤 다음 주로 넘어갑니다. 처리에 실패한 리스너마다 독립적으로 100, 200, 400ms 간격으로 세 번 재시도합니다. 성공한 리스너는 다시 호출하지 않습니다. 끝내 실패하면 두 모드 모두 ROOM_CLOSED(PLAYBACK_FAILED)로 중단합니다. 함께 하기는 games에만 ABORTED로 남기며 혼자 하기는 저장하지 않습니다. 장부는 같은 턴의 같은 주차를 모두 평가한 후 한 번만 알림을 시도합니다. 평가에 실패한 주차는 다시 처리할 수 있습니다. 개인 자산 알림 전송 실패는 해당 자리만 건너뛰고 다음 자리와 주차를 계속 처리합니다. 클라이언트에서 알림이 누락되면 상태 스냅샷으로 복구합니다.
 
 다른 게임의 참가자는 NOT_IN_GAME, MULTI 또는 유효하지 않은 배속은 INVALID_REQUEST, 끝난 판은 PHASE_CLOSED, 없는 판은 GAME_NOT_FOUND입니다. 새로고침 시 market.revealedCandles에서 해당 턴에 이미 공개된 주차까지만 복원합니다.
 
@@ -493,6 +496,7 @@ POST /api/games/{gameId}/orders
 | LOGIN\_REQUIRED | 403 | 손님이 함께 하기 방 만들기, 내 기록 요청 |
 | SPEED_LIMIT | 429 | 해당 판의 배속 요청 ID 한도 초과 |
 | LOGIN_RATE_LIMITED | 429 | 신규 손님 발급 요청 한도 초과 |
+| GAME_START_FAILED | 503 | 게임 초기화 실패. 같은 방에서 시작 재시도 가능 |
 | LOGIN_CAPACITY | 503 | 신규 손님 세션 수 상한 도달 |
 | PHASE\_CLOSED | 409 | 사고팔기 시간이 아닌데 주문이나 준비 완료 |
 | INSUFFICIENT\_CASH | 422 | 현금 부족 |
@@ -533,7 +537,13 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 
 회원과 손님 모두 같은 모양의 JWT를 httpOnly 쿠키로 받습니다. 서버 안에서는 둘 다 `Principal { type: USER | GUEST, id, nickname }`으로 다루므로, 게임 코드는 회원인지 손님인지 신경 쓰지 않습니다.
 
-손님과 로그인 유지 회원은 활동 후 24시간 유효한 쿠키를 받습니다. 일반 회원은 세션 쿠키를 받으며 미활동 30분 뒤 서버 인증도 만료됩니다. 게임 시작·주문·준비 완료·배속 변경·긴급 매도 성공 시 유효 시간을 갱신합니다. 실패, 자동 조회 및 연결 유지 신호는 제외합니다.
+손님과 로그인 유지 회원은 활동 후 24시간 유효한 쿠키를 받습니다. 일반 회원은 세션 쿠키를 받으며 미활동 30분 뒤 서버 인증도 만료됩니다. 게임 시작·주문·준비 완료·배속 변경·긴급 매도가 실제로 반영됐을 때만 유효 시간을 갱신합니다. 중복 요청은 기존 성공 응답을 유지합니다. 중복 요청, 그대로인 준비 상태나 배속, 실패, 자동 조회 및 연결 유지 신호는 활동 시간과 인증을 연장하지 않습니다.
+
+인증 이후 응답 전 로그아웃 또는 유휴 만료가 발생하면 이미 수락한 요청의 처리 결과를 유지하고 세션을 재발급하지 않습니다. 이후 인증이 필요한 요청은 401로 거절합니다. 회원은 재로그인 후 상태를 조회해 체결 여부를 확인합니다.
+
+구글 공개키 조회와 소셜 로그인 제공자 API 요청은 연결 3초, 응답 읽기 5초로 제한합니다.
+
+직접 접속에서는 전달 헤더를 사용하지 않습니다. 단일 Nginx 뒤에 배포할 때는 서버의 기존 활성 프로필에 `proxy`를 추가하고 `TRUSTED_PROXY_CIDR`에 BE가 실제로 연결을 받는 프록시 주소 범위만 지정합니다. 단일 IPv4 주소는 /32, IPv6 주소는 /128을 사용합니다. Nginx에서 `proxy_set_header X-Forwarded-For $remote_addr`와 `proxy_set_header X-Forwarded-Proto $scheme`으로 클라이언트가 보낸 값을 덮어쓰고 BE 포트 접근을 해당 프록시로 제한합니다. Tomcat이 접속 주소를 해석하며 손님과 소셜 로그인 모두 이 주소로 요청 한도를 구분합니다.
 
 로그아웃하면 같은 로그인에서 발급한 모든 토큰과 WebSocket을 종료합니다. 다른 기기에서 별도로 로그인한 세션은 유지합니다. 방 보관 시간은 마지막 게임 활동 후 24시간입니다. 재인증한 회원은 GET /me와 /state로 복귀합니다. 손님은 쿠키를 잃으면 복귀할 수 없음을 입장 시 안내합니다. 단일 서버 기준으로 로그인 세션과 게임은 메모리에 두므로 재시작하면 모두 만료됩니다.
 
