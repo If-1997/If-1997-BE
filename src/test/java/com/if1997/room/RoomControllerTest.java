@@ -379,6 +379,20 @@ class RoomControllerTest {
 	}
 
 	@Test
+	@DisplayName("혼자 하기 방에 있는 손님은 함께 하기 생성 시 403, 회원은 409를 받는다")
+	void checksMultiPermissionBeforeRoomMembership() throws Exception {
+		current = guest("playing");
+		postRooms("{\"mode\":\"SINGLE\"}").andExpect(status().isOk());
+		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
+
+		current = HOST;
+		postRooms("{\"mode\":\"SINGLE\"}").andExpect(status().isOk());
+		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("ALREADY_IN_ROOM"));
+	}
+
+	@Test
 	@DisplayName("손님은 혼자 하기 방만 만들 수 있다")
 	void restrictsGuestsToSoloRoomCreation() throws Exception {
 		current = guest("solo");
