@@ -602,7 +602,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 
 ### 회원 이름과 로그인 수단 관리
 
-- 회원 이름은 2~12자다. GET /api/auth/nickname?nickname=이름에서 available을 조회하고 저장 시 DB에서 다시 검사한다. 조회는 서버가 확인한 접속 IP별로 최대 20건까지 연속 허용하고 초당 1건씩 회복한다. 로그인 한도와 독립적이며 초과하면 429 NICKNAME_RATE_LIMITED를 반환한다. 가입 중 중복이면 /enter?signup={provider}&loginError=NICKNAME_TAKEN으로 돌아간다. 남은 가입 대기 시간 안에 이름만 다시 입력한다.
+- 회원과 손님 닉네임은 앞뒤 공백을 제거하고 NFC로 정규화한 뒤 유니코드 코드 포인트 기준으로 2~12자인지 검사한다. 가입, 조회, 변경에 같은 기준을 적용한다. GET /api/auth/nickname?nickname=이름에서 available을 조회하고 저장 시 DB에서 다시 검사한다. 조회는 서버가 확인한 접속 IP별로 최대 20건까지 연속 허용하고 초당 1건씩 회복한다. 로그인 한도와 독립적이며 초과하면 429 NICKNAME_RATE_LIMITED를 반환한다. 가입 중 중복이면 /enter?signup={provider}&loginError=NICKNAME_TAKEN으로 돌아간다. 남은 가입 대기 시간 안에 이름만 다시 입력한다.
 - GET /api/me/account는 현재 이름, 다음 변경 가능 시각(최초 null), 연결된 공급자 목록을 반환한다. PATCH /api/me/nickname에 {"nickname":"새이름"}을 보낸다. 첫 변경은 즉시 가능하고 이후 7일 간격이다. 같은 이름을 다시 보내도 기회를 소모하지 않는다. 대기실이나 게임에 있으면 변경할 수 없다. 성공하면 모든 활성 세션의 이름을 바꾸고 요청한 브라우저 쿠키를 갱신한다. 과거 경기의 표시 이름은 유지한다.
 - 손님은 회원 이름을 선점하지 않는다. 방 스냅샷 participants의 guest로 손님을 구분한다. 방에서 겹치는 표시 이름에는 번호를 붙인다.
 - 회원이 방 밖에서 POST /api/auth/{provider}/link 또는 /unlink에 application/json으로 {}를 보낸다. provider는 작업 대상이며 소문자 google 또는 naver다. FE는 응답 authorizationUrl로 이동한다. 남길 계정을 먼저 인증하고 그 다음 대상 계정을 인증한다. 기존 콜백 주소를 재사용한다. 각 단계는 5분 한도이며 같은 세션에서만 유효하다. 구글은 계정 선택을 요청하며 비밀번호 재입력을 보장하지 않는다.

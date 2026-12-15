@@ -1,7 +1,6 @@
 package com.if1997.auth;
 
 import java.sql.Timestamp;
-import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,8 +36,8 @@ class SocialMembers {
 
 	record Account(String nickname, Instant nicknameChangeAllowedAt, List<LoginProvider> providers) {}
 
-	private static String nameKey(String nickname) {
-		return Normalizer.normalize(nickname, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+	private static String nameKey(String normalizedNickname) {
+		return normalizedNickname.toLowerCase(Locale.ROOT);
 	}
 
 	boolean available(String nickname) {
@@ -110,7 +109,8 @@ class SocialMembers {
 			return transaction.execute(status -> {
 				lock(user);
 				Account current = account(user);
-				if (current.nickname().equals(name)) return current;
+				// 이전 가입자의 저장된 닉네임은 분해형일 수 있다.
+				if (AuthController.normalizeNickname(current.nickname()).equals(name)) return current;
 				Instant now = clock.instant();
 				if (current.nicknameChangeAllowedAt() != null && now.isBefore(current.nicknameChangeAllowedAt())) {
 					throw new ApiException(ErrorCode.NICKNAME_COOLDOWN);

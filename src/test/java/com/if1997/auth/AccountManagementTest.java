@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
+import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -79,6 +80,33 @@ class AccountManagementTest {
 
 	private Cookie cookie(Principal who) {
 		return new Cookie(AuthCookie.NAME, jwt.issue(who));
+	}
+
+	@Test
+	@DisplayName("완성형과 분해형 한글 모두 정규화한 길이가 2~12자일 때만 허용한다")
+	void validatesHangulLengthAfterNormalization() throws Exception {
+		for (var form : List.of(Normalizer.Form.NFC, Normalizer.Form.NFD)) {
+			for (int length : List.of(1, 2, 12, 13)) {
+				String name = Normalizer.normalize("가".repeat(length), form);
+				mvc.perform(get("/api/auth/nickname").param("nickname", " " + name + " "))
+						.andExpect(length == 2 || length == 12 ? status().isOk() : status().isBadRequest());
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("분해형으로 가입하고 변경해도 완성형으로 저장하고 중복을 판별한다")
+	void storesNormalizedNicknameOnSignupAndRename() {
+		String original = "푸른하늘아래서";
+		String renamed = "은하수너머별빛";
+		var user = members.findOrCreate(GOOGLE, "normalized-signup", Normalizer.normalize(original, Normalizer.Form.NFD));
+		assertThat(members.find(GOOGLE, "normalized-signup").orElseThrow().nickname()).isEqualTo(original);
+		assertThat(members.available(original)).isFalse();
+
+		members.rename(Long.parseLong(user.id()), Normalizer.normalize(renamed, Normalizer.Form.NFD));
+		assertThat(members.find(GOOGLE, "normalized-signup").orElseThrow().nickname()).isEqualTo(renamed);
+		assertThat(members.available(renamed)).isFalse();
+		assertThat(members.available(Normalizer.normalize(renamed, Normalizer.Form.NFD))).isFalse();
 	}
 
 	@Test
