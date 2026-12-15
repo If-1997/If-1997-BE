@@ -34,7 +34,10 @@ public class SecurityConfig {
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(auth -> auth
 						// PRD API 표에서 "누구나"인 요청
-						.requestMatchers(HttpMethod.POST, "/api/auth/guest").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/auth/guest",
+								"/api/auth/naver/signup", "/api/auth/google/signup").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/auth/naver/login", "/api/auth/naver/callback",
+								"/api/auth/google/login", "/api/auth/google/callback").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/rooms/by-code/*").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/companies", "/api/leaderboard").permitAll()
 						// WebSocket 핸드셰이크는 게이트웨이(모듈 2)가 쿠키로 직접 확인한다.

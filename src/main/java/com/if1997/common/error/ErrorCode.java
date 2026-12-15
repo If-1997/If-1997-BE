@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 public enum ErrorCode {
 	LOGIN_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요."),
 	LOGIN_CAPACITY(HttpStatus.SERVICE_UNAVAILABLE, "접속자가 많습니다. 잠시 후 다시 시도해 주세요."),
+	SOCIAL_LOGIN_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "소셜 로그인을 처리할 수 없습니다."),
 	INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 값이 없거나 형식이 잘못되었습니다."),
 	UNAUTHENTICATED(HttpStatus.UNAUTHORIZED, "로그인 정보가 없거나 만료되었습니다."),
 	ALREADY_IN_ROOM(HttpStatus.CONFLICT, "이미 다른 방에 있습니다."),
