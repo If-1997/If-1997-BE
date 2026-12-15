@@ -740,4 +740,21 @@ class LedgerPhaseListenerTest {
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.GAME_NOT_FOUND);
 	}
+
+	@Test
+	@DisplayName("같은 주나 지난 주 알림은 반복하지 않고 다음 턴의 같은 주는 다시 평가한다")
+	void ignoresRepeatedAndStaleWeeksAcrossTurns() {
+		var room = startPlayback(1, 1, 0);
+		listener.onPlaybackTick(room, 1, 1);
+		listener.onPlaybackTick(room, 1, 2);
+		listener.onPlaybackTick(room, 1, 1);
+		assertThat(broadcaster.sent()).hasSize(2);
+
+		listener.onPhaseStart(room, 2, Phase.PLAYBACK);
+		listener.onPlaybackTick(room, 1, 52);
+		listener.onPlaybackTick(room, 2, 1);
+		assertThat(broadcaster.sent()).hasSize(3);
+		assertThat(broadcaster.sent().getLast().payload())
+				.isEqualTo(new WeeklyPortfolioPayload(2, 1, 0, 10_000_000L));
+	}
 }

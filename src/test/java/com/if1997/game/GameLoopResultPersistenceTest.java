@@ -1,6 +1,7 @@
 package com.if1997.game;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -17,6 +18,7 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
+import com.if1997.common.error.ApiException;
 import com.if1997.contract.PhaseListener;
 import com.if1997.contract.RoomBroadcaster;
 import com.if1997.contract.RoomContext;
@@ -172,5 +174,29 @@ class GameLoopResultPersistenceTest {
 				}
 			}
 		}
+	}
+
+	@Test
+	@DisplayName("시장과 장부가 준비된 뒤 순위 초기화가 실패하면 실제 두 모듈의 상태를 정리한다")
+	void releasesRealMarketAndLedgerAfterStartFailure() {
+		var clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+		var failing = new RecordingPhaseListener.Ranking(new java.util.ArrayList<>()) {
+			@Override
+			public void onGameStart(RoomContext room, String gameId) {
+				assertThat(marketPhaseListener.snapshotFor(room.roomId(), 0)).isNotNull();
+				assertThat(ledgerPhaseListener.snapshotFor(room.roomId(), 0)).isNotNull();
+				throw new IllegalStateException("순위 초기화 실패");
+			}
+		};
+		var loop = new GameLoopService(roomRegistry, roomService, gameRegistry, roomBroadcaster,
+				List.of(marketPhaseListener, ledgerPhaseListener, failing, resultPersistenceListener),
+				new ManualGameTimer(clock), clock, properties);
+		Principal player = guest("초기화");
+		Room room = roomService.createRoom(player, GameMode.SINGLE);
+		assertThatThrownBy(() -> loop.start(player, room.roomId())).isInstanceOf(ApiException.class);
+		assertThat(room.status()).isEqualTo(RoomStatus.LOBBY);
+		assertThat(gameRegistry.gameIdOfRoom(room.roomId())).isEmpty();
+		assertThat(marketPhaseListener.snapshotFor(room.roomId(), 0)).isNull();
+		assertThat(ledgerPhaseListener.snapshotFor(room.roomId(), 0)).isNull();
 	}
 }

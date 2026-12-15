@@ -113,6 +113,11 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 	}
 
 	@Override
+	public void onGameStartFailed(RoomContext room) {
+		statesByRoomId.remove(room.roomId());
+	}
+
+	@Override
 	public void onPhaseStart(RoomContext room, int turn, Phase phase) {
 		MarketState state = statesByRoomId.get(room.roomId());
 		if (state == null) {

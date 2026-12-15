@@ -93,6 +93,11 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	}
 
 	@Override
+	public void onGameStartFailed(RoomContext room) {
+		statesByRoomId.remove(room.roomId());
+	}
+
+	@Override
 	public void onPhaseStart(RoomContext room, int turn, Phase phase) {
 		LedgerState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
@@ -109,6 +114,9 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			log.warn("시작하지 않은 게임의 지켜보기 틱: roomId={}, turn={}, week={}", room.roomId(), turn, week);
 			return;
 		}
+		if (!state.needsValuation(turn, week)) {
+			return;
+		}
 		state.markWeek(week);
 		// 뒷자리 평가가 실패해 재시도할 때 앞자리로 중복 발송되지 않도록 계산을 먼저 마친다.
 		Map<Integer, WeeklyPortfolioPayload> updates = new LinkedHashMap<>();
@@ -116,6 +124,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			PortfolioResponse value = portfolioResponseOf(room.roomId(), state.portfolioOf(seat.seat()), state);
 			updates.put(seat.seat(), new WeeklyPortfolioPayload(turn, week, value.valuation(), value.totalAsset()));
 		}
+		state.markValued(week);
 		updates.forEach((seat, payload) -> {
 			try {
 				broadcaster.toSeat(room.roomId(), seat, "PORTFOLIO_UPDATED", payload);

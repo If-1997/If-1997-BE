@@ -14,6 +14,7 @@ public enum ErrorCode {
 	ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "방을 찾을 수 없습니다."),
 	ROOM_FULL(HttpStatus.CONFLICT, "방이 가득 찼습니다."),
 	NOT_IN_ROOM(HttpStatus.CONFLICT, "이 방의 참가자가 아닙니다."),
+	GAME_START_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "게임을 준비하지 못했습니다. 다시 시작해 주세요."),
 	GAME_ALREADY_STARTED(HttpStatus.CONFLICT, "이미 게임이 시작된 방입니다."),
 	NOT_HOST(HttpStatus.FORBIDDEN, "방장만 할 수 있습니다."),
 	NOT_ENOUGH_PLAYERS(HttpStatus.CONFLICT, "같이 하기는 2명 이상이어야 시작할 수 있습니다."),

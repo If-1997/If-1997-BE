@@ -77,6 +77,11 @@ public class RankingService implements PhaseListener, SnapshotPart {
 	}
 
 	@Override
+	public void onGameStartFailed(RoomContext room) {
+		statesByRoomId.remove(room.roomId());
+	}
+
+	@Override
 	public void onPhaseStart(RoomContext room, int turn, Phase phase) {
 		// 순위는 지켜보기의 마지막 틱에서만 바뀐다.
 	}

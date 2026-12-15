@@ -46,7 +46,7 @@ import com.if1997.room.RoomStatus;
  * 먼저 락을 잡은 쪽만 단계를 넘기고, 나중 쪽은 이미 넘어간 단계를 보고 물러난다.
  *
  * 알림과 PhaseListener 호출도 락 안에서 해서, 받는 쪽이 보는 순서가 상태가 바뀐 순서와 같게 한다.
- * 알림이나 리스너가 실패해도 로그만 남기고 진행한다. 한 모듈의 실패로 모든 플레이어의 게임이 멈추지 않게 하려는 것이다.
+ * 초기화에 실패하면 대기실을 유지하고 주차 처리 실패는 재시도한다. 알림 전송 실패는 진행을 막지 않는다.
  */
 @Service
 public class GameLoopService implements RoomCloseListener, SnapshotPart {
@@ -118,17 +118,37 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 				throw new ApiException(ErrorCode.NOT_ENOUGH_PLAYERS);
 			}
 
+			ActiveGame game = new ActiveGame(room, new GameLoopState(UUID.randomUUID().toString()));
+			initializeGame(room, game.gameId());
 			roomService.markPlaying(room);
 			// 시작도 플레이어 입력이다. 남기지 않으면 오래 열어 둔 혼자 하기 방이 시작하자마자 방치로 정리될 수 있다.
 			room.recordActivity(clock.instant());
-			ActiveGame game = new ActiveGame(room, new GameLoopState(UUID.randomUUID().toString()));
 			gameRegistry.save(game);
 
 			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.GAME_STARTED, GameStartedPayload.of(game.gameId(), seats));
-			callListeners("onGameStart", listener -> listener.onGameStart(room, game.gameId()));
 			startTurn(game, 1);
 			return game.gameId();
 		});
+	}
+
+	/** 방 락 안에서 초기화를 마친 뒤에만 게임을 등록하고 시작을 알린다. */
+	private void initializeGame(Room room, String gameId) {
+		for (int i = 0; i < listeners.size(); i++) {
+			try {
+				listeners.get(i).onGameStart(room, gameId);
+			} catch (RuntimeException failure) {
+				// 일부 상태를 기록한 뒤 실패했을 수 있어 해당 리스너도 정리에 포함한다.
+				for (int j = i; j >= 0; j--) {
+					try {
+						listeners.get(j).onGameStartFailed(room);
+					} catch (RuntimeException cleanup) {
+						log.error("게임 시작 취소 실패: roomId={}, listener={}", room.roomId(), listeners.get(j).getClass(), cleanup);
+					}
+				}
+				log.error("게임 초기화 실패: roomId={}, listener={}", room.roomId(), listeners.get(i).getClass(), failure);
+				throw new ApiException(ErrorCode.GAME_START_FAILED);
+			}
+		}
 	}
 
 	/**

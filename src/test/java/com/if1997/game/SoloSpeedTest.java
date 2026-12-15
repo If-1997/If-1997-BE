@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.DisplayName;
@@ -12,8 +13,10 @@ import org.junit.jupiter.api.Test;
 
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.RoomContext;
 import com.if1997.contract.model.Phase;
 import com.if1997.game.dto.GameLoopSnapshot;
+import com.if1997.room.RoomStatus;
 
 class SoloSpeedTest extends GameLoopFixture {
 	private String startSolo() {
@@ -208,5 +211,64 @@ class SoloSpeedTest extends GameLoopFixture {
 		String other = multi.startMulti(2);
 		assertThatThrownBy(() -> multi.service.changeSpeed(GameLoopFixture.host(), other, "multi", 2))
 				.isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
+	}
+
+	@Test
+	@DisplayName("시장 초기화 실패 시 시작 이벤트와 예약 없이 함께 하기 대기실을 유지한다")
+	void rejectsStartWhenMarketGenerationFails() {
+		var market = new com.if1997.market.MarketPhaseListener((seed, count) -> {
+			throw new IllegalStateException("시장 생성 실패");
+		}, null, broadcaster);
+		var loop = new GameLoopService(roomRegistry, roomService, gameRegistry, broadcaster,
+				List.of(market, new RecordingPhaseListener.Ledger(calls)), timer, clock, PROPERTIES);
+		var room = multiRoom(2);
+
+		assertThatThrownBy(() -> loop.start(host(), room.roomId())).isInstanceOfSatisfying(ApiException.class,
+				e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.GAME_START_FAILED));
+		timer.advance(Duration.ofMinutes(1));
+		assertThat(room.status()).isEqualTo(RoomStatus.LOBBY);
+		assertThat(gameRegistry.gameIdOfRoom(room.roomId())).isEmpty();
+		assertThat(market.snapshotFor(room.roomId(), 0)).isNull();
+		assertThat(sent("GAME_STARTED")).isEmpty();
+		assertThat(sent("ROOM_CLOSED")).isEmpty();
+		assertThat(calls).isEmpty();
+	}
+
+	@Test
+	@DisplayName("장부 초기화 실패 시 역순으로 정리하고 같은 방에서 다시 시작한다")
+	void rollsBackPartialInitializationAndAllowsRestart() {
+		var market = new RecordingPhaseListener.Market(calls) {
+			@Override
+			public void onGameStartFailed(RoomContext room) {
+				calls.add("market cleanup");
+			}
+		};
+		var ledger = new RecordingPhaseListener.Ledger(calls) {
+			private boolean first = true;
+
+			@Override
+			public void onGameStart(RoomContext room, String gameId) {
+				super.onGameStart(room, gameId);
+				if (first) {
+					first = false;
+					throw new IllegalStateException("장부 초기화 실패");
+				}
+			}
+
+			@Override
+			public void onGameStartFailed(RoomContext room) {
+				calls.add("ledger cleanup");
+			}
+		};
+		var loop = new GameLoopService(roomRegistry, roomService, gameRegistry, broadcaster,
+				List.of(market, ledger, new RecordingPhaseListener.ResultStore(calls)), timer, clock, PROPERTIES);
+		var room = singleRoom();
+		assertThatThrownBy(() -> loop.start(guest("0"), room.roomId())).isInstanceOf(ApiException.class);
+		assertThat(calls).containsExactly("6:start", "8:start", "ledger cleanup", "market cleanup");
+		assertThat(room.status()).isEqualTo(RoomStatus.LOBBY);
+		String id = loop.start(guest("0"), room.roomId());
+		assertThat(gameRegistry.gameIdOfRoom(room.roomId())).contains(id);
+		assertThat(sent("GAME_STARTED")).hasSize(1);
+		assertThat(state(id).phase()).isEqualTo(Phase.TRADING);
 	}
 }
