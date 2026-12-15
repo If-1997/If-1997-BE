@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.CompanyCatalog;
 import com.if1997.contract.LedgerView;
 import com.if1997.contract.MarketView;
 import com.if1997.contract.PhaseListener;
@@ -31,7 +32,6 @@ import com.if1997.game.GameRoomLookup;
 import com.if1997.game.PhaseListenerOrder;
 import com.if1997.ledger.dto.OrderResponse;
 import com.if1997.ledger.dto.PortfolioResponse;
-import com.if1997.market.CompanyService;
 
 /**
  * 주문·포트폴리오 (모듈 8, F8-1~F8-5). 게임 루프(4)가 방 락 안에서 PhaseListener로 부른다.
@@ -65,15 +65,15 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	private static final long FEE_DIVISOR = 1000L;
 
 	private final MarketView marketView;
-	private final CompanyService companyService;
+	private final CompanyCatalog companyCatalog;
 	private final GameRoomLookup gameRoomLookup;
 	private final Clock clock;
 	private final ConcurrentMap<String, LedgerState> statesByRoomId = new ConcurrentHashMap<>();
 
-	public LedgerPhaseListener(MarketView marketView, CompanyService companyService, GameRoomLookup gameRoomLookup,
+	public LedgerPhaseListener(MarketView marketView, CompanyCatalog companyCatalog, GameRoomLookup gameRoomLookup,
 			Clock clock) {
 		this.marketView = marketView;
-		this.companyService = companyService;
+		this.companyCatalog = companyCatalog;
 		this.gameRoomLookup = gameRoomLookup;
 		this.clock = clock;
 	}
@@ -321,8 +321,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	}
 
 	private void requireKnownCompany(String companyCode) {
-		boolean known = companyService.findAll().stream().anyMatch(company -> company.code().equals(companyCode));
-		if (!known) {
+		if (!companyCatalog.companyCodes().contains(companyCode)) {
 			throw new ApiException(ErrorCode.INVALID_REQUEST, "모르는 회사 코드입니다: " + companyCode);
 		}
 	}

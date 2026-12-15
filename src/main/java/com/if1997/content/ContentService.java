@@ -17,17 +17,16 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import com.if1997.contract.CompanyCatalog;
 import com.if1997.contract.model.BoomSector;
 import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.NewsTarget;
-import com.if1997.market.Company;
-import com.if1997.market.CompanyService;
 
 /**
  * 서버 시작 시 뉴스·소문 문구 템플릿을 JSON에서 읽어 메모리에 둔다 (F7-1~F7-3).
  * target×targetId×direction×strength(뉴스), companyCode×direction(소문) 조합마다 문구가
  * 최소 {@link #MIN_PHRASES_PER_COMBO}개 없으면 서버가 뜨지 않는다. 회사 코드는
- * {@link CompanyService}가 읽은 companies.json이 유일한 출처다 — 여기서 다시 하드코딩하지 않는다.
+ * {@link CompanyCatalog}(시장 모듈이 읽은 companies.json)가 유일한 출처다 — 여기서 다시 하드코딩하지 않는다.
  */
 @Service
 public class ContentService {
@@ -39,8 +38,8 @@ public class ContentService {
 	private final List<NewsTemplate> newsTemplates;
 	private final List<RumorTemplate> rumorTemplates;
 
-	public ContentService(ObjectMapper objectMapper, CompanyService companyService) {
-		List<String> companyCodes = companyService.findAll().stream().map(Company::code).toList();
+	public ContentService(ObjectMapper objectMapper, CompanyCatalog companyCatalog) {
+		List<String> companyCodes = companyCatalog.companyCodes();
 		this.newsTemplates = loadNews(objectMapper, NEWS_RESOURCE_PATH, companyCodes, MIN_PHRASES_PER_COMBO);
 		this.rumorTemplates = loadRumors(objectMapper, RUMOR_RESOURCE_PATH, companyCodes, MIN_PHRASES_PER_COMBO);
 	}
