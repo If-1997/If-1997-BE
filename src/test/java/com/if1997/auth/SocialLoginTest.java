@@ -127,13 +127,13 @@ class SocialLoginTest {
 		String path = "/api/auth/" + name + "/signup";
 		mvc.perform(post(path).cookie(signup))
 				.andExpect(redirectedUrl("/enter?signup=" + name + "&loginError=NICKNAME_REQUIRED"));
-		var result = mvc.perform(post(path).cookie(signup).param("nickname", "기록회원"))
+		var result = mvc.perform(post(path).cookie(signup).param("nickname", "기록" + name))
 				.andExpect(redirectedUrl("/enter")).andReturn().getResponse();
 		mvc.perform(post(path).cookie(signup).param("nickname", "다른이름"))
 				.andExpect(redirectedUrl("/enter?loginError=INVALID_STATE"));
 		assertThat(result.getHeader(HttpHeaders.SET_COOKIE)).contains("HttpOnly", "Max-Age=86400");
 		var user = jwt.parse(result.getCookie(AuthCookie.NAME).getValue()).orElseThrow();
-		assertThat(user.nickname()).isEqualTo("기록회원");
+		assertThat(user.nickname()).isEqualTo("기록" + name);
 		assertThat(user).isEqualTo(members.findOrCreate(LoginProvider.fromPath(name), "750075", null));
 		provider.verify();
 
@@ -293,7 +293,7 @@ class SocialLoginTest {
 	void providerAndOriginalIdTogetherIdentifyMember() {
 		String key = "A".repeat(255);
 		var first = members.findOrCreate(LoginProvider.GOOGLE, key, "회원이름");
-		var second = members.findOrCreate(LoginProvider.NAVER, key, "회원이름");
+		var second = members.findOrCreate(LoginProvider.NAVER, key, "두번째회원");
 		assertThat(first.id()).isNotEqualTo(second.id());
 		assertThat(members.findOrCreate(LoginProvider.GOOGLE, key, "변경이름")).isEqualTo(first);
 		assertThat(members.findOrCreate(LoginProvider.NAVER, "A-_1", "회원셋")).isNotEqualTo(second);

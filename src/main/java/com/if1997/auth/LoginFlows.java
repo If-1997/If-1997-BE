@@ -45,6 +45,14 @@ class LoginFlows {
 		return store(new Pending(options, null, null, accountId, clock.instant().plus(WINDOW)));
 	}
 
+	/** 중복된 이름만 다시 입력한다. 최초 가입 대기 만료 시각은 연장하지 않는다. */
+	synchronized boolean retrySignup(String browser) {
+		var pending = processing.remove(browser);
+		if (pending == null || pending.accountId() == null || !clock.instant().isBefore(pending.until())) return false;
+		flows.put(browser, pending);
+		return true;
+	}
+
 	private String store(Pending pending) {
 		if (flows.size() + processing.size() >= properties.maxPendingLogins()) {
 			throw new ApiException(ErrorCode.LOGIN_CAPACITY);

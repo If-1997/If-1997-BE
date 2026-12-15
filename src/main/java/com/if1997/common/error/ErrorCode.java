@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 
 /** PRD "오류 코드" 표. 응답은 { code, message } 모양이다. */
 public enum ErrorCode {
+	NICKNAME_TAKEN(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다."),
 	SPEED_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "이 판의 배속 변경 요청 한도를 초과했습니다."),
 	LOGIN_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "로그인 시도가 많습니다. 잠시 후 다시 시도해 주세요."),
 	LOGIN_CAPACITY(HttpStatus.SERVICE_UNAVAILABLE, "접속자가 많습니다. 잠시 후 다시 시도해 주세요."),
