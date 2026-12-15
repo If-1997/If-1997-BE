@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import com.if1997.contract.model.BoomSector;
 import com.if1997.contract.model.Candle;
 import com.if1997.contract.model.CrisisSeverity;
-import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.GameScript;
 import com.if1997.contract.model.NewsEvent;
 import com.if1997.contract.model.RecoverySpeed;
@@ -89,30 +88,6 @@ class ScenarioValidatorTest {
 		List<String> violations = validator.validate(script(candles, Map.of(), defaults));
 
 		assertThat(violations).isNotEmpty();
-	}
-
-	@Test
-	void 같은_해_같은_회사에_방향이_다른_진짜_소문이_있으면_위반이다() {
-		Map<String, List<Candle>> candles = Map.of("A", recoveredCandles(520));
-		Map<Integer, List<RumorEvent>> rumors = Map.of(1, List.of(
-				new RumorEvent("A", Direction.UP, true),
-				new RumorEvent("A", Direction.DOWN, true)));
-
-		List<String> violations = validator.validate(script(candles, rumors, Map.of()));
-
-		assertThat(violations).isNotEmpty();
-	}
-
-	@Test
-	void 가짜_소문끼리_방향이_달라도_위반이_아니다() {
-		Map<String, List<Candle>> candles = Map.of("A", recoveredCandles(520));
-		Map<Integer, List<RumorEvent>> rumors = Map.of(1, List.of(
-				new RumorEvent("A", Direction.UP, false),
-				new RumorEvent("A", Direction.DOWN, false)));
-
-		List<String> violations = validator.validate(script(candles, rumors, Map.of()));
-
-		assertThat(violations).isEmpty();
 	}
 
 	@Test

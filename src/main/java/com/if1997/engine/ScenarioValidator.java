@@ -1,21 +1,23 @@
 package com.if1997.engine;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import com.if1997.contract.model.Candle;
-import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.GameScript;
-import com.if1997.contract.model.RumorEvent;
 
 /**
- * 생성된 {@link GameScript}가 PRD 검증 규칙 4개를 지키는지 확인한다 (F5-3).
+ * 생성된 {@link GameScript}가 PRD 검증 규칙 3개를 지키는지 확인한다 (F5-3).
  * {@link StockPriceEngine}이 위반이 있으면 seed+1로 다시 만든다. 변동폭 상한·하한(S10)은
  * 검증 규칙이 아니라 {@code StockPriceEngine}의 캔들 생성 단계에서, 부도가 아닌 주에 대해서는
  * 애초에 어길 수 없게 강제하므로 여기 없다 (부도로 확정되는 주의 종가 0원은 이 캡과 무관한
  * 별도 예외다 — 사실상 -100%짜리 주간 변동이라 캡의 보장 범위 밖이다).
+ *
+ * "같은 해 같은 회사에 방향이 다른 진짜 소문" 규칙은 이슈 #81에서 삭제했다 —
+ * {@link StockPriceEngine#drawRumors}가 충돌(같은 해 같은 회사에 UP·DOWN 소문이 모두 있는 경우)을
+ * 그 자리에서 동전 던지기로 해소해 한쪽 방향만 genuine=true로 만들기 때문에, 생성된 결과에
+ * 이 위반이 구조적으로 나타날 수 없다.
  *
  * 수치(MIN_RECOVERY_RATIO 등)는 플레이테스트 전 placeholder다. Python으로 현재 공식을
  * 재현해 18가지 시나리오 전부를 시뮬레이션한 결과를 근거로 골랐다 (PR 설명 참고).
@@ -31,7 +33,6 @@ class ScenarioValidator {
 		List<String> violations = new ArrayList<>();
 		checkRecovery(script, violations);
 		checkDefaultCount(script, violations);
-		checkRumorDirectionConsistency(script, violations);
 		checkNonDefaultFloor(script, violations);
 		return violations;
 	}
@@ -68,23 +69,6 @@ class ScenarioValidator {
 		if (script.defaults().size() > MAX_DEFAULTS_PER_GAME) {
 			violations.add("부도 회사가 %d개로 최대 %d개를 넘음: %s"
 					.formatted(script.defaults().size(), MAX_DEFAULTS_PER_GAME, script.defaults().keySet()));
-		}
-	}
-
-	/** 같은 해 같은 회사에 대한 "진짜" 소문은 한 방향만이어야 한다. 가짜 소문은 가격에 영향이 없어 대상이 아니다. */
-	private void checkRumorDirectionConsistency(GameScript script, List<String> violations) {
-		for (Map.Entry<Integer, List<RumorEvent>> entry : script.rumors().entrySet()) {
-			Map<String, Direction> genuineDirectionByCompany = new HashMap<>();
-			for (RumorEvent rumor : entry.getValue()) {
-				if (!rumor.genuine()) {
-					continue;
-				}
-				Direction existing = genuineDirectionByCompany.putIfAbsent(rumor.companyCode(), rumor.direction());
-				if (existing != null && existing != rumor.direction()) {
-					violations.add("%d턴 %s 회사에 방향이 다른 진짜 소문이 동시에 있음 (%s, %s)"
-							.formatted(entry.getKey(), rumor.companyCode(), existing, rumor.direction()));
-				}
-			}
 		}
 	}
 
