@@ -88,6 +88,9 @@ public class SocialLoginController {
 		if (!valid) {
 			return failure("INVALID_STATE");
 		}
+		if (pending.options().proof() != null) {
+			return verifyAccount(pending.options(), previous, key, existing.orElse(null));
+		}
 		if (existing.isPresent()) {
 			return complete(existing.get(), pending.options(), previous, key);
 		}
@@ -95,6 +98,28 @@ public class SocialLoginController {
 		String signup = flows.signup(pending.options(), key);
 		return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/enter?signup=" + path))
 				.header(HttpHeaders.SET_COOKIE, signup).build();
+	}
+
+	private ResponseEntity<Void> verifyAccount(LoginFlows.Options options, Authentication previous,
+			String key, Principal owner) {
+		var proof = options.proof();
+		if (previous == null || !(previous.getDetails() instanceof LoginSession session)
+				|| !jwt.active(session) || !session.id().equals(proof.sessionId())) {
+			return failure("ACCOUNT_VERIFICATION_FAILED");
+		}
+		if (proof.proofKey() == null) {
+			if (owner == null || !owner.id().equals(session.principal().id())) {
+				return failure("ACCOUNT_VERIFICATION_FAILED");
+			}
+			String nonce = UUID.randomUUID().toString();
+			String state = UUID.randomUUID().toString();
+			URI next = client.authorize(proof.target(), state, nonce);
+			String cookie = flows.begin(LoginFlows.Options.verify(proof.target(), proof.verified(key)), null, nonce, state);
+			return ResponseEntity.status(HttpStatus.SEE_OTHER).location(next).header(HttpHeaders.SET_COOKIE, cookie).build();
+		}
+		var change = AccountChange.prepare(proof, key, owner, session.principal());
+		return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/enter?account=confirm"))
+				.header(HttpHeaders.SET_COOKIE, flows.confirmation(options, change)).build();
 	}
 
 	@PostMapping("/signup")

@@ -140,6 +140,11 @@ public class JwtService {
 				&& s.principal().id().equals(id)).forEach(s -> s.rename(nickname));
 	}
 
+	void revokeOtherSessions(String id, LoginSession keep) {
+		sessions.values().stream().filter(s -> s != keep && s.principal().type() == PrincipalType.USER
+				&& s.principal().id().equals(id)).forEach(this::logout);
+	}
+
 	private Semaphore slotsFor(LoginSession session) {
 		return session.principal().type() == PrincipalType.GUEST ? guestSlots : memberSlots;
 	}

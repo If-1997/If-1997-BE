@@ -4,6 +4,8 @@ import static com.if1997.auth.LoginProvider.GOOGLE;
 import static com.if1997.auth.LoginProvider.NAVER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -15,8 +17,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.net.URI;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -26,21 +31,27 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
 import com.if1997.common.error.ApiException;
 import com.if1997.common.error.ErrorCode;
+import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
+import com.if1997.game.QueuedResultGame;
 import com.if1997.room.RoomRegistry;
+import com.if1997.stats.StatsService;
 
 import jakarta.servlet.http.Cookie;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -52,9 +63,12 @@ class AccountManagementTest {
 	@Autowired LoginFlows flows;
 	@Autowired RoomRegistry rooms;
 	@Autowired JdbcTemplate jdbc;
+	@Autowired StatsService stats;
 	@MockitoBean SocialLoginClient client;
+	@MockitoBean(name = "resultSaveExecutor") Executor saveExecutor;
 
 	private MockMvc mvc;
+	private final JsonMapper json = new JsonMapper();
 
 	@BeforeEach
 	void setup() {
@@ -129,6 +143,95 @@ class AccountManagementTest {
 		}
 	}
 
+	private MockHttpServletResponse callback(Cookie browser, Cookie flow, String url, String name) throws Exception {
+		String state = url.substring(url.lastIndexOf('/') + 1);
+		return mvc.perform(get("/api/auth/" + name + "/callback").cookie(browser, flow)
+				.param("state", state).param("code", "proof")).andReturn().getResponse();
+	}
+
+	private Cookie authorize(Cookie browser, String action, String key) throws Exception {
+		when(client.accountId(eq(GOOGLE), any(), any(), any())).thenReturn(key);
+		when(client.accountId(eq(NAVER), any(), any(), any())).thenReturn("naver-" + key);
+		var start = mvc.perform(post("/api/auth/naver/" + action).cookie(browser)
+				.contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isOk())
+				.andReturn().getResponse();
+		var url = json.readTree(start.getContentAsByteArray()).get("authorizationUrl").asString();
+		var proof = callback(browser, start.getCookie(LoginFlows.COOKIE), url, "google");
+		assertThat(proof.getRedirectedUrl()).startsWith("https://example.test/NAVER/");
+		var target = callback(browser, proof.getCookie(LoginFlows.COOKIE), proof.getRedirectedUrl(), "naver");
+		assertThat(target.getRedirectedUrl()).isEqualTo("/enter?account=confirm");
+		return target.getCookie(LoginFlows.COOKIE);
+	}
+
+	private String preview(Cookie browser, Cookie pending, String operation) throws Exception {
+		var response = mvc.perform(get("/api/auth/account/pending").cookie(browser, pending))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.operation").value(operation))
+				.andExpect(jsonPath("$.targetKey").doesNotExist()).andReturn().getResponse();
+		return json.readTree(response.getContentAsByteArray()).get("confirmation").asString();
+	}
+
+	private ResultActions confirm(Cookie browser, Cookie flow, String action,
+			String token, int expected) throws Exception {
+		return mvc.perform(post("/api/auth/account/confirm").cookie(browser, flow).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"operation\":\"" + action + "\",\"confirmation\":\"" + token + "\"}"))
+				.andExpect(status().is(expected));
+	}
+
+	@Test
+	@DisplayName("두 공급자 인증 후 동일 세션에서 한 번만 연결하며 마지막 로그인 수단은 유지한다")
+	void linkAndUnlink() throws Exception {
+		var user = members.findOrCreate(GOOGLE, "link", "연결회원");
+		var browser = cookie(user);
+		mvc.perform(post("/api/auth/google/unlink").cookie(browser).contentType(MediaType.APPLICATION_JSON)
+				.content("{}")).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("LAST_PROVIDER"));
+		var flow = authorize(browser, "link", "link");
+		String token = preview(browser, flow, "LINK");
+		assertThat(members.find(NAVER, "naver-link")).isEmpty();
+		confirm(cookie(user), flow, "LINK", token, 403);
+		confirm(browser, flow, "LINK", token, 200);
+		confirm(browser, flow, "LINK", token, 403);
+		assertThat(members.find(NAVER, "naver-link")).contains(user);
+		var unlink = authorize(browser, "unlink", "link");
+		confirm(browser, unlink, "UNLINK", preview(browser, unlink, "UNLINK"), 200);
+		assertThat(members.find(NAVER, "naver-link")).isEmpty();
+		assertThat(members.find(GOOGLE, "link")).contains(user);
+	}
+
+	@Test
+	@DisplayName("인증한 기존 공급자 계정이 로그인한 회원과 다르면 연결을 시작하지 않는다")
+	void rejectWrongOriginalAccount() throws Exception {
+		var browser = cookie(members.findOrCreate(GOOGLE, "primary", "첫인증"));
+		members.findOrCreate(GOOGLE, "stranger", "다른인증");
+		when(client.accountId(eq(GOOGLE), any(), any(), any())).thenReturn("stranger");
+		var start = mvc.perform(post("/api/auth/naver/link").cookie(browser)
+				.contentType(MediaType.APPLICATION_JSON).content("{}")).andReturn().getResponse();
+		String url = json.readTree(start.getContentAsByteArray()).get("authorizationUrl").asString();
+		var response = callback(browser, start.getCookie(LoginFlows.COOKIE), url, "google");
+		assertThat(response.getRedirectedUrl()).isEqualTo("/enter?loginError=ACCOUNT_VERIFICATION_FAILED");
+		assertThat(response.getCookie(AuthCookie.NAME)).isNull();
+	}
+
+	@Test
+	@DisplayName("동일한 판에 참가한 두 회원을 통합해 한 사람의 기록이 두 번 집계되는 것을 막는다")
+	void rejectOverlappingHistories() throws Exception {
+		var user = members.findOrCreate(GOOGLE, "same-game", "같은방하나");
+		var source = members.findOrCreate(NAVER, "naver-same-game", "같은방둘");
+		var id = UUID.randomUUID();
+		jdbc.update("INSERT INTO games (id, mode, status, started_at, finished_at) VALUES (?, 'MULTI', 'FINISHED', ?, ?)",
+				id, OffsetDateTime.now(), OffsetDateTime.now());
+		int seat = 0;
+		for (var player : List.of(user, source)) {
+			jdbc.update("""
+					INSERT INTO game_players (game_id, seat, user_id, nickname, mode, final_cash, final_asset,
+					    rank, outcome, finished_connected) VALUES (?, ?, ?, ?, 'MULTI', 0, 12000000, 1, 'SURVIVED', true)
+					""", id, seat++, Long.parseLong(player.id()), player.nickname());
+		}
+		var browser = cookie(user);
+		var flow = authorize(browser, "link", "same-game");
+		confirm(browser, flow, "MERGE", preview(browser, flow, "MERGE"), 409);
+		assertThat(members.find(NAVER, "naver-same-game")).contains(source);
+	}
+
 	@Test
 	@DisplayName("이름 충돌은 변경 기회를 소모하지 않고 7일이 지난 회원은 다시 변경할 수 있다")
 	void renameCollisionAndCooldown() {
@@ -142,6 +245,85 @@ class AccountManagementTest {
 		assertThat(members.rename(id, "새장부").nickname()).isEqualTo("새장부");
 		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM nickname_history WHERE user_id = ?", Long.class, id))
 				.isEqualTo(2L);
+	}
+
+	private void recordGame(Principal user, long asset) {
+		var id = UUID.randomUUID();
+		jdbc.update("INSERT INTO games (id, mode, status, started_at, finished_at) VALUES (?, 'SINGLE', 'FINISHED', ?, ?)",
+				id, OffsetDateTime.now(), OffsetDateTime.now());
+		jdbc.update("""
+				INSERT INTO game_players (game_id, seat, user_id, nickname, mode, final_cash, final_asset,
+				    rank, outcome, finished_connected) VALUES (?, 0, ?, ?, 'SINGLE', 0, ?, 1, 'SURVIVED', true)
+				""", id, Long.parseLong(user.id()), user.nickname(), asset);
+	}
+
+	@Test
+	@DisplayName("이미 가입한 양쪽 계정은 통합을 명시적으로 확인해야 기록과 순위가 한 회원으로 합쳐진다")
+	void mergeRequiresExplicitConsent() throws Exception {
+		var user = members.findOrCreate(GOOGLE, "merge", "대표계정");
+		var source = members.findOrCreate(NAVER, "naver-merge", "추가계정");
+		var browser = cookie(user);
+		var old = cookie(source);
+		recordGame(user, 12_000_000L);
+		recordGame(source, 18_000_000L);
+		var flow = authorize(browser, "link", "merge");
+		String token = preview(browser, flow, "MERGE");
+		confirm(browser, flow, "LINK", token, 403);
+		assertThat(members.find(NAVER, "naver-merge")).contains(source);
+		confirm(browser, flow, "MERGE", token, 200);
+		assertThat(jwt.parse(old.getValue())).isEmpty();
+		assertThat(members.find(NAVER, "naver-merge")).contains(user);
+		assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE id = ? AND oauth_provider IS NULL AND oauth_id IS NULL",
+				Long.class, Long.parseLong(source.id()))).isEqualTo(1L);
+		var summary = stats.myStats(Long.parseLong(user.id()), GameMode.SINGLE, 0, 5);
+		assertThat(summary.plays()).isEqualTo(2);
+		assertThat(summary.records()).hasSize(2);
+		assertThat(stats.leaderboard(GameMode.SINGLE, 50)).filteredOn(row -> row.nickname().equals("대표계정"))
+				.singleElement().satisfies(row -> assertThat(row.bestAsset()).isEqualTo(18_000_000L));
+		assertThat(jdbc.queryForObject("SELECT nickname FROM game_players WHERE user_id = ?",
+				String.class, Long.parseLong(source.id()))).isEqualTo("추가계정");
+	}
+
+	@Test
+	@DisplayName("게임 종료 직후 저장이 밀리면 확인을 보류하고 저장 후 같은 요청으로 중복 참가를 검출한다")
+	void waitsForResultBeforeCheckingOverlap() throws Exception {
+		var queue = new ArrayList<Runnable>();
+		doAnswer(call -> {
+			queue.add(call.getArgument(0));
+			return null;
+		}).when(saveExecutor).execute(any());
+		var player = members.findOrCreate(GOOGLE, "delayed", "먼저가입");
+		var source = members.findOrCreate(NAVER, "naver-delayed", "나중가입");
+		var browser = cookie(player);
+		QueuedResultGame.runGame(context, player, source);
+		assertThat(queue).hasSize(1);
+		assertThat(rooms.roomIdOfMember(player.identityKey())).isEmpty();
+		assertThat(rooms.roomIdOfMember(source.identityKey())).isEmpty();
+
+		var flow = authorize(browser, "link", "delayed");
+		var token = preview(browser, flow, "MERGE");
+		confirm(browser, flow, "MERGE", token, 409).andExpect(jsonPath("$.code").value("ACCOUNT_RESULT_PENDING"));
+		queue.getFirst().run();
+		confirm(browser, flow, "MERGE", token, 409).andExpect(jsonPath("$.code").value("ACCOUNT_OVERLAP"));
+		assertThat(members.find(NAVER, "naver-delayed")).contains(source);
+		for (var participant : List.of(player, source)) {
+			assertThat(stats.myStats(Long.parseLong(participant.id()), GameMode.MULTI, 0, 10).plays()).isEqualTo(1);
+		}
+	}
+
+	@Test
+	@DisplayName("기존 대표 로그인 수단을 해제하면 남겨 둔 키로 교체하고 해제한 키로 다시 가입할 수 있다")
+	void replacesLegacyKeyWhenUnlinkingPrimary() {
+		var user = members.findOrCreate(GOOGLE, "old-primary", "대표키변경전");
+		long id = Long.parseLong(user.id());
+		var link = new AccountChange.Proof("session", NAVER, AccountChange.Operation.LINK, "old-primary");
+		members.apply(id, AccountChange.prepare(link, "kept", null, user));
+		var unlink = new AccountChange.Proof("session", GOOGLE, AccountChange.Operation.UNLINK, "kept");
+		members.apply(id, AccountChange.prepare(unlink, "old-primary", user, user));
+		assertThat(jdbc.queryForObject("SELECT oauth_provider || '/' || oauth_id FROM users WHERE id = ?",
+				String.class, id)).isEqualTo("NAVER/kept");
+		assertThat(members.find(NAVER, "kept")).contains(user);
+		assertThat(members.findOrCreate(GOOGLE, "old-primary", "신규회원").id()).isNotEqualTo(user.id());
 	}
 
 	@Test

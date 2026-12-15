@@ -126,4 +126,56 @@ class SocialMembers {
 			throw new ApiException(ErrorCode.NICKNAME_TAKEN);
 		}
 	}
+
+	/** 확인 화면 이후에 소유권이 바뀌면 작업 종류를 자동 전환하지 않는다. */
+	void apply(long user, AccountChange change) {
+		try {
+			transaction.executeWithoutResult(status -> {
+				long other = change.sourceId() == null ? user : change.sourceId();
+				lock(Math.min(user, other));
+				if (other != user) lock(Math.max(user, other));
+				var proof = find(change.proofProvider(), change.proofKey());
+				if (proof.isEmpty() || !proof.get().id().equals(Long.toString(user))) {
+					throw new ApiException(ErrorCode.ACCOUNT_VERIFICATION_FAILED);
+				}
+				var owner = find(change.target(), change.targetKey());
+				if (!owner.equals(Optional.ofNullable(change.source()))) throw new ApiException(ErrorCode.ACCOUNT_CONFLICT);
+				switch (change.operation()) {
+					case LINK -> attach(user, change.target(), change.targetKey());
+					case UNLINK -> {
+						if (account(user).providers().size() < 2) throw new ApiException(ErrorCode.LAST_PROVIDER);
+						int removed = jdbc.update("""
+								DELETE FROM user_oauth_accounts WHERE user_id = ? AND oauth_provider = ? AND oauth_id = ?
+								""", user, change.target().name(), change.targetKey());
+						if (removed != 1) throw new ApiException(ErrorCode.ACCOUNT_CONFLICT);
+						jdbc.update("UPDATE users SET oauth_provider = ?, oauth_id = ? WHERE id = ?",
+								change.proofProvider().name(), change.proofKey(), user);
+					}
+					case MERGE -> merge(user, other);
+				}
+			});
+		} catch (DuplicateKeyException duplicate) {
+			throw new ApiException(ErrorCode.ACCOUNT_CONFLICT);
+		}
+	}
+
+	/** 기록 원본을 수정하지 않고 통계 조회용 대표 회원만 옮긴다. 매번 한 단계로 유지한다. */
+	private void merge(long user, long other) {
+		if (user == other || account(user).providers().size() != 1 || account(other).providers().size() != 1) {
+			throw new ApiException(ErrorCode.ACCOUNT_CONFLICT);
+		}
+		boolean overlap = jdbc.queryForObject("""
+				SELECT EXISTS (
+				    SELECT 1 FROM game_players a JOIN game_players b ON b.game_id = a.game_id
+				    JOIN users ua ON ua.id = a.user_id JOIN users ub ON ub.id = b.user_id
+				    WHERE COALESCE(ua.merged_into, ua.id) = ? AND COALESCE(ub.merged_into, ub.id) = ?
+				)
+				""", Boolean.class, user, other);
+		if (overlap) throw new ApiException(ErrorCode.ACCOUNT_OVERLAP);
+		jdbc.update("UPDATE user_oauth_accounts SET user_id = ? WHERE user_id = ?", user, other);
+		jdbc.update("""
+				UPDATE users SET merged_into = ?, nickname_key = NULL, oauth_provider = NULL, oauth_id = NULL
+				WHERE id = ? OR merged_into = ?
+				""", user, other, other);
+	}
 }

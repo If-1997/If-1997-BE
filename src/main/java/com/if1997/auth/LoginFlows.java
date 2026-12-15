@@ -30,19 +30,48 @@ class LoginFlows {
 		this.properties = properties;
 	}
 
-	record Options(LoginProvider provider, boolean remember, String returnTo) {
+	record Options(LoginProvider provider, boolean remember, String returnTo, AccountChange.Proof proof) {
+		Options(LoginProvider provider, boolean remember, String returnTo) {
+			this(provider, remember, returnTo, null);
+		}
+
+		static Options verify(LoginProvider provider, AccountChange.Proof proof) {
+			return new Options(provider, false, "/enter", proof);
+		}
 	}
 
-	record Pending(Options options, String nonce, String state, String accountId, Instant until) {
+	record Pending(Options options, String nonce, String state, String accountId, Instant until, AccountChange change) {
 	}
 
 	synchronized String begin(Options options, String previous, String nonce, String state) {
 		cancel(previous);
-		return store(new Pending(options, nonce, state, null, clock.instant().plus(WINDOW)));
+		return store(new Pending(options, nonce, state, null, clock.instant().plus(WINDOW), null));
 	}
 
 	synchronized String signup(Options options, String accountId) {
-		return store(new Pending(options, null, null, accountId, clock.instant().plus(WINDOW)));
+		return store(new Pending(options, null, null, accountId, clock.instant().plus(WINDOW), null));
+	}
+
+	synchronized String confirmation(Options options, AccountChange change) {
+		return store(new Pending(options, null, null, null, clock.instant().plus(WINDOW), change));
+	}
+
+	synchronized AccountChange pendingChange(String browser, LoginSession session) {
+		Pending pending = flows.get(browser);
+		if (pending == null || pending.change() == null || !clock.instant().isBefore(pending.until())
+				|| !pending.change().proof().sessionId().equals(session.id())) {
+			throw new ApiException(ErrorCode.ACCOUNT_VERIFICATION_FAILED);
+		}
+		return pending.change();
+	}
+
+	synchronized AccountChange confirm(String browser, LoginSession session, String token, AccountChange.Operation action) {
+		AccountChange change = pendingChange(browser, session);
+		if (!change.confirmation().equals(token) || change.operation() != action) {
+			throw new ApiException(ErrorCode.ACCOUNT_VERIFICATION_FAILED);
+		}
+		flows.remove(browser);
+		return change;
 	}
 
 	/** 중복된 이름만 다시 입력한다. 최초 가입 대기 만료 시각은 연장하지 않는다. */
