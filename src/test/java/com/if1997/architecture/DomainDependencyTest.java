@@ -75,7 +75,12 @@ class DomainDependencyTest {
 			for (var call : type.getMethodCallsFromSelf()) {
 				if (call.getTargetOwner().getName().equals(CHAT)) direct.add(call.getTarget().getFullName());
 				if (call.getTargetOwner().isEquivalentTo(RoomAccess.class)) {
-					assertThat(call.getName()).isIn("canSubscribe", "recipient");
+					// 구버전 /ws 연결에 한해 방 지정이 없으면 현재 배정을 조회한다.
+					if (type.getName().equals(ROOT + "gateway.transport.CookieJwtHandshakeInterceptor")) {
+						assertThat(call.getName()).isIn("canSubscribe", "roomIdOfMember");
+					} else {
+						assertThat(call.getName()).isIn("canSubscribe", "recipient");
+					}
 				}
 			}
 			assertThat(type.getConstructorCallsFromSelf()).noneMatch(call -> call.getTargetOwner().getName().equals(CHAT));

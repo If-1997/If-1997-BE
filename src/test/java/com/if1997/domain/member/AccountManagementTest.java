@@ -205,12 +205,12 @@ class AccountManagementTest {
 				.andExpect(status().isOk()).andExpect(jsonPath("$.available").value(false));
 		mvc.perform(patch(path).cookie(cookie(new Principal(PrincipalType.GUEST, "guest", "손님")))
 				.contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
-		rooms.assignMember(user.identityKey(), "room");
+		rooms.assignMember(user.identityKey(), GameMode.MULTI, "room");
 		try {
 			mvc.perform(patch(path).cookie(browser).contentType(MediaType.APPLICATION_JSON).content(body))
 					.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ACCOUNT_IN_ROOM"));
 		} finally {
-			rooms.releaseMember(user.identityKey(), "room");
+			rooms.releaseMember(user.identityKey(), GameMode.MULTI, "room");
 		}
 		mvc.perform(patch(path).cookie(browser).contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.nickname").value("별빛99"));

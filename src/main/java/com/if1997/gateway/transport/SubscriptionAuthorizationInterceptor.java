@@ -66,7 +66,8 @@ public class SubscriptionAuthorizationInterceptor implements ChannelInterceptor 
 			return;
 		}
 		Matcher roomTopic = ROOM_TOPIC.matcher(destination);
-		if (roomTopic.matches() && isSeatedIn(roomTopic.group(1), user.principal())) {
+		if (roomTopic.matches() && roomTopic.group(1).equals(user.roomId())
+				&& isSeatedIn(roomTopic.group(1), user.principal())) {
 			return;
 		}
 		throw reject("NOT_IN_ROOM");

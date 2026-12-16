@@ -17,6 +17,7 @@ import com.if1997.contract.game.PlayerActivityView;
 import com.if1997.contract.member.MemberAccountReader;
 import com.if1997.contract.member.MemberAccountWriter;
 import com.if1997.contract.member.MemberOperationGuard;
+import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.domain.auth.config.AuthProperties;
@@ -96,9 +97,8 @@ public class AuthService {
 	}
 
 	private MeResponse meOf(Principal principal) {
-		return activity.current(principal)
-				.map(value -> MeResponse.inRoom(principal, value.roomId(), value.gameId(), value.mode()))
-				.orElseGet(() -> MeResponse.from(principal));
+		return MeResponse.from(principal, activity.current(principal, GameMode.SINGLE).orElse(null),
+				activity.current(principal, GameMode.MULTI).orElse(null));
 	}
 
 	public NicknameAvailabilityResponse available(HttpServletRequest http,

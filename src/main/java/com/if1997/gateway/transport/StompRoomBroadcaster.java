@@ -75,7 +75,8 @@ public class StompRoomBroadcaster implements RoomBroadcaster, RoomSequence, Room
 		SequenceState state = states.computeIfAbsent(roomId, id -> new SequenceState());
 		synchronized (state) {
 			long seq = state.seatSeqs.getOrDefault(seat, 0L) + 1;
-			template.convertAndSendToUser(userName.get(), GatewayDestinations.USER_EVENTS_QUEUE, envelope(type, roomId, seq, payload));
+			template.convertAndSendToUser(GatewayUser.destinationName(userName.get(), roomId),
+					GatewayDestinations.USER_EVENTS_QUEUE, envelope(type, roomId, seq, payload));
 			state.seatSeqs.put(seat, seq);
 		}
 	}

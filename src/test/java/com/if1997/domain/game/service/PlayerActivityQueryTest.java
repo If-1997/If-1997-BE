@@ -9,6 +9,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.room.RoomAccess;
 
@@ -20,9 +21,9 @@ class PlayerActivityQueryTest {
 	@DisplayName("회원 배정만 남아 있어도 변경은 막고 존재하지 않는 방은 내 정보에서 제외한다")
 	void distinguishesAssignmentFromLiveRoom() {
 		var query = new PlayerActivityQuery(game.roomRegistry, game.gameRegistry);
-		game.roomRegistry.assignMember(host.identityKey(), "missing");
+		game.roomRegistry.assignMember(host.identityKey(), GameMode.MULTI, "missing");
 		assertThat(query.hasAssignment(host)).isTrue();
-		assertThat(query.current(host)).isEmpty();
+		assertThat(query.current(host, GameMode.MULTI)).isEmpty();
 	}
 
 	@Test
@@ -46,14 +47,14 @@ class PlayerActivityQueryTest {
 				return java.util.Optional.of(room);
 			}
 
-			public java.util.Optional<String> roomIdOfMember(String key) {
-				return game.roomRegistry.roomIdOfMember(key);
+			public java.util.Optional<String> roomIdOfMember(String key, GameMode mode) {
+				return game.roomRegistry.roomIdOfMember(key, mode);
 			}
 		};
 		var query = new PlayerActivityQuery(access, game.gameRegistry);
 		try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			var future = room.withLock(() -> {
-				var read = executor.submit(() -> query.current(host));
+				var read = executor.submit(() -> query.current(host, GameMode.MULTI));
 				try {
 					assertThat(found.await(3, TimeUnit.SECONDS)).isTrue();
 				} catch (InterruptedException ex) {

@@ -25,7 +25,7 @@ import com.if1997.global.exception.ErrorCode;
 class ChatGatewayControllerTest {
 
 	private static final Principal PERSON = new Principal(PrincipalType.GUEST, "id-1", "손님");
-	private static final GatewayUser USER = new GatewayUser(PERSON);
+	private static final GatewayUser USER = new GatewayUser(PERSON, "room-1");
 
 	private ChatService chatService;
 	private ErrorEventSender errorEventSender;
@@ -81,5 +81,12 @@ class ChatGatewayControllerTest {
 		controller.handleUnreadableBody(new MessageConversionException("bad"), USER);
 
 		verify(errorEventSender).send(eq(USER), eq(null), eq(ErrorCode.INVALID_REQUEST), any());
+	}
+
+	@Test
+	void 다른_방으로_보낸_채팅은_전달하지_않는다() {
+		controller.chat("room-2", new ChatMessageRequest("다른방"), USER);
+		verifyNoInteractions(chatService);
+		verify(errorEventSender).send(eq(USER), eq("room-1"), eq(ErrorCode.NOT_IN_ROOM), any());
 	}
 }

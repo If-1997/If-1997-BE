@@ -52,7 +52,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 	public void registerStompEndpoints(StompEndpointRegistry registry) {
 		StompWebSocketEndpointRegistration endpoint = registry.addEndpoint(ENDPOINT)
 				.setHandshakeHandler(new PrincipalHandshakeHandler())
-				.addInterceptors(new CookieJwtHandshakeInterceptor(jwtService));
+				.addInterceptors(new CookieJwtHandshakeInterceptor(jwtService, roomRegistry));
 		// 비워 두면 같은 출처만 허용한다. 운영은 Nginx 뒤 같은 도메인이라 비워 둔다.
 		if (allowedOriginPatterns.length > 0) {
 			endpoint.setAllowedOriginPatterns(allowedOriginPatterns);

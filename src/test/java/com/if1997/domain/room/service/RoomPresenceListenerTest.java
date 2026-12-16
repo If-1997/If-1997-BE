@@ -32,9 +32,9 @@ class RoomPresenceListenerTest {
 			room.withLock(() -> room.addSeat(member, Instant.EPOCH));
 		}
 		roomRegistry.save(room);
-		roomRegistry.assignMember(members[0].identityKey(), room.roomId());
+		roomRegistry.assignMember(members[0].identityKey(), GameMode.MULTI, room.roomId());
 		for (int i = 1; i < members.length; i++) {
-			roomRegistry.assignMember(members[i].identityKey(), room.roomId());
+			roomRegistry.assignMember(members[i].identityKey(), GameMode.MULTI, room.roomId());
 		}
 		return room;
 	}
@@ -49,7 +49,7 @@ class RoomPresenceListenerTest {
 		Principal host = guest("host");
 		Room room = roomWith(host);
 
-		listener.onDisconnected(host);
+		listener.onDisconnected(host, "room-1");
 
 		assertThat(seatOf(room, host).connected()).isFalse();
 		assertThat(broadcaster.sent()).containsExactly(
@@ -61,9 +61,9 @@ class RoomPresenceListenerTest {
 	void onConnectedMarksSeatConnectedAndBroadcastsAgain() {
 		Principal host = guest("host");
 		Room room = roomWith(host);
-		listener.onDisconnected(host);
+		listener.onDisconnected(host, "room-1");
 
-		listener.onConnected(host);
+		listener.onConnected(host, "room-1");
 
 		assertThat(seatOf(room, host).connected()).isTrue();
 		assertThat(broadcaster.sent()).extracting(Sent::payload).containsExactly(
@@ -76,7 +76,7 @@ class RoomPresenceListenerTest {
 		Principal host = guest("host");
 		roomWith(host);
 
-		listener.onConnected(host);
+		listener.onConnected(host, "room-1");
 
 		assertThat(broadcaster.sent()).isEmpty();
 	}
@@ -86,9 +86,9 @@ class RoomPresenceListenerTest {
 	void onDisconnectedDoesNotRebroadcastWhenAlreadyDisconnected() {
 		Principal host = guest("host");
 		roomWith(host);
-		listener.onDisconnected(host);
+		listener.onDisconnected(host, "room-1");
 
-		listener.onDisconnected(host);
+		listener.onDisconnected(host, "room-1");
 
 		assertThat(broadcaster.sent()).hasSize(1);
 	}
@@ -96,7 +96,7 @@ class RoomPresenceListenerTest {
 	@Test
 	@DisplayName("어느 방에도 없는 사람이면 조용히 무시한다")
 	void ignoresSilentlyWhenPersonHasNoRoom() {
-		listener.onDisconnected(guest("nobody"));
+		listener.onDisconnected(guest("nobody"), "room-1");
 
 		assertThat(broadcaster.sent()).isEmpty();
 	}
@@ -111,7 +111,7 @@ class RoomPresenceListenerTest {
 			return null;
 		});
 
-		listener.onDisconnected(host);
+		listener.onDisconnected(host, "room-1");
 
 		assertThat(seatOf(room, host).connected()).isTrue();
 		assertThat(broadcaster.sent()).isEmpty();
@@ -122,13 +122,13 @@ class RoomPresenceListenerTest {
 	void ignoresSilentlyOnConnectedWhenRoomIsClosed() {
 		Principal host = guest("host");
 		Room room = roomWith(host);
-		listener.onDisconnected(host);
+		listener.onDisconnected(host, "room-1");
 		room.withLock(() -> {
 			room.close();
 			return null;
 		});
 
-		listener.onConnected(host);
+		listener.onConnected(host, "room-1");
 
 		assertThat(seatOf(room, host).connected()).isFalse();
 		assertThat(broadcaster.sent()).hasSize(1);
@@ -141,7 +141,7 @@ class RoomPresenceListenerTest {
 		Principal guestPlayer = guest("guest");
 		Room room = roomWith(host, guestPlayer);
 
-		listener.onDisconnected(guestPlayer);
+		listener.onDisconnected(guestPlayer, "room-1");
 
 		assertThat(seatOf(room, guestPlayer).connected()).isFalse();
 		assertThat(seatOf(room, host).connected()).isTrue();

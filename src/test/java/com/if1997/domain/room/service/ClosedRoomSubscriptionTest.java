@@ -31,7 +31,7 @@ class ClosedRoomSubscriptionTest {
 		accessor.setSessionId("session-1");
 		accessor.setSubscriptionId("sub-0");
 		accessor.setDestination(destination);
-		accessor.setUser(new GatewayUser(user));
+		accessor.setUser(new GatewayUser(user, destination.substring("/topic/rooms/".length())));
 		accessor.setLeaveMutable(true);
 		return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 	}

@@ -45,7 +45,7 @@ class SubscriptionAuthorizationInterceptorTest {
 		accessor.setSubscriptionId("sub-0");
 		accessor.setDestination(destination);
 		if (user != null) {
-			accessor.setUser(new GatewayUser(user));
+			accessor.setUser(new GatewayUser(user, room.roomId()));
 		}
 		accessor.setLeaveMutable(true);
 		return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
@@ -120,5 +120,14 @@ class SubscriptionAuthorizationInterceptorTest {
 		Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
 		assertThat(interceptor.preSend(message, null)).isSameAs(message);
+	}
+
+	@Test
+	void 두_방_모두_본인_자리여도_현재_연결과_다른_방을_구독할_수_없다() {
+		var other = Room.create("other", "ABC234", GameMode.MULTI, host, Instant.now());
+		roomRegistry.save(other);
+		assertThat(roomRegistry.canSubscribe(other.roomId(), host)).isTrue();
+		assertThatThrownBy(() -> interceptor.preSend(subscribe(host, "/topic/rooms/other"), null))
+				.isInstanceOf(MessagingException.class);
 	}
 }

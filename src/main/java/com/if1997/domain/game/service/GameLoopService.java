@@ -198,22 +198,21 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	 * RoomCloseListener 순서(@Order)만 갖고 SessionPresenceListener 순서에는 끼어들지 않으려는 것이다.
 	 * RoomPresenceListener(모듈 3, @Order로 먼저 불림)가 Seat.connected를 이미 바꾼 뒤에 불린다.
 	 */
-	void reevaluateReadiness(Principal principal) {
-		roomRegistry.roomIdOfMember(principal.identityKey())
-				.flatMap(gameRegistry::findByRoomId)
-				.ifPresent(game -> {
-					RoomAccess.View room = game.room();
-					room.withLock(() -> {
-						if (room.isClosed()) {
-							return null;
-						}
-						GameLoopState state = game.state();
-						if (!state.finished() && state.phase() == Phase.TRADING) {
-							advanceToPlaybackIfAllConnectedReady(game, state, room);
-						}
-						return null;
-					});
-				});
+	void reevaluateReadiness(Principal principal, String roomId) {
+		if (roomId == null) return;
+		gameRegistry.findByRoomId(roomId).ifPresent(game -> {
+			RoomAccess.View room = game.room();
+			room.withLock(() -> {
+				if (room.isClosed() || room.seatOf(principal).isEmpty()) {
+					return null;
+				}
+				GameLoopState state = game.state();
+				if (!state.finished() && state.phase() == Phase.TRADING) {
+					advanceToPlaybackIfAllConnectedReady(game, state, room);
+				}
+				return null;
+			});
+		});
 	}
 
 	/** 없는 게임이거나, 방이 정리되어 더 진행할 수 없는 게임이면 GAME_NOT_FOUND. */

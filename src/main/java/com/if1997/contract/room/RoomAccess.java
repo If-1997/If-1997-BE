@@ -2,6 +2,7 @@ package com.if1997.contract.room;
 
 import java.util.Optional;
 
+import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.Seat;
 
@@ -17,7 +18,13 @@ public interface RoomAccess {
 	}
 
 	Optional<? extends View> findById(String roomId);
-	Optional<String> roomIdOfMember(String identityKey);
+	Optional<String> roomIdOfMember(String identityKey, GameMode mode);
+
+	/** 구버전 클라이언트의 단일 방 조회는 함께 하기를 우선한다. */
+	default Optional<String> roomIdOfMember(String identityKey) {
+		return roomIdOfMember(identityKey, GameMode.MULTI)
+				.or(() -> roomIdOfMember(identityKey, GameMode.SINGLE));
+	}
 
 	default boolean canSubscribe(String roomId, Principal principal) {
 		return findById(roomId).map(room -> room.withLock(() ->

@@ -42,6 +42,10 @@ public class ChatGatewayController {
 			log.warn("인증되지 않은 연결에서 채팅이 왔습니다: roomId={}", roomId);
 			return;
 		}
+		if (!roomId.equals(user.roomId())) {
+			errorEventSender.send(user, user.roomId(), ErrorCode.NOT_IN_ROOM, "참여 중인 방이 아닙니다.");
+			return;
+		}
 		try {
 			chatService.send(user.principal(), roomId, request == null ? null : request.text());
 		} catch (ApiException e) {

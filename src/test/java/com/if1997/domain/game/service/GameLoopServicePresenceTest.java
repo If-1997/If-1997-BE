@@ -23,7 +23,7 @@ class GameLoopServicePresenceTest {
 			seat.markConnected(false);
 			return null;
 		});
-		f.service.reevaluateReadiness(principal);
+		f.service.reevaluateReadiness(principal, room.roomId());
 	}
 
 	@Test
@@ -78,7 +78,7 @@ class GameLoopServicePresenceTest {
 			room.seatOf(seat1).orElseThrow().markConnected(true);
 			return null;
 		});
-		f.service.reevaluateReadiness(seat1);
+		f.service.reevaluateReadiness(seat1, room.roomId());
 
 		assertThat(f.state(gameId).phase()).isEqualTo(Phase.PLAYBACK);
 	}
@@ -86,6 +86,6 @@ class GameLoopServicePresenceTest {
 	@Test
 	@DisplayName("어느 방에도 없는 사람이 끊겨도 예외 없이 조용히 무시한다")
 	void ignoresSilentlyWhenPersonHasNoGame() {
-		f.service.reevaluateReadiness(GameLoopFixture.guest("nobody"));
+		f.service.reevaluateReadiness(GameLoopFixture.guest("nobody"), "missing");
 	}
 }

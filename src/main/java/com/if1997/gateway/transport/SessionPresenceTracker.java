@@ -23,7 +23,7 @@ import com.if1997.contract.event.SessionPresenceListener;
 import com.if1997.contract.model.Principal;
 
 /**
- * 세션이 열리고 닫히는 것을 사람 기준으로 세어, 첫 세션과 마지막 세션일 때만 SessionPresenceListener에 알린다 (F2-3).
+ * 세션이 열리고 닫히는 것을 방과 사람별로 세어, 첫 세션과 마지막 세션일 때만 SessionPresenceListener에 알린다 (F2-3).
  * 연결이 끊기는 것은 클라이언트가 닫았을 때뿐 아니라, 하트비트를 놓쳐 서버가 닫았을 때도 같은 이벤트로 온다.
  * 같은 세션의 닫힘 이벤트가 두 번 와도 한 번만 센다.
  *
@@ -79,7 +79,7 @@ public class SessionPresenceTracker {
 		if (sessionId == null) {
 			return;
 		}
-		String identityKey = user.principal().identityKey();
+		String identityKey = user.getName();
 		Lock identityLock = lockFor(identityKey);
 		identityLock.lock();
 		try {
@@ -96,7 +96,7 @@ public class SessionPresenceTracker {
 				firstSession = count == 1;
 			}
 			if (firstSession) {
-				notifyListeners(listener -> listener.onConnected(user.principal()), user.principal(), "연결");
+				notifyListeners(listener -> listener.onConnected(user.principal(), user.roomId()), user.principal(), "연결");
 			}
 		} finally {
 			identityLock.unlock();
@@ -108,7 +108,7 @@ public class SessionPresenceTracker {
 		if (!(event.getUser() instanceof GatewayUser user)) {
 			return;
 		}
-		String identityKey = user.principal().identityKey();
+		String identityKey = user.getName();
 		Lock identityLock = lockFor(identityKey);
 		identityLock.lock();
 		try {
@@ -128,7 +128,7 @@ public class SessionPresenceTracker {
 				}
 			}
 			if (lastSession) {
-				notifyListeners(listener -> listener.onDisconnected(user.principal()), user.principal(), "끊김");
+				notifyListeners(listener -> listener.onDisconnected(user.principal(), user.roomId()), user.principal(), "끊김");
 			}
 		} finally {
 			identityLock.unlock();
