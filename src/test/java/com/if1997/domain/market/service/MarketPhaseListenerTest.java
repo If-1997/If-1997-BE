@@ -66,8 +66,8 @@ class MarketPhaseListenerTest {
 	}
 
 	@Test
-	@DisplayName("NEWS 단계가 시작되면 뉴스 2개가 방 전체에 정확히 1번 간다")
-	void publishesExactlyOneNewsEventWithTwoItems() {
+	@DisplayName("NEWS 단계가 시작되면 뉴스 3개가 방 전체에 정확히 1번 간다")
+	void publishesExactlyOneNewsEventWithThreeItems() {
 		MarketPhaseListener listener = listener();
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
@@ -81,8 +81,8 @@ class MarketPhaseListenerTest {
 		assertThat(newsSent.roomId()).isEqualTo(FixedRoomContext.ROOM_ID);
 		NewsPublishedPayload payload = (NewsPublishedPayload) newsSent.payload();
 		assertThat(payload.turn()).isEqualTo(1);
-		assertThat(payload.news()).hasSize(2);
-		assertThat(payload.startPrices()).hasSize(6);
+		assertThat(payload.news()).hasSize(3);
+		assertThat(payload.startPrices()).hasSize(9);
 		payload.startPrices().values().forEach(price -> assertThat(price).isGreaterThan(0L));
 	}
 
@@ -180,7 +180,7 @@ class MarketPhaseListenerTest {
 			CandlePayload payload = (CandlePayload) sent.get(week - 1).payload();
 			assertThat(payload.turn()).isEqualTo(1);
 			assertThat(payload.week()).isEqualTo(week);
-			assertThat(payload.companies()).hasSize(6);
+			assertThat(payload.companies()).hasSize(9);
 		}
 	}
 

@@ -66,9 +66,9 @@ class StatsServiceTest {
 		assertThat(stats.wins()).isEqualTo(1);
 		assertThat(stats.bestAsset()).isEqualTo(12_000_000L);
 		assertThat(stats.records()).containsExactly(
-				new RecentGameEntry(third.toString(), DAY3.toEpochMilli(), 5_000_000L, -5_000_000L, new BigDecimal("-50.00"), 2, Outcome.BARELY),
-				new RecentGameEntry(second.toString(), DAY2.toEpochMilli(), 2_000_000L, -8_000_000L, new BigDecimal("-80.00"), 3, Outcome.BANKRUPT),
-				new RecentGameEntry(first.toString(), DAY1.toEpochMilli(), 12_000_000L, 2_000_000L, new BigDecimal("20.00"), 1, Outcome.SURVIVED));
+				new RecentGameEntry(third.toString(), DAY3.toEpochMilli(), 5_000_000L, -45_000_000L, new BigDecimal("-90.00"), 2, Outcome.BARELY),
+				new RecentGameEntry(second.toString(), DAY2.toEpochMilli(), 2_000_000L, -48_000_000L, new BigDecimal("-96.00"), 3, Outcome.BANKRUPT),
+				new RecentGameEntry(first.toString(), DAY1.toEpochMilli(), 12_000_000L, -38_000_000L, new BigDecimal("-76.00"), 1, Outcome.SURVIVED));
 	}
 
 	@Test
@@ -183,8 +183,8 @@ class StatsServiceTest {
 	@Test
 	@DisplayName("평균 수익률은 평균을 구한 뒤에만 반올림한다")
 	void roundsOnlyAfterAveraging() {
-		saved.finishedBy(ME, "회원1", GameMode.MULTI, 10_000_500L, 1, DAY2);
-		saved.finishedBy(ME, "회원1", GameMode.MULTI, 10_000_000L, 2, DAY1);
+		saved.finishedBy(ME, "회원1", GameMode.MULTI, 50_002_500L, 1, DAY2);
+		saved.finishedBy(ME, "회원1", GameMode.MULTI, 50_000_000L, 2, DAY1);
 		var stats = statsService.myStats(ME, GameMode.MULTI, 0, 1);
 		assertThat(stats.records().getFirst().returnRate()).isEqualByComparingTo("0.01");
 		assertThat(stats.averageReturn()).isEqualByComparingTo("0.00");

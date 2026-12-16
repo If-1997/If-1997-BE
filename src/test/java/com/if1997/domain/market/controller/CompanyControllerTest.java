@@ -43,10 +43,10 @@ class CompanyControllerTest {
 	}
 
 	@Test
-	void 회사_6개를_code_name_sector_debtLevel_exportLevel만_담아_돌려준다() throws Exception {
+	void 회사_9개를_code_name_sector_debtLevel_exportLevel만_담아_돌려준다() throws Exception {
 		getCompanies()
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.length()").value(6))
+				.andExpect(jsonPath("$.length()").value(9))
 				.andExpect(jsonPath("$[0].code").isNotEmpty())
 				.andExpect(jsonPath("$[0].name").isNotEmpty())
 				.andExpect(jsonPath("$[0].sector").isNotEmpty())

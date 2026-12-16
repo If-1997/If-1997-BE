@@ -52,5 +52,32 @@
     "exportLevel": "LOW",
     "basePrice": 6000,
     "volatility": "0.08"
+  },
+  {
+    "code": "GEUMGANG",
+    "name": "금강화학",
+    "sector": "CHEMICALS",
+    "debtLevel": "MEDIUM",
+    "exportLevel": "HIGH",
+    "basePrice": 50000,
+    "volatility": "0.25"
+  },
+  {
+    "code": "HANBYEOL",
+    "name": "한별조선",
+    "sector": "SHIPBUILDING",
+    "debtLevel": "HIGH",
+    "exportLevel": "HIGH",
+    "basePrice": 70000,
+    "volatility": "0.30"
+  },
+  {
+    "code": "SAEBYEOL",
+    "name": "새별증권",
+    "sector": "SECURITIES",
+    "debtLevel": "HIGH",
+    "exportLevel": "LOW",
+    "basePrice": 25000,
+    "volatility": "0.28"
   }
 ]

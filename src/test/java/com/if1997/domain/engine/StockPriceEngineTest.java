@@ -93,11 +93,12 @@ class StockPriceEngineTest {
 	}
 
 	@Test
-	void 턴마다_뉴스는_2개다() {
+	void 턴마다_뉴스는_3개다() {
+		// 이슈 #99에서 2개→3개로 늘렸다.
 		GameScript script = engine.generate(3L, 4);
 
 		for (int year = 1; year <= 10; year++) {
-			assertThat(script.news().get(year)).hasSize(2);
+			assertThat(script.news().get(year)).hasSize(3);
 		}
 	}
 
@@ -166,10 +167,14 @@ class StockPriceEngineTest {
 	}
 
 	@Test
+	@DisplayName("뜨는 업종(EXPORT/DOMESTIC/INTERNET) 구성이 9개 회사에 3/3/3으로 고르게 나뉜다 (이슈 #99)")
 	void SECTOR_뉴스는_같은_뜨는_업종의_회사_전부에_적용된다() {
-		assertThat(engine.companiesInBoomSector(BoomSector.EXPORT)).hasSize(2);
-		assertThat(engine.companiesInBoomSector(BoomSector.DOMESTIC)).hasSize(3);
-		assertThat(engine.companiesInBoomSector(BoomSector.INTERNET)).hasSize(1);
+		assertThat(engine.companiesInBoomSector(BoomSector.EXPORT))
+				.containsExactlyInAnyOrder(Company.BYEOLBIT, Company.GEUMGANG, Company.HANBYEOL);
+		assertThat(engine.companiesInBoomSector(BoomSector.DOMESTIC))
+				.containsExactlyInAnyOrder(Company.TAESAN, Company.DAON, Company.PUREUN);
+		assertThat(engine.companiesInBoomSector(BoomSector.INTERNET))
+				.containsExactlyInAnyOrder(Company.ONNURI, Company.NEULBOM, Company.SAEBYEOL);
 	}
 
 	@Test
@@ -204,7 +209,7 @@ class StockPriceEngineTest {
 		Scenario strongCrisisExportBoom = new Scenario(CrisisSeverity.STRONG, RecoverySpeed.SLOW, BoomSector.EXPORT);
 		Random unused = new Random(1L);
 
-		for (Company company : List.of(Company.NEULBOM, Company.BYEOLBIT)) {
+		for (Company company : List.of(Company.BYEOLBIT, Company.GEUMGANG, Company.HANBYEOL)) {
 			assertThat(company.boomSector()).isEqualTo(BoomSector.EXPORT);
 			double drift = engine.macroDrift(strongCrisisExportBoom, company, 1);
 			assertThat(drift).isNegative();
@@ -236,8 +241,9 @@ class StockPriceEngineTest {
 
 	@Test
 	void 부도_기준선_아래로_떨어지면_그_주부터_계속_0원이다() {
-		// 실제 검증기를 거치면 "부도 2개 이상"은 재생성으로 걸러지지만 "부도 1개"는 정상
-		// 결과로 받아들여지므로, alwaysValid로 재시도를 꺼서 부도 발생 자체만 관찰한다.
+		// 실제 검증기를 거치면 "부도 3개 이상"은 재생성으로 걸러지지만(이슈 #99에서 허용치
+		// 1→2로 상향) "부도 2개 이하"는 정상 결과로 받아들여지므로, alwaysValid로 재시도를
+		// 꺼서 부도 발생 자체만 관찰한다.
 		StockPriceEngine isolated = new StockPriceEngine(new ScenarioConfig(), FakeScenarioValidators.alwaysValid());
 
 		for (long seed = 0; seed < 300; seed++) {
@@ -281,12 +287,35 @@ class StockPriceEngineTest {
 	}
 
 	@Test
+	@DisplayName("변동성은 연 단위 값을 루트52로 나눈 주 단위 표준편차로 환산된다 (이슈 #99 — 더 이상 회사 고정값이 아니라 파라미터)")
 	void 변동성은_연_단위_값을_루트52로_나눈_주_단위_표준편차로_환산된다() {
-		for (Company company : Company.values()) {
-			double expected = company.volatility() / Math.sqrt(52);
-			assertThat(engine.weeklyVolatility(company)).isCloseTo(expected, offset(1e-12));
-			assertThat(engine.weeklyVolatility(company)).isLessThan(company.volatility());
+		for (double volatility : List.of(0.08, 0.25, 0.35, 0.45)) {
+			double expected = volatility / Math.sqrt(52);
+			assertThat(engine.weeklyVolatility(volatility)).isCloseTo(expected, offset(1e-12));
+			assertThat(engine.weeklyVolatility(volatility)).isLessThan(volatility);
 		}
+	}
+
+	@Test
+	@DisplayName("drawVolatility는 [0.25, 0.45] 범위 안에서만 값을 돌려준다 (이슈 #99, 신규)")
+	void drawVolatility는_설정_범위_안에서만_값을_돌려준다() {
+		Random rng = new Random(2026L);
+		for (int i = 0; i < 10_000; i++) {
+			double volatility = engine.drawVolatility(rng);
+			assertThat(volatility).isGreaterThanOrEqualTo(0.25).isLessThan(0.45);
+		}
+	}
+
+	@Test
+	@DisplayName("drawVolatility는 같은 스트림에서 연달아 뽑아도 회사마다 서로 다른 값이 나온다 (독립성, 이슈 #99)")
+	void drawVolatility는_회사마다_서로_다른_값을_돌려준다() {
+		Random rng = new Random(2026L);
+		Set<Double> values = new HashSet<>();
+		for (Company company : Company.values()) {
+			values.add(engine.drawVolatility(rng));
+		}
+
+		assertThat(values).hasSize(Company.values().length);
 	}
 
 	@Test
@@ -364,12 +393,13 @@ class StockPriceEngineTest {
 		double[] withShock = new double[520];
 		double shockAtWeek100 = 0.02; // 캡(±30%)에 안 걸리는 작은 값
 		withShock[99] = shockAtWeek100; // 100주차(인덱스99)에만 직접 넣음
-		StockPriceEngine.SurgeSchedule noSurge = new StockPriceEngine.SurgeSchedule(new double[520], new double[520]);
+		StockPriceEngine.EventSchedule noSpike = new StockPriceEngine.EventSchedule(new double[520], new double[520]);
+		double volatility = 0.15;
 
 		StockPriceEngine.CandleResult baselineResult =
-				engine.generateCandles(new Random(42L), scenario, company, baseline, noSurge);
+				engine.generateCandles(new Random(42L), scenario, company, baseline, noSpike, noSpike, volatility);
 		StockPriceEngine.CandleResult shockedResult =
-				engine.generateCandles(new Random(42L), scenario, company, withShock, noSurge);
+				engine.generateCandles(new Random(42L), scenario, company, withShock, noSpike, noSpike, volatility);
 
 		Candle baseWeek100 = baselineResult.candles().get(99);
 		Candle shockedWeek100 = shockedResult.candles().get(99);
@@ -465,12 +495,11 @@ class StockPriceEngineTest {
 			totalAttempts += counting.callCount;
 		}
 
-		// 이슈 #81에서 검증 실패의 지배적 원인이던 "소문 방향 충돌" 규칙을 삭제했다 — 남은 규칙
-		// (회복·부도개수)은 원래도 거의 걸리지 않아, 실측(seed 2,000개 기준) 평균 1.005회·
-		// 최댓값 2회로 사실상 거의 항상 첫 시도에 통과한다. 10이면 이미 심각한 회귀라고 볼 수
-		// 있는 여유 있는 상한.
+		// 이슈 #99(회사 9개, 변동성 상승, 돌발 급락 추가, 부도 허용 2개)로 재시도율이 이슈 #81
+		// 기준(평균 1.005회)보다 늘 수 있어, 상한을 20으로 넉넉하게 뒀다 — 그래도 이 상한을
+		// 넘으면 심각한 회귀로 본다.
 		double averageAttempts = (double) totalAttempts / seedCount;
-		assertThat(averageAttempts).isLessThan(10.0);
+		assertThat(averageAttempts).isLessThan(20.0);
 	}
 
 	@Test
@@ -666,9 +695,21 @@ class StockPriceEngineTest {
 		return total;
 	}
 
+	/** 그 해(52주) 안의 모든 값을 합친다 — 발동한 해라면 그 해 단 하나의 사건(기간이 매번
+	 * 달라지므로)의 전체 크기(=magnitude)와 같아진다. 발동 안 한 해면 0. */
+	private double sumInYear(double[] portion, int yearStartIndex) {
+		double sum = 0.0;
+		for (int w = yearStartIndex; w < yearStartIndex + 52; w++) {
+			sum += portion[w];
+		}
+		return sum;
+	}
+
 	@Test
-	@DisplayName("drawSurges는 발동확률·크기범위·거품확률이 설정값에 통계적으로 가깝다 (이슈 #81, 신규)")
+	@DisplayName("drawSurges는 발동확률·크기범위·거품확률이 설정값에 통계적으로 가깝다 (이슈 #81/#99)")
 	void drawSurges는_발동확률_크기범위_거품확률이_설정값에_가깝다() {
+		// BYEOLBIT은 EXPORT 소속으로 남아 있어 "호황" 예시로 계속 쓸 수 있다(NEULBOM은 이슈
+		// #99에서 INTERNET으로 재배치됨).
 		Scenario scenario = new Scenario(CrisisSeverity.NORMAL, RecoverySpeed.FAST, BoomSector.EXPORT);
 		Random rng = new Random(321L);
 		int trials = 2_000;
@@ -679,63 +720,199 @@ class StockPriceEngineTest {
 		int normalBubbleYears = 0;
 		double minMagnitude = Double.MAX_VALUE;
 		double maxMagnitude = -Double.MAX_VALUE;
+		double surgeMin = StrictMath.log(1.5);
+		double surgeMax = StrictMath.log(2.5);
 
 		for (int i = 0; i < trials; i++) {
-			StockPriceEngine.SurgeSchedule boom = engine.drawSurges(rng, scenario, Company.NEULBOM); // EXPORT, 뜨는 업종과 일치
-			StockPriceEngine.SurgeSchedule normal = engine.drawSurges(rng, scenario, Company.PUREUN); // DOMESTIC, 불일치
+			StockPriceEngine.EventSchedule boom = engine.drawSurges(rng, scenario, Company.BYEOLBIT); // EXPORT, 뜨는 업종과 일치
+			StockPriceEngine.EventSchedule normal = engine.drawSurges(rng, scenario, Company.PUREUN); // DOMESTIC, 불일치
 
 			for (int year = 1; year <= 10; year++) {
 				int start = (year - 1) * 52;
-				double boomWeeklyMagnitude = maxAbsValueInYear(boom.surgePortion(), start);
-				if (boomWeeklyMagnitude != 0.0) {
+				double boomMagnitude = sumInYear(boom.portion(), start);
+				if (boomMagnitude != 0.0) {
 					boomActiveYears++;
-					if (maxAbsValueInYear(boom.bubblePortion(), start) != 0.0) {
+					if (sumInYear(boom.bubblePortion(), start) != 0.0) {
 						boomBubbleYears++;
 					}
-					double total = boomWeeklyMagnitude * 8;
-					minMagnitude = Math.min(minMagnitude, total);
-					maxMagnitude = Math.max(maxMagnitude, total);
+					minMagnitude = Math.min(minMagnitude, boomMagnitude);
+					maxMagnitude = Math.max(maxMagnitude, boomMagnitude);
 				}
-				if (maxAbsValueInYear(normal.surgePortion(), start) != 0.0) {
+				double normalMagnitude = sumInYear(normal.portion(), start);
+				if (normalMagnitude != 0.0) {
 					normalActiveYears++;
-					if (maxAbsValueInYear(normal.bubblePortion(), start) != 0.0) {
+					if (sumInYear(normal.bubblePortion(), start) != 0.0) {
 						normalBubbleYears++;
 					}
+					minMagnitude = Math.min(minMagnitude, normalMagnitude);
+					maxMagnitude = Math.max(maxMagnitude, normalMagnitude);
 				}
 			}
 		}
 
 		double boomActivationRatio = (double) boomActiveYears / (trials * 10);
 		double normalActivationRatio = (double) normalActiveYears / (trials * 10);
-		assertThat(boomActivationRatio).isCloseTo(0.05, offset(0.01));
-		assertThat(normalActivationRatio).isCloseTo(0.02, offset(0.01));
+		assertThat(boomActivationRatio).isCloseTo(0.08, offset(0.01));
+		assertThat(normalActivationRatio).isCloseTo(0.04, offset(0.01));
 
 		double boomBubbleRatio = (double) boomBubbleYears / boomActiveYears;
 		double normalBubbleRatio = (double) normalBubbleYears / normalActiveYears;
 		assertThat(boomBubbleRatio).isCloseTo(0.4, offset(0.05));
 		assertThat(normalBubbleRatio).isCloseTo(0.7, offset(0.05));
 
-		assertThat(minMagnitude).isGreaterThanOrEqualTo(0.35 - 1e-9);
-		assertThat(maxMagnitude).isLessThanOrEqualTo(0.80 + 1e-9);
+		assertThat(minMagnitude).isGreaterThanOrEqualTo(surgeMin - 1e-9);
+		assertThat(maxMagnitude).isLessThanOrEqualTo(surgeMax + 1e-9);
 	}
 
-	/** 그 해(52주) 안에서 절댓값이 가장 큰 값을 돌려준다 — 급등 활성 여부·크기를 윈도우 안
-	 * 어느 주에서 터졌는지 모를 때도(시작 주가 매번 랜덤이라) 그 해 하나의 값으로 판정하기 위함이다. */
-	private double maxAbsValueInYear(double[] portion, int yearStartIndex) {
-		double max = 0.0;
-		for (int w = yearStartIndex; w < yearStartIndex + 52; w++) {
-			if (Math.abs(portion[w]) > Math.abs(max)) {
-				max = portion[w];
+	@Test
+	@DisplayName("drawCrashes는 발동확률·크기범위·거품확률이 설정값에 통계적으로 가깝다 (이슈 #99, 신규)")
+	void drawCrashes는_발동확률_크기범위_거품확률이_설정값에_가깝다() {
+		Scenario scenario = new Scenario(CrisisSeverity.NORMAL, RecoverySpeed.FAST, BoomSector.EXPORT);
+		Random rng = new Random(654L);
+		int trials = 2_000;
+
+		int boomActiveYears = 0;
+		int boomBubbleYears = 0;
+		int normalActiveYears = 0;
+		int normalBubbleYears = 0;
+		double minMagnitude = Double.MAX_VALUE;
+		double maxMagnitude = -Double.MAX_VALUE;
+		double crashLower = StrictMath.log(0.45);
+		double crashUpper = StrictMath.log(0.75);
+
+		for (int i = 0; i < trials; i++) {
+			StockPriceEngine.EventSchedule boom = engine.drawCrashes(rng, scenario, Company.BYEOLBIT); // EXPORT, 호황(발동확률 더 낮음)
+			StockPriceEngine.EventSchedule normal = engine.drawCrashes(rng, scenario, Company.PUREUN); // DOMESTIC, 일반(발동확률 더 높음)
+
+			for (int year = 1; year <= 10; year++) {
+				int start = (year - 1) * 52;
+				double boomMagnitude = sumInYear(boom.portion(), start);
+				if (boomMagnitude != 0.0) {
+					boomActiveYears++;
+					if (sumInYear(boom.bubblePortion(), start) != 0.0) {
+						boomBubbleYears++;
+					}
+					minMagnitude = Math.min(minMagnitude, boomMagnitude);
+					maxMagnitude = Math.max(maxMagnitude, boomMagnitude);
+				}
+				double normalMagnitude = sumInYear(normal.portion(), start);
+				if (normalMagnitude != 0.0) {
+					normalActiveYears++;
+					if (sumInYear(normal.bubblePortion(), start) != 0.0) {
+						normalBubbleYears++;
+					}
+					minMagnitude = Math.min(minMagnitude, normalMagnitude);
+					maxMagnitude = Math.max(maxMagnitude, normalMagnitude);
+				}
 			}
 		}
-		return max;
+
+		// 급락은 급등과 반대로 호황 기업의 발동확률(1%)이 일반 기업(4%)보다 낮다.
+		double boomActivationRatio = (double) boomActiveYears / (trials * 10);
+		double normalActivationRatio = (double) normalActiveYears / (trials * 10);
+		assertThat(boomActivationRatio).isCloseTo(0.01, offset(0.005));
+		assertThat(normalActivationRatio).isCloseTo(0.04, offset(0.01));
+
+		double boomBubbleRatio = (double) boomBubbleYears / boomActiveYears;
+		double normalBubbleRatio = (double) normalBubbleYears / normalActiveYears;
+		assertThat(boomBubbleRatio).isCloseTo(0.4, offset(0.08));
+		assertThat(normalBubbleRatio).isCloseTo(0.7, offset(0.05));
+
+		// 급락 크기는 전부 음수(-25%~-55%에 대응하는 로그수익률)다.
+		assertThat(maxMagnitude).isLessThanOrEqualTo(crashUpper + 1e-9);
+		assertThat(minMagnitude).isGreaterThanOrEqualTo(crashLower - 1e-9);
+	}
+
+	@Test
+	@DisplayName("돌발 급등/급락 기간은 4~8주 사이에서 매번 달라진다 (고정 8주가 아님, 이슈 #99)")
+	void 돌발_급등_기간은_4에서_8주_사이에서_매번_달라진다() {
+		// 발동 확률이 100%에 가깝도록 EXPORT+호황 조합(8%)에서 충분히 많은 해를 굴려 관측한다.
+		Scenario scenario = new Scenario(CrisisSeverity.NORMAL, RecoverySpeed.FAST, BoomSector.EXPORT);
+		Random rng = new Random(2027L);
+		Set<Integer> observedDurations = new HashSet<>();
+
+		for (int i = 0; i < 2_000 && observedDurations.size() < 5; i++) {
+			StockPriceEngine.EventSchedule schedule = engine.drawSurges(rng, scenario, Company.BYEOLBIT);
+			for (int year = 1; year <= 10; year++) {
+				int start = (year - 1) * 52;
+				int duration = 0;
+				for (int w = start; w < start + 52; w++) {
+					if (schedule.portion()[w] != 0.0) {
+						duration++;
+					}
+				}
+				if (duration > 0) {
+					observedDurations.add(duration);
+				}
+			}
+		}
+
+		assertThat(observedDurations).containsExactlyInAnyOrder(4, 5, 6, 7, 8);
+	}
+
+	@Test
+	@DisplayName("급등과 급락이 같은 주에 겹치면 gap이 선형으로 합산된다 (이슈 #99)")
+	void 급등과_급락이_겹치면_gap이_선형으로_합산된다() {
+		Scenario scenario = new Scenario(CrisisSeverity.NORMAL, RecoverySpeed.FAST, BoomSector.DOMESTIC);
+		Company company = Company.PUREUN;
+		double[] zeroShocks = new double[520];
+		double volatility = 0.01;
+
+		double surgeMagnitude = 0.56;
+		double[] surgePortion = new double[520];
+		double[] surgeBubble = new double[520];
+		for (int week = 1; week <= 8; week++) {
+			surgePortion[week - 1] = surgeMagnitude / 8;
+			surgeBubble[week - 1] = surgeMagnitude / 8;
+		}
+		StockPriceEngine.EventSchedule surgeOnly = new StockPriceEngine.EventSchedule(surgePortion, surgeBubble);
+
+		double crashMagnitude = -0.30;
+		double[] crashPortion = new double[520];
+		double[] crashBubble = new double[520];
+		for (int week = 1; week <= 8; week++) {
+			crashPortion[week - 1] = crashMagnitude / 8;
+			crashBubble[week - 1] = crashMagnitude / 8;
+		}
+		StockPriceEngine.EventSchedule crashOnly = new StockPriceEngine.EventSchedule(crashPortion, crashBubble);
+		StockPriceEngine.EventSchedule noSpike = new StockPriceEngine.EventSchedule(new double[520], new double[520]);
+
+		long seed = 4242L;
+		StockPriceEngine.CandleResult baseline = engine.generateCandles(new Random(seed), scenario, company,
+				zeroShocks, noSpike, noSpike, volatility);
+		StockPriceEngine.CandleResult surgeOnlyResult = engine.generateCandles(new Random(seed), scenario, company,
+				zeroShocks, surgeOnly, noSpike, volatility);
+		StockPriceEngine.CandleResult crashOnlyResult = engine.generateCandles(new Random(seed), scenario, company,
+				zeroShocks, noSpike, crashOnly, volatility);
+		StockPriceEngine.CandleResult bothResult = engine.generateCandles(new Random(seed), scenario, company,
+				zeroShocks, surgeOnly, crashOnly, volatility);
+
+		// 급등/급락이 전혀 없는 기준선 대비 "증분" 로그수익률을 비교한다 — 추세·노이즈
+		// 항(macroDrift, weeklyVolatility*epsilon)은 네 실행 모두 같은 seed라 동일하므로
+		// 기준선을 빼면 사라지고, 돌발 효과만 남아야 gap 선형 결합을 정확히 검증할 수 있다
+		// (기준선을 빼지 않고 두 로그수익률을 그대로 더하면 추세·노이즈 항이 두 번 더해져
+		// 애초에 서로 같을 수 없다).
+		for (int week : List.of(4, 8, 9, 20, 100, 500)) {
+			int index = week - 1;
+			long baselineClose = baseline.candles().get(index).close();
+			long surgeOnlyClose = surgeOnlyResult.candles().get(index).close();
+			long crashOnlyClose = crashOnlyResult.candles().get(index).close();
+			long bothClose = bothResult.candles().get(index).close();
+			if (baselineClose == 0 || surgeOnlyClose == 0 || crashOnlyClose == 0 || bothClose == 0) {
+				continue; // 부도 이후는 비교 대상에서 제외
+			}
+			double surgeDelta = Math.log((double) surgeOnlyClose / baselineClose);
+			double crashDelta = Math.log((double) crashOnlyClose / baselineClose);
+			double bothDelta = Math.log((double) bothClose / baselineClose);
+			assertThat(bothDelta).isCloseTo(surgeDelta + crashDelta, offset(1e-3));
+		}
 	}
 
 	@Test
 	@DisplayName("거품 급등은 시간이 지나며 되돌아가고, 비거품 급등은 영구히 남는다 (이슈 #81, gap 감쇠)")
 	void 거품_급등은_시간이_지나며_되돌아가고_비거품은_유지된다() {
 		Scenario scenario = new Scenario(CrisisSeverity.NORMAL, RecoverySpeed.FAST, BoomSector.DOMESTIC);
-		Company company = Company.PUREUN; // 변동성이 가장 낮아(0.08) 장기 비교에서 노이즈가 작음
+		Company company = Company.PUREUN;
 		double[] zeroShocks = new double[520];
 		double magnitude = 0.56;
 		double perWeek = magnitude / 8;
@@ -745,12 +922,14 @@ class StockPriceEngineTest {
 		}
 		double[] bubblePortionActive = surgePortion.clone();
 		double[] bubblePortionNone = new double[520];
+		StockPriceEngine.EventSchedule noCrash = new StockPriceEngine.EventSchedule(new double[520], new double[520]);
 		long seed = 999L;
+		double volatility = 0.01; // 장기 비교에서 노이즈를 최소화하려고 낮은 값을 직접 넘김(이슈 #99부터 파라미터)
 
 		StockPriceEngine.CandleResult bubble = engine.generateCandles(new Random(seed), scenario, company,
-				zeroShocks, new StockPriceEngine.SurgeSchedule(surgePortion, bubblePortionActive));
+				zeroShocks, new StockPriceEngine.EventSchedule(surgePortion, bubblePortionActive), noCrash, volatility);
 		StockPriceEngine.CandleResult nonBubble = engine.generateCandles(new Random(seed), scenario, company,
-				zeroShocks, new StockPriceEngine.SurgeSchedule(surgePortion, bubblePortionNone));
+				zeroShocks, new StockPriceEngine.EventSchedule(surgePortion, bubblePortionNone), noCrash, volatility);
 
 		double deltaWeek9 = deltaLogPrice(bubble, nonBubble, 8);
 		double deltaWeek20 = deltaLogPrice(bubble, nonBubble, 19);
