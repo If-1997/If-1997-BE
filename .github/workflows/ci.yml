@@ -38,8 +38,9 @@ jobs:
         run: |
           echo "DB_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
           echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      # 프론트 이미지는 프론트 저장소의 CI에서 확인하므로 여기서는 백엔드와 DB만 띄운다.
       - name: Build image and wait until healthy
-        run: docker compose -f docker-compose.prod.yml up -d --build --wait --wait-timeout 180
+        run: docker compose -f docker-compose.prod.yml up -d --build --wait --wait-timeout 180 app
       - name: Show logs
         if: failure()
         run: docker compose -f docker-compose.prod.yml logs --no-color
