@@ -1,4 +1,4 @@
-package com.if1997.domain.chat;
+package com.if1997.domain.chat.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,6 +27,7 @@ import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.contract.room.RoomCloseListener;
 import com.if1997.domain.chat.dto.event.ChatPayload;
+import com.if1997.domain.chat.event.ChatEvents;
 import com.if1997.domain.room.invite.RandomInviteCodeGenerator;
 import com.if1997.domain.room.service.Room;
 import com.if1997.domain.room.service.RoomRegistry;

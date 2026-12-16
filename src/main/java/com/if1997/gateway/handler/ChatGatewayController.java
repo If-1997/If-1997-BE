@@ -10,7 +10,7 @@ import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.stereotype.Controller;
 
-import com.if1997.domain.chat.ChatService;
+import com.if1997.domain.chat.service.ChatService;
 import com.if1997.gateway.dto.request.ChatMessageRequest;
 import com.if1997.gateway.transport.ErrorEventSender;
 import com.if1997.gateway.transport.GatewayUser;

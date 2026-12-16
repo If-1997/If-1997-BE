@@ -15,7 +15,7 @@ import org.springframework.messaging.converter.MessageConversionException;
 
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
-import com.if1997.domain.chat.ChatService;
+import com.if1997.domain.chat.service.ChatService;
 import com.if1997.gateway.dto.request.ChatMessageRequest;
 import com.if1997.gateway.transport.ErrorEventSender;
 import com.if1997.gateway.transport.GatewayUser;

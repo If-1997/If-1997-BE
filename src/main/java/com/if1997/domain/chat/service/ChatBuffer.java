@@ -1,4 +1,4 @@
-package com.if1997.domain.chat;
+package com.if1997.domain.chat.service;
 
 import java.time.Duration;
 import java.time.Instant;

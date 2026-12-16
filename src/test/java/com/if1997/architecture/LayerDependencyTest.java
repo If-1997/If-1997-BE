@@ -9,6 +9,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.repository.Repository;
+import org.springframework.stereotype.Service;
 
 import com.if1997.domain.ledger.controller.OrderController;
 import com.if1997.domain.ledger.service.LedgerPhaseListener;
@@ -16,6 +17,11 @@ import com.if1997.domain.ledger.service.LedgerPhaseListener;
 class LayerDependencyTest {
 	private static final Set<String> INTERNAL = Set.of("GameLoopState", "LedgerState", "MarketState",
 			"GameRegistry", "RoomRegistry", "GameResultStore", "Room");
+
+	private static boolean service(JavaClass type) {
+		String pkg = type.getPackageName();
+		return pkg.endsWith(".service") || pkg.contains(".service.") || type.isAnnotatedWith(Service.class);
+	}
 
 	private static boolean repository(JavaClass type) {
 		return type.getPackageName().endsWith(".repository")
@@ -34,17 +40,24 @@ class LayerDependencyTest {
 				String target = to.getPackageName();
 				if (!target.startsWith("com.if1997.domain.")) continue;
 				boolean controller = target.endsWith(".controller");
-				boolean service = target.endsWith(".service");
+				boolean targetService = service(to);
 				if ((layer.endsWith(".controller") && (repository(to) || INTERNAL.contains(to.getSimpleName())))
-						|| (repository(from) && (service || controller))
-						|| (layer.endsWith(".service") && controller)
-						|| (layer.contains(".dto.") && (controller || repository(to)
-								|| (service && !to.isRecord() && !to.isEnum())))) {
+						|| (repository(from) && (targetService || controller))
+						|| (service(from) && controller)
+						|| ((layer.endsWith(".dto") || layer.contains(".dto.")) && (controller || repository(to)
+								|| (targetService && !to.isRecord() && !to.isEnum())))) {
 					violations.add(dependency.getDescription());
 				}
 			}
 		}
 		assertThat(violations).isEmpty();
+	}
+
+	@Test
+	@DisplayName("서비스 패키지 밖의 @Service도 계층 검사에 포함한다")
+	void recognizesServicesOutsideServicePackages() {
+		var content = DomainDependencyTest.MAIN.get(com.if1997.domain.content.ContentService.class);
+		assertThat(service(content)).isTrue();
 	}
 
 	@Test

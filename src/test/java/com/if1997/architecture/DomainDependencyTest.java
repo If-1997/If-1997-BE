@@ -21,7 +21,7 @@ class DomainDependencyTest {
 			.importPackages("com.if1997");
 
 	private static final String ROOT = "com.if1997.";
-	private static final String CHAT = ROOT + "domain.chat.ChatService";
+	private static final String CHAT = ROOT + "domain.chat.service.ChatService";
 	private static final String HANDLER = ROOT + "gateway.handler.ChatGatewayController";
 
 	@Test

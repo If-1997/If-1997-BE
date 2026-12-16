@@ -1,4 +1,4 @@
-package com.if1997.domain.chat;
+package com.if1997.domain.chat.service;
 
 import static com.if1997.global.notification.RoomNotifications.notifyRoom;
 
@@ -19,6 +19,7 @@ import com.if1997.contract.room.RoomAccess;
 import com.if1997.contract.room.RoomCloseListener;
 import com.if1997.contract.room.RoomContext;
 import com.if1997.domain.chat.dto.event.ChatPayload;
+import com.if1997.domain.chat.event.ChatEvents;
 import com.if1997.global.exception.ApiException;
 import com.if1997.global.exception.ErrorCode;
 

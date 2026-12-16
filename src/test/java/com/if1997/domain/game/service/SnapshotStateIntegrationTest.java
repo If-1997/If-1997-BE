@@ -22,7 +22,7 @@ import com.if1997.contract.model.GameRules;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.contract.room.RoomCloseListener;
-import com.if1997.domain.chat.ChatService;
+import com.if1997.domain.chat.service.ChatService;
 import com.if1997.domain.content.ContentService;
 import com.if1997.domain.engine.ScenarioConfig;
 import com.if1997.domain.engine.StockPriceEngine;
