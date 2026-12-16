@@ -1618,5 +1618,491 @@
     "strength": 3,
     "headline": "금융권 '푸른마트 발행 상품권·어음 결제 지연 사태, 유통 공룡 유동성 붕괴 조짐'",
     "body": "현금 흐름이 급격히 악화된 푸른마트가 협력업체 납품 대금과 자사 상품권 정산을 제때 이행하지 못하면서 시장에 부도설이 빠르게 퍼지고 있다. 납품업체들이 물건을 회수해 가고 채권단이 여신 회수에 나서며 회사가 최대 위기에 내몰렸다."
+  },
+  {
+    "id": "news-company-geumgang-up-1-001",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "금강화학, 범용 합성수지 내수 공급가 소폭 인상 성공",
+    "body": "금강화학이 원재료 상승분을 일부 반영해 범용 합성수지 공급 단가를 소폭 올리는 데 성공했다. 업계에서는 큰 폭은 아니지만 수익성 방어에 보탬이 될 것으로 평가했다."
+  },
+  {
+    "id": "news-company-geumgang-up-1-002",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "금강화학 여수공장 가동률 소폭 개선, 재고 부담 완화",
+    "body": "금강화학의 여수 생산라인 가동률이 전분기보다 소폭 올라서면서 그간 쌓였던 제품 재고가 서서히 줄어들고 있다. 화학업계 관계자는 완만한 수급 개선 흐름이라고 전했다."
+  },
+  {
+    "id": "news-company-geumgang-up-1-003",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "화학업계 애널리스트 '금강화학, 저가 원료 재고 효과로 하반기 마진 개선'",
+    "body": "담당 애널리스트는 금강화학이 상대적으로 저렴했던 시점에 원료를 비축해 둔 덕에 하반기 원가 부담이 다소 가벼울 것으로 내다봤다. 다만 극적인 반등보다는 점진적 개선에 가깝다는 평가다."
+  },
+  {
+    "id": "news-company-geumgang-up-2-001",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "금강화학, 동남아 합성섬유 업체와 대규모 원료 수출 계약",
+    "body": "금강화학이 동남아시아 주요 섬유업체와 1년치 합성수지 원료 공급 계약을 새로 체결했다. 수출 물량이 늘면서 여수공장 가동률이 가파르게 올라갈 전망이다."
+  },
+  {
+    "id": "news-company-geumgang-up-2-002",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "금강화학 신공정 도입으로 에틸렌 수율 큰 폭 개선",
+    "body": "금강화학이 새로 도입한 분해공정 설비가 에틸렌 수율을 눈에 띄게 끌어올린 것으로 확인됐다. 원가 경쟁력이 강화되면서 수출 채산성이 한층 좋아질 것으로 보인다."
+  },
+  {
+    "id": "news-company-geumgang-up-2-003",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "원달러 환율 상승에 금강화학 등 수출 화학주 '함박웃음'",
+    "body": "최근 가파른 환율 상승으로 수출 비중이 높은 금강화학의 채산성이 뚜렷하게 개선되고 있다. 증권가는 환율 효과가 이어지는 한 실적 모멘텀도 당분간 유지될 것으로 분석했다."
+  },
+  {
+    "id": "news-company-geumgang-up-3-001",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "[속보] 금강화학, 중동 국영 석유화학사와 10년 장기 원료 공급 메가딜",
+    "body": "금강화학이 중동 국영 석유화학 업체와 사상 최대 규모의 장기 원료 공급 계약을 체결했다고 공시했다. 계약 규모가 회사 연매출을 훌쩍 뛰어넘어 화학업계 전체가 술렁이고 있다."
+  },
+  {
+    "id": "news-company-geumgang-up-3-002",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "금강화학 신소재 특허 해외 대형 완성차업체 전량 채택",
+    "body": "금강화학이 독자 개발한 경량 복합소재가 해외 유수 완성차업체의 신차종에 전량 채택됐다는 소식이 전해졌다. 단일 수주로는 이례적인 규모라 회사 밸류에이션 자체가 다시 쓰일 것이라는 전망이 나온다."
+  },
+  {
+    "id": "news-company-geumgang-up-3-003",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "증권가 '금강화학, 환율·수주 쌍끌이로 사상 최대 실적 확실시'",
+    "body": "주요 증권사들이 일제히 금강화학의 목표주가를 상향 조정하며 사상 최대 분기 실적을 예고했다. 수출 호조와 환율 수혜가 겹치면서 외국인·기관의 매수세가 폭발적으로 몰리고 있다."
+  },
+  {
+    "id": "news-company-geumgang-down-1-001",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "금강화학, 나프타 가격 소폭 상승에 원가 부담 커져",
+    "body": "국제 나프타 가격이 조금씩 오르면서 금강화학의 원가 부담도 덩달아 늘어나는 모습이다. 업계에서는 당장 큰 타격은 아니지만 추세가 이어지면 마진이 깎일 수 있다고 우려했다."
+  },
+  {
+    "id": "news-company-geumgang-down-1-002",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "금강화학 여수공장 정기보수로 가동률 일시 저하",
+    "body": "금강화학이 예정된 설비 정기보수에 들어가면서 이번 분기 생산량이 소폭 줄어들 전망이다. 회사 측은 계획된 일정이라 실적에 미치는 영향은 제한적이라고 설명했다."
+  },
+  {
+    "id": "news-company-geumgang-down-1-003",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "화학업계 '금강화학, 범용제품 수요 둔화로 재고 소폭 증가'",
+    "body": "범용 합성수지 수요가 주춤하면서 금강화학의 제품 재고가 조금씩 쌓이고 있는 것으로 나타났다. 담당 연구원은 아직 추세적인 수요 둔화로 보기는 이르다고 평가했다."
+  },
+  {
+    "id": "news-company-geumgang-down-2-001",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "원화 강세에 금강화학 수출 채산성 비상",
+    "body": "최근 원화 가치가 가파르게 오르면서 수출 비중이 높은 금강화학의 채산성에 경고등이 켜졌다. 회사 측은 환헤지 비중을 늘리는 방안을 검토 중이라고 밝혔다."
+  },
+  {
+    "id": "news-company-geumgang-down-2-002",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "금강화학, 동남아 거래처 대금 결제 지연 통보",
+    "body": "금강화학의 주요 동남아 수출 거래처 한 곳이 외환 사정 악화로 대금 결제를 미루겠다고 통보해 온 것으로 알려졌다. 회사는 전체 매출에서 차지하는 비중은 크지 않다고 선을 그었다."
+  },
+  {
+    "id": "news-company-geumgang-down-2-003",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "증권가 '금강화학, 나프타 원가 급등으로 분기 마진 악화 불가피'",
+    "body": "국제 나프타 가격이 단기간에 크게 오르면서 금강화학의 원가 부담이 눈에 띄게 늘어났다는 분석이 나왔다. 증권사들은 제품가 인상이 더뎌 당분간 마진 압박이 이어질 것으로 전망했다."
+  },
+  {
+    "id": "news-company-geumgang-down-3-001",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "[속보] 금강화학, 여수공장 대형 설비 사고로 가동 전면 중단",
+    "body": "금강화학 여수 생산단지에서 대형 설비 사고가 발생해 주요 라인 가동이 전면 중단됐다. 복구까지 상당한 시일이 걸릴 것으로 알려지며 수출 계약 이행에도 비상이 걸렸다."
+  },
+  {
+    "id": "news-company-geumgang-down-3-002",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "금강화학 주거래은행, 추가 여신 한도 전격 축소",
+    "body": "금강화학의 주거래은행이 업황 악화를 이유로 추가 여신 한도를 큰 폭으로 줄이기로 결정했다. 단기 자금 조달에 어려움을 겪으면서 회사 안팎에서 유동성 우려가 커지고 있다."
+  },
+  {
+    "id": "news-company-geumgang-down-3-003",
+    "target": "COMPANY",
+    "targetId": "GEUMGANG",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "해외 대형 바이어, 금강화학과의 장기 공급계약 전격 해지",
+    "body": "금강화학의 최대 수출 거래선이던 해외 바이어가 품질 문제를 들어 장기 공급계약을 일방적으로 해지했다고 통보했다. 매출 공백이 상당할 것으로 예상되며 화학업계 전체가 충격에 빠졌다."
+  },
+  {
+    "id": "news-company-hanbyeol-up-1-001",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "한별조선, 중형 벌크선 2척 신규 수주",
+    "body": "한별조선이 동남아 선사로부터 중형 벌크선 2척을 신규 수주했다고 밝혔다. 큰 규모는 아니지만 올해 들어 첫 수주라 도크 공백을 메우는 데 도움이 될 전망이다."
+  },
+  {
+    "id": "news-company-hanbyeol-up-1-002",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "한별조선 울산 도크 가동률 소폭 반등",
+    "body": "한별조선의 울산 조선소 도크 가동률이 전분기보다 소폭 올라선 것으로 나타났다. 회사 측은 기존 수주 물량의 건조가 본궤도에 오른 영향이라고 설명했다."
+  },
+  {
+    "id": "news-company-hanbyeol-up-1-003",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "조선업계 '한별조선, 강재 가격 안정으로 원가 부담 다소 완화'",
+    "body": "국제 후판 가격이 진정세를 보이면서 한별조선의 건조 원가 부담도 소폭 가벼워졌다는 분석이 나왔다. 업계 관계자는 추세적 개선인지는 더 지켜봐야 한다고 덧붙였다."
+  },
+  {
+    "id": "news-company-hanbyeol-up-2-001",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "한별조선, 유럽 선사와 대형 컨테이너선 4척 계약 체결",
+    "body": "한별조선이 유럽 선사로부터 대형 컨테이너선 4척을 한꺼번에 수주하는 데 성공했다. 수주 잔량이 눈에 띄게 늘면서 도크 가동률도 당분간 고공행진할 전망이다."
+  },
+  {
+    "id": "news-company-hanbyeol-up-2-002",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "한별조선, 신공법 적용해 LNG선 건조기간 단축 성공",
+    "body": "한별조선이 새로 도입한 블록 건조 공법으로 LNG선 건조기간을 크게 줄이는 데 성공했다고 발표했다. 생산성 향상으로 추가 수주 경쟁력도 한층 높아졌다는 평가다."
+  },
+  {
+    "id": "news-company-hanbyeol-up-2-003",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "환율 상승에 한별조선 등 수출 조선주 수주 채산성 '쑥쑥'",
+    "body": "가파른 환율 상승으로 달러 결제 비중이 높은 한별조선의 수주 채산성이 눈에 띄게 좋아지고 있다. 증권가는 기존 수주분의 환산 매출도 함께 늘어날 것으로 분석했다."
+  },
+  {
+    "id": "news-company-hanbyeol-up-3-001",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "[속보] 한별조선, 중동 국영 선사와 사상 최대 규모 초대형 유조선 일괄 수주",
+    "body": "한별조선이 중동 국영 선사로부터 초대형 유조선 다수를 일괄 수주하는 사상 최대 계약을 따냈다고 공시했다. 수주 잔고가 단숨에 몇 년 치 물량으로 불어나며 조선업계가 들썩이고 있다."
+  },
+  {
+    "id": "news-company-hanbyeol-up-3-002",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "한별조선 독자 설계 쇄빙 LNG선, 세계 최초 발주 싹쓸이",
+    "body": "한별조선이 독자 개발한 쇄빙 LNG선 설계가 해외 선사들의 전폭적인 지지를 얻어 관련 발주를 싹쓸이했다는 소식이 전해졌다. 기술 격차를 앞세운 수주 낭보에 주가가 들썩일 것으로 보인다."
+  },
+  {
+    "id": "news-company-hanbyeol-up-3-003",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "증권가 '한별조선, 수주 잔고 사상 최대로 밸류에이션 재평가 불가피'",
+    "body": "주요 증권사들이 한별조선의 수주 잔고가 사상 최대치를 경신했다며 목표주가를 일제히 큰 폭으로 올려 잡았다. 환율 수혜까지 겹쳐 당분간 실적 고공행진이 이어질 것이라는 평가다."
+  },
+  {
+    "id": "news-company-hanbyeol-down-1-001",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "한별조선, 후판 가격 소폭 인상에 원가 부담 증가",
+    "body": "국제 후판 가격이 다시 오름세로 돌아서면서 한별조선의 건조 원가 부담도 소폭 늘어났다. 회사 측은 기존 수주분 손익에는 제한적인 영향이라고 설명했다."
+  },
+  {
+    "id": "news-company-hanbyeol-down-1-002",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "한별조선 울산 도크, 일부 공정 지연으로 인도 일정 소폭 미뤄져",
+    "body": "한별조선이 건조 중이던 선박 일부의 인도 일정이 공정 지연으로 소폭 늦춰질 것으로 알려졌다. 회사는 위약금 발생 가능성은 크지 않다고 밝혔다."
+  },
+  {
+    "id": "news-company-hanbyeol-down-1-003",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "조선업계 '한별조선, 신규 수주 문의 다소 주춤'",
+    "body": "최근 글로벌 해운 시황이 주춤하면서 한별조선에 들어오는 신규 수주 문의도 다소 줄어든 것으로 전해졌다. 업계에서는 일시적 조정일 가능성이 크다고 봤다."
+  },
+  {
+    "id": "news-company-hanbyeol-down-2-001",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "한별조선, 해외 선사 발주 취소 통보로 수주 잔고 축소",
+    "body": "한별조선이 건조 예정이던 선박 일부에 대해 해외 선사로부터 발주 취소 통보를 받았다고 공시했다. 해당 선사의 자금 사정 악화가 원인으로 알려지며 수주 잔고에 타격이 불가피해졌다."
+  },
+  {
+    "id": "news-company-hanbyeol-down-2-002",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "한별조선, 부채비율 과다로 신용등급 하향 검토 대상 올라",
+    "body": "국내 신용평가사가 한별조선의 높은 부채비율을 문제 삼아 신용등급을 하향 검토 대상에 올렸다. 회사 측은 선수금 비중이 높아 실질 부담은 크지 않다고 해명했다."
+  },
+  {
+    "id": "news-company-hanbyeol-down-2-003",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "증권가 '한별조선, 강재값 급등으로 기존 수주분 수익성 악화 우려'",
+    "body": "국제 후판 가격이 단기간에 크게 뛰면서 한별조선이 이미 수주해 둔 물량의 수익성이 나빠질 것이라는 분석이 나왔다. 고정가 계약 비중이 높아 원가 상승분을 전가하기 어렵다는 점이 부담 요인으로 꼽힌다."
+  },
+  {
+    "id": "news-company-hanbyeol-down-3-001",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "[속보] 한별조선, 대형 선수금환급보증 문제로 발주처와 분쟁",
+    "body": "한별조선이 건조 지연을 이유로 대형 선수금환급보증 집행을 요구받으며 해외 발주처와 법적 분쟁에 휘말렸다. 거액의 환급 가능성이 불거지며 회사 유동성에 비상이 걸렸다."
+  },
+  {
+    "id": "news-company-hanbyeol-down-3-002",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "한별조선 주거래은행, 추가 자금 지원 '불가' 통보",
+    "body": "한별조선의 주거래은행이 과도한 부채비율을 이유로 추가 자금 지원이 어렵다는 입장을 전달한 것으로 알려졌다. 협력업체들 사이에서는 임금 체불 우려까지 번지고 있다."
+  },
+  {
+    "id": "news-company-hanbyeol-down-3-003",
+    "target": "COMPANY",
+    "targetId": "HANBYEOL",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "해외 대형 선사, 한별조선과의 초대형 수주 계약 전격 파기",
+    "body": "한별조선과 초대형 컨테이너선 계약을 맺었던 해외 대형 선사가 자금난을 이유로 계약을 전격 파기했다고 통보했다. 조선업계 전체가 술렁이는 가운데 한별조선의 수주 잔고에 큰 구멍이 났다."
+  },
+  {
+    "id": "news-company-saebyeol-up-1-001",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "새별증권, 객장 방문 고객 소폭 증가세",
+    "body": "새별증권 주요 지점의 객장 방문 고객이 완만하게 늘어나고 있는 것으로 나타났다. 회사 측은 저가 매수 문의가 조금씩 살아나는 분위기라고 전했다."
+  },
+  {
+    "id": "news-company-saebyeol-up-1-002",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "새별증권, 위탁수수료 수입 전분기 대비 소폭 개선",
+    "body": "새별증권의 주식 위탁매매 수수료 수입이 전분기보다 소폭 늘어난 것으로 집계됐다. 거래대금이 서서히 회복되는 흐름이 반영된 결과로 풀이된다."
+  },
+  {
+    "id": "news-company-saebyeol-up-1-003",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "증권업계 '새별증권, 리서치센터 인력 보강으로 커버리지 확대'",
+    "body": "새별증권이 리서치센터 애널리스트를 소폭 충원하며 기업 분석 커버리지를 넓히고 있다. 업계에서는 영업력 강화를 위한 꾸준한 투자로 평가했다."
+  },
+  {
+    "id": "news-company-saebyeol-up-2-001",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "새별증권, 전산 주문 시스템 전면 개편... 거래량 눈에 띄게 증가",
+    "body": "새별증권이 새로 구축한 전산 주문 시스템을 선보이며 체결 속도가 크게 빨라졌다. 개인 고객들의 거래 빈도가 늘면서 위탁수수료 수입도 뚜렷하게 증가하는 추세다."
+  },
+  {
+    "id": "news-company-saebyeol-up-2-002",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "새별증권, 기관 대상 채권 중개 물량 큰 폭 확대",
+    "body": "새별증권이 기관투자자를 상대로 한 채권 중개 물량을 크게 늘리는 데 성공했다. 안정적인 수수료 기반이 넓어지면서 수익 구조도 한층 탄탄해지는 모습이다."
+  },
+  {
+    "id": "news-company-saebyeol-up-2-003",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "UP",
+    "strength": 2,
+    "headline": "새별증권, 신용융자 이용 고객 큰 폭 증가... 이자수익 호조",
+    "body": "증시에 대한 관심이 살아나며 새별증권의 신용융자 이용 고객이 눈에 띄게 늘었다. 이자수익이 큰 폭으로 늘면서 분기 실적에도 긍정적인 영향이 기대된다."
+  },
+  {
+    "id": "news-company-saebyeol-up-3-001",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "[속보] 새별증권, 전국 동시 온라인 주문 서비스 개시... 객장 몰려드는 투자자들",
+    "body": "새별증권이 업계 최초로 전국 지점 동시 온라인 주문 서비스를 선보이며 투자자들의 폭발적인 관심을 받고 있다. 가입 문의가 쇄도하면서 위탁수수료 수입이 사상 최고치를 기록할 것이라는 전망이 나온다."
+  },
+  {
+    "id": "news-company-saebyeol-up-3-002",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "새별증권, 대형 금융그룹과 지분 제휴 추진설에 주가 들썩",
+    "body": "새별증권이 대형 금융그룹과 지분 제휴를 추진 중이라는 소식이 전해지며 증권가가 술렁이고 있다. 성사될 경우 자본 확충과 영업망 확대가 동시에 이뤄질 것이라는 기대가 크다."
+  },
+  {
+    "id": "news-company-saebyeol-up-3-003",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "UP",
+    "strength": 3,
+    "headline": "증권업계 '새별증권, 거래대금 폭증에 분기 순이익 사상 최대 확실시'",
+    "body": "주요 증권사들이 새별증권의 거래대금 급증세를 근거로 분기 순이익이 사상 최대치를 기록할 것이라고 일제히 전망했다. 위탁수수료와 신용융자 이자수익이 동시에 치솟으며 실적 기대감이 최고조에 달했다."
+  },
+  {
+    "id": "news-company-saebyeol-down-1-001",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "새별증권, 객장 방문 고객 소폭 감소",
+    "body": "증시가 숨고르기에 들어가면서 새별증권 주요 지점의 객장 방문 고객이 소폭 줄어든 것으로 나타났다. 회사 측은 계절적 요인이 크다고 설명했다."
+  },
+  {
+    "id": "news-company-saebyeol-down-1-002",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "새별증권, 위탁수수료 수입 전분기 대비 소폭 둔화",
+    "body": "거래대금이 주춤하면서 새별증권의 위탁매매 수수료 수입도 소폭 둔화된 것으로 집계됐다. 업계에서는 일시적인 조정으로 보는 시각이 우세하다."
+  },
+  {
+    "id": "news-company-saebyeol-down-1-003",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "DOWN",
+    "strength": 1,
+    "headline": "증권업계 '새별증권, 신용융자 잔고 소폭 축소'",
+    "body": "새별증권의 신용융자 잔고가 전월보다 소폭 줄어든 것으로 나타났다. 회사 측은 리스크 관리 차원의 자발적 조정이라고 밝혔다."
+  },
+  {
+    "id": "news-company-saebyeol-down-2-001",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "새별증권, 신용융자 고객 반대매매 물량 큰 폭 증가",
+    "body": "증시 조정이 이어지면서 새별증권의 신용융자 고객 반대매매 물량이 크게 늘어났다. 회사 측 손실 우려와 함께 고객 이탈 가능성도 제기되고 있다."
+  },
+  {
+    "id": "news-company-saebyeol-down-2-002",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "새별증권, 콜머니 조달금리 큰 폭 상승... 수익성 압박",
+    "body": "단기자금 시장이 경색되며 새별증권의 콜머니 조달금리가 눈에 띄게 올랐다. 조달비용 부담이 커지면서 회사 수익성에도 적잖은 압박이 예상된다."
+  },
+  {
+    "id": "news-company-saebyeol-down-2-003",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "DOWN",
+    "strength": 2,
+    "headline": "증권가 '새별증권, 자기매매 손실로 분기 실적 악화 우려'",
+    "body": "주식시장 변동성이 커지면서 새별증권의 자기매매 부문에서 평가손실이 발생한 것으로 알려졌다. 증권사들은 분기 실적이 시장 기대치를 밑돌 가능성이 크다고 분석했다."
+  },
+  {
+    "id": "news-company-saebyeol-down-3-001",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "[속보] 새별증권, 대주주 자금난설에 영업정지 우려 확산",
+    "body": "새별증권 대주주 계열사의 자금난 소문이 퍼지면서 영업정지 가능성까지 거론되고 있다. 고객들의 예탁금 인출 문의가 빗발치며 회사가 비상 대응에 나섰다."
+  },
+  {
+    "id": "news-company-saebyeol-down-3-002",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "새별증권, 거액 지급보증 부실로 유동성 위기 직면",
+    "body": "새별증권이 계열사에 제공한 거액의 지급보증이 부실화되면서 심각한 유동성 위기에 처한 것으로 전해졌다. 감독당국이 긴급 점검에 나서며 투자자들의 불안이 커지고 있다."
+  },
+  {
+    "id": "news-company-saebyeol-down-3-003",
+    "target": "COMPANY",
+    "targetId": "SAEBYEOL",
+    "direction": "DOWN",
+    "strength": 3,
+    "headline": "새별증권 콜머니 조달 사실상 중단... 업계 '최악의 신용경색'",
+    "body": "새별증권이 단기자금 시장에서 콜머니 조달에 잇따라 실패하며 사실상 자금줄이 끊긴 것으로 알려졌다. 업계에서는 올해 들어 가장 심각한 신용경색 사례로 꼽으며 파장을 주시하고 있다."
   }
 ]
