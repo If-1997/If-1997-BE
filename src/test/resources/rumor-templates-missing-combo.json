@@ -1,0 +1,20 @@
+[
+  {
+    "id": "rumor-missing-001",
+    "companyCode": "NEULBOM",
+    "direction": "UP",
+    "text": "삐삐로 좋은 소식이 돈다더라 1"
+  },
+  {
+    "id": "rumor-missing-002",
+    "companyCode": "NEULBOM",
+    "direction": "UP",
+    "text": "삐삐로 좋은 소식이 돈다더라 2"
+  },
+  {
+    "id": "rumor-missing-003",
+    "companyCode": "NEULBOM",
+    "direction": "UP",
+    "text": "삐삐로 좋은 소식이 돈다더라 3"
+  }
+]

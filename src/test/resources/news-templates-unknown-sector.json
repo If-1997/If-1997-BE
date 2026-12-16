@@ -1,0 +1,11 @@
+[
+  {
+    "id": "news-unknown-sector-001",
+    "target": "SECTOR",
+    "targetId": "FOO",
+    "direction": "UP",
+    "strength": 1,
+    "headline": "모르는 업종, 소폭 상승",
+    "body": "테스트용으로 존재하지 않는 업종 코드다."
+  }
+]

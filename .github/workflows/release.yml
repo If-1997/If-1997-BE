@@ -1,0 +1,56 @@
+name: Release image
+
+# main에 버전 태그(v1.2.0)를 달면 같은 태그의 이미지를 GHCR에 올린다. 서버 배포는 하지 않는다.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+  packages: write
+
+# 여러 태그를 잇달아 올려도 latest가 뒤섞이지 않게 하나씩 처리한다.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/if-1997/if-1997-be
+
+jobs:
+  publish:
+    name: Publish to GHCR
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # CI를 거치지 않은 커밋이 배포되지 않게 main에 합쳐진 태그만 받는다.
+      - name: Check the tag is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::main에 없는 커밋입니다. develop을 main에 합친 뒤 main에 태그를 달아 주세요."
+            exit 1
+          fi
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # 서버와 팀원 컴퓨터의 CPU 종류가 달라도 같은 태그로 받을 수 있게 두 가지를 함께 올린다.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.ref_name }}
+            ${{ env.IMAGE }}:latest
+          # 패키지를 저장소와 연결한다.
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}

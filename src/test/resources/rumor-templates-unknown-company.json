@@ -1,0 +1,8 @@
+[
+  {
+    "id": "rumor-unknown-company-001",
+    "companyCode": "FAKECO",
+    "direction": "UP",
+    "text": "테스트용으로 존재하지 않는 회사 코드다."
+  }
+]

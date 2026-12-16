@@ -1,0 +1,7 @@
+# 이미지 빌드에 필요한 것만 넘긴다. 특히 .env가 이미지에 들어가지 않게 한다.
+*
+!gradle/
+!gradlew
+!build.gradle
+!settings.gradle
+!src/main/
