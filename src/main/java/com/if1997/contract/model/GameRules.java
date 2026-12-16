@@ -6,4 +6,7 @@ public final class GameRules {
 
 	private GameRules() {
 	}
+
+	public static final int TURNS = 10;
+	public static final int WEEKS_PER_TURN = 52;
 }

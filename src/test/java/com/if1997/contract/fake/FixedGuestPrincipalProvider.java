@@ -1,7 +1,6 @@
 package com.if1997.contract.fake;
 
-
-import com.if1997.contract.CurrentPrincipalProvider;
+import com.if1997.contract.auth.CurrentPrincipalProvider;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 

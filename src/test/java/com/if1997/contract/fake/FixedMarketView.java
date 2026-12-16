@@ -2,8 +2,7 @@ package com.if1997.contract.fake;
 
 import java.util.List;
 
-
-import com.if1997.contract.MarketView;
+import com.if1997.contract.market.MarketView;
 import com.if1997.contract.model.BoomSector;
 import com.if1997.contract.model.CrisisSeverity;
 import com.if1997.contract.model.RecoverySpeed;

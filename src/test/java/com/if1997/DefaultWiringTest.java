@@ -11,16 +11,16 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.ActiveProfiles;
 
-import com.if1997.contract.CurrentPrincipalProvider;
-import com.if1997.contract.GameScriptGenerator;
-import com.if1997.contract.LedgerView;
-import com.if1997.contract.MarketView;
-import com.if1997.contract.RoomBroadcaster;
-import com.if1997.contract.RoomSequence;
-import com.if1997.engine.StockPriceEngine;
-import com.if1997.gateway.StompRoomBroadcaster;
-import com.if1997.ledger.LedgerPhaseListener;
-import com.if1997.market.MarketPhaseListener;
+import com.if1997.contract.auth.CurrentPrincipalProvider;
+import com.if1997.contract.event.RoomBroadcaster;
+import com.if1997.contract.event.RoomSequence;
+import com.if1997.contract.game.GameScriptGenerator;
+import com.if1997.contract.ledger.LedgerView;
+import com.if1997.contract.market.MarketView;
+import com.if1997.domain.engine.StockPriceEngine;
+import com.if1997.domain.ledger.service.LedgerPhaseListener;
+import com.if1997.domain.market.service.MarketPhaseListener;
+import com.if1997.gateway.transport.StompRoomBroadcaster;
 
 /**
  * 아무 가짜도 등록하지 않고 앱을 띄우면 진짜 구현이 하나씩 연결되는지 확인한다.

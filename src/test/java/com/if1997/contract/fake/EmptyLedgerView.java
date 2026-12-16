@@ -3,8 +3,7 @@ package com.if1997.contract.fake;
 import java.util.List;
 import java.util.Map;
 
-
-import com.if1997.contract.LedgerView;
+import com.if1997.contract.ledger.LedgerView;
 import com.if1997.contract.model.Portfolio;
 import com.if1997.contract.model.Trade;
 

@@ -5,8 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-
-import com.if1997.contract.GameScriptGenerator;
+import com.if1997.contract.game.GameScriptGenerator;
 import com.if1997.contract.model.BoomSector;
 import com.if1997.contract.model.Candle;
 import com.if1997.contract.model.CrisisSeverity;
