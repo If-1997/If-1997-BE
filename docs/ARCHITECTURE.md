@@ -45,7 +45,7 @@
 
 ### 2.1 이번 개정에서 정한 사항
 
-- **패키지 수를 기능별로 다르게 둔다.** 엔진과 콘텐츠는 각각 한 패키지로 두고 채팅은 이벤트 응답만 분리한다. 인증은 HTTP 처리, 흐름 제어, 보안 구현을 구분한다. 상태와 그 상태를 직접 바꾸는 코드는 함께 둔다.
+- **패키지 수를 기능별로 다르게 둔다.** 엔진과 콘텐츠는 각각 한 패키지에 둔다. 채팅은 서비스와 방별 버퍼를 `chat.service`에 두고 이벤트 상수와 전송 데이터는 각각 `chat.event`, `chat.dto.event`로 구분한다. 인증은 HTTP 처리, 흐름 제어, 보안 구현을 구분한다. 상태와 그 상태를 직접 바꾸는 코드는 함께 둔다.
 - **계약의 역할을 좁힌다.** 이전 12개 후보는 인터페이스 10개와 데이터 타입 2개다. 세션 검증과 연결 관리를 함께 맡는 `SessionValidator`의 이름을 `SessionAccess`로 바꾸고, 방 변경 권한을 조회와 분리하기 위해 `RoomLifecycle` 인터페이스 하나를 추가한다.
 - **게이트웨이의 직접 호출 예외는 채팅 전송 한 곳이다.** 주문 컨트롤러와 같은 기능의 리스너 사이에서도 허용 메서드를 명시한다.
 - **아직 분리하지 않는 코드가 있다.** 배속·준비는 `GameLoopService`에 유지한다. 주문·장부에 단순 전달만 하는 서비스는 만들지 않는다. 이 두 판단은 별도 요구가 생길 때 다시 검토한다.
@@ -68,7 +68,7 @@
 
 ```text
 HTTP 요청 → 담당 기능의 controller → 해당 기능의 업무 처리 → 필요한 저장소
-웹소켓 채팅 → gateway.handler.ChatGatewayController → domain.chat.ChatService.send
+웹소켓 채팅 → gateway.handler.ChatGatewayController → domain.chat.service.ChatService.send
 도메인 알림 → contract.event.RoomBroadcaster → gateway의 STOMP 구현
 소셜 인증 → contract.auth.SocialIdentityClient → infrastructure.oauth의 공급자 구현
 ```
@@ -109,7 +109,7 @@ HTTP 요청 → 담당 기능의 controller → 해당 기능의 업무 처리 �
 
 | 호출자 | 허용하는 진입점 | 한계 |
 | --- | --- | --- |
-| `gateway.handler.ChatGatewayController` | `domain.chat.ChatService.send(Principal, String, String)` | 생성자 주입과 필드 보관, 해당 호출만 허용한다. 인증된 사용자·방 ID·본문을 전달하며 반환값을 가공하지 않는다. |
+| `gateway.handler.ChatGatewayController` | `domain.chat.service.ChatService.send(Principal, String, String)` | 생성자 주입과 필드 보관, 해당 호출만 허용한다. 인증된 사용자·방 ID·본문을 전달하며 반환값을 가공하지 않는다. |
 | `domain.ledger.controller.OrderController` | `domain.ledger.service.LedgerPhaseListener`의 `placeOrder`, `emergencySell`, `viewPortfolio` | 같은 기능의 기존 호출을 유지한다. 응답 변환을 위한 `OrderExecution`의 조회는 허용한다. 주차 처리 메서드와 장부 내부 상태 호출은 금지한다. |
 
 게이트웨이의 나머지 클래스는 도메인 구현을 참조할 수 없다. `WebSocketConfig`도 이 규칙에 포함된다. 공통 타입을 주입받고 등록하는 것은 허용한다. 구성·전송·세션 관련 클래스는 `gateway.transport`에, 외부 메시지를 받아 업무를 시작하는 컨트롤러는 `gateway.handler`에 둔다. `gateway` 패키지 전체나 모든 `*Service`에 예외를 주지 않는다.
@@ -203,7 +203,7 @@ HTTP 요청 → 담당 기능의 controller → 해당 기능의 업무 처리 �
   → AccountLinkService → 필요 시 AccountMergeService → DB 커밋 → 세션 정리
 ```
 
-- **닉네임** — 회원은 앞뒤 공백 제거와 NFC 정규화 후 2~12자를 검사하고, `Locale.ROOT` 소문자 키와 DB 유일성 제약으로 중복을 막는다. 기존 이름과 정규화 결과가 같으면 이전 규칙의 이름도 그대로 유지한다. 실질적 변경에만 이력과 7일 대기 기간을 적용한다. 손님은 별도 정책을 유지한다.
+- **닉네임** — 회원은 앞뒤 공백 제거와 NFC 정규화 후 2~12자를 검사하고, `Locale.ROOT` 소문자 키와 유일성 제약으로 중복을 막는다. 기존 이름과 정규화 결과가 같으면 이전 규칙의 이름도 그대로 유지한다. 실질적 변경에만 이력과 7일 대기 기간을 적용한다. 손님은 별도 정책을 유지한다.
 - **인증 증빙** — `AccountProof`는 인증 패키지 내부에 두고 `LoginFlows`에는 확인 중인 증빙 또는 변경안을 저장한다. 두 계정의 소유 확인, 현재 세션과의 연결, 5분 유효기간과 일회용 확인값을 유지한다. 회원의 내부 모델 `AccountChange`는 변경 조건만 판단한다. 브라우저에는 기존 미리보기 응답만 보낸다.
 - **최종 검증** — 두 사용자의 방 참여와 `PendingGameResults`를 확인한다. 결과 저장 중이면 확인값을 소모하기 전에 보류한다. DB 트랜잭션에서는 회원 행을 일관된 순서로 잠그고 소셜 소유 관계·마지막 로그인 수단·같은 판 참여 이력을 다시 확인한다. 닉네임·이메일 일치만으로 통합하지 않는다.
 - **저장과 세션** — 기존 `SocialMembers`에서 회원 조회·행 잠금은 `MemberRepository`, 소셜 연결 SQL은 `OAuthAccountRepository`, 이름 이력은 `NicknameHistoryRepository`로 옮긴다. 하나의 변경을 저장소별로 따로 커밋하지 않는다. 통합하면 현재 회원 이름과 게임 원본을 유지하고, 원본 계정의 세션 전부와 대표 계정의 현재 세션 외 나머지를 폐기한다. 연결 해제로 과거 통합 기록을 나누지 않는다.
@@ -304,7 +304,7 @@ testImplementation 'com.tngtech.archunit:archunit:1.5.1'
 | `DomainDependencyTest` | 3절의 패키지 허용표를 적용한다. 루트 설정은 조립만 담당한다. `contract`는 Spring·JPA·웹 API와 애플리케이션 구현을 참조하지 않는다. | `contract → global.exception`, `global → domain.auth`, `domain → gateway`, `domain → infrastructure` |
 | `DomainDependencyTest` | 게이트웨이 예외는 3.3절의 정확한 호출자와 클래스 쌍으로 제한한다. 타입 참조와 메서드 호출을 따로 검사한다. | 웹소켓 설정이 `JwtService`를 주입받거나 채팅 컨트롤러가 다른 서비스 메서드를 호출하는 경우 |
 | `LayerDependencyTest` | 컨트롤러의 저장소·내부 상태 접근, 저장소의 서비스·컨트롤러 역참조, 서비스의 컨트롤러 참조, DTO의 업무 처리 호출을 금지한다. | `StatsController → StatsQueryRepository`, 요청 DTO가 DB를 조회하는 경우 |
-| `LayerDependencyTest` | 패키지명과 저장소 애너테이션·JPA 저장소 상속을 함께 확인한다. 주문 리스너는 3.3절의 세 업무 진입점만 허용한다. | `result.persistence`에 둔 저장소가 검사에서 빠지거나 `OrderController`가 주차 처리를 직접 호출하는 경우 |
+| `LayerDependencyTest` | 서비스는 `service` 패키지와 그 하위 패키지 또는 `@Service`로 판별한다. 저장소는 패키지명과 저장소 애너테이션·JPA 저장소 상속을 함께 확인한다. 주문 리스너는 3.3절의 세 업무 진입점만 허용한다. | `result.persistence`에 둔 저장소가 검사에서 빠지거나 `OrderController`가 주차 처리를 직접 호출하는 경우 |
 
 ### 7.2 도입 시 실패를 놓치지 않는 방법
 
@@ -346,18 +346,21 @@ BE 루트에서 실행한다. 첫 두 작업으로 운영 코드와 테스트 �
 - 금액과 수량은 `long`, 수익률·비율은 기존 정밀도와 반올림 정책을 유지한다. 주문 후 현금과 원장 증감액 합계, 같은 요청 ID의 중복 반영 방지, 시드와 미래 정보 비노출을 확인한다.
 - 신규 테스트는 기존 사례를 분리하는 작업도 포함한다. 파일 수를 테스트 통과 건수로 사용하지 않는다.
 
-### 8.2 Flyway V6와 배포 전 확인
+### 8.2 Flyway V6·V7과 배포 전 확인
 
-회원 이관 파일은 **`src/main/resources/db/migration/V6__member_accounts.sql` 하나**다. V1~V5를 그대로 두고 같은 디렉터리에서 이어 실행한다. Java 마이그레이션이나 별도 Gradle 소스 경로는 사용하지 않는다.
+`src/main/resources/db/migration`에서 `V6__member_accounts.sql`로 회원을 이관하고 `V7__align_nickname_keys.sql`로 기존 회원의 닉네임 키를 보정한다. 이미 배포된 SQL V6의 체크섬은 그대로 유지한다. Java 마이그레이션이나 별도 Gradle 소스 경로는 사용하지 않는다.
 
-- 신규 DB 또는 V5까지 적용한 PostgreSQL 16 UTF-8 환경에서 실행한다. 원본 회원 번호와 소셜 식별자를 유지하고 닉네임의 NFC 정규화 키가 같은 경우 가입 시각과 회원 번호 순으로 기존 이름을 보존한다. 나머지 회원에게는 이미 사용 중인 이름을 피해서 임시 이름을 주고 이력에 기록한다.
-- H2에는 PostgreSQL의 `normalize(text)`가 없어 테스트에서만 동등한 함수를 등록한다. 테스트 DB도 운영과 같은 V1~V6 SQL을 실행한다.
+- 신규 DB 또는 V5까지 적용한 PostgreSQL 16 UTF-8 환경에서는 두 파일을 순서대로 적용한다. SQL V6까지 실행한 환경은 V7만 적용한다. 원본 회원 번호와 소셜 식별자를 유지하고 닉네임의 NFC 정규화 키가 같은 경우 가입 시각과 회원 번호 순으로 기존 이름을 보존한다. 나머지 회원에게는 이미 사용 중인 이름을 피해서 임시 이름을 주고 이력에 기록한다.
+- V7은 Java `String.strip()`과 동일한 문자 집합으로 양 끝을 정리하고 NFC로 조합한다. 앱의 `Locale.ROOT`에 대응하는 PostgreSQL ICU 중립 로케일을 사용한다. Flyway의 `nicknamecollation` 값은 `COLLATE "und-x-icu"`다. 배포 전 해당 정렬 규칙의 존재 여부와 복제본에서의 키 일치를 확인한다. JDK와 ICU 버전에 따라 일부 유니코드 문자의 처리 결과가 다를 수 있다.
+- 통합된 회원은 건너뛴다. 새로 발견한 충돌은 가입 순서로 처리하고 임시 이름을 받은 사람만 변경 이력을 추가하며 즉시 재변경할 수 있다. V6에서 이미 변경된 이름은 자동으로 되돌리지 않는다. 이관 중에는 이전 버전의 회원 쓰기를 중지한다.
+- H2 테스트에서는 ICU 정렬 구문을 비우고 `normalize(text)`를 테스트 함수로 등록한다. 테스트 DB도 운영과 같은 V1~V7 SQL을 실행한다.
 - 배포 전 대상 DB에서 아래 읽기 전용 조회로 기존 V6 적용 여부를 확인한다. 기존 Java V6가 적용된 DB에서는 Flyway의 마이그레이션 유형이 다르므로 그대로 재배포하지 않는다. 백업과 별도 복제본에서 이력 및 스키마를 검증한 후 전환 절차를 정한다. 자동 초기화, 이력 수정, 자동 repair는 수행하지 않는다.
 
 ```sql
+SELECT collname FROM pg_collation WHERE collname = 'und-x-icu';
 SELECT version, type, script, checksum, success
 FROM flyway_schema_history
-WHERE version = '6';
+WHERE version IN ('6', '7');
 ```
 
 API와 웹소켓 필드 변경, 게임 밸런스 조정, 다중 서버 전환, 저장소 분리와 배포 인프라 변경은 별도 안건으로 둔다.
@@ -379,12 +382,12 @@ API와 웹소켓 필드 변경, 게임 밸런스 조정, 다중 서버 전환, �
 | 구분 | 기존 | 신규·분리 | V6 분류 이동 | 목표 |
 | --- | ---: | ---: | ---: | ---: |
 | 운영 Java | 190 | 35 | −1 | 224 |
-| 운영 리소스 | 11 | 0 | +1 | 12 |
+| 운영 리소스 | 11 | 1 | +1 | 13 |
 | 테스트 Java와 보조 클래스 | 97 | 11 | 0 | 108 |
 | 테스트 리소스 | 16 | 0 | 0 | 16 |
-| **합계** | **314** | **46** | **0** | **360** |
+| **합계** | **314** | **47** | **0** | **361** |
 
-V6는 운영 SQL 리소스에 포함한다. 총 360개는 `src` 아래 파일만 센 수치다.
+V6와 V7은 운영 SQL 리소스에 포함한다. 총 361개는 `src` 아래 파일만 센 수치다.
 
 ```text
 If-1997-BE/
@@ -499,9 +502,11 @@ If-1997-BE/
     │   │           │   │   ├── dto/
     │   │           │   │   │   └── event/
     │   │           │   │   │       └── ChatPayload.java
-    │   │           │   │   ├── ChatBuffer.java
-    │   │           │   │   ├── ChatEvents.java
-    │   │           │   │   └── ChatService.java
+    │   │           │   │   ├── event/
+    │   │           │   │   │   └── ChatEvents.java
+    │   │           │   │   └── service/
+    │   │           │   │       ├── ChatBuffer.java
+    │   │           │   │       └── ChatService.java
     │   │           │   ├── content/
     │   │           │   │   ├── ContentService.java
     │   │           │   │   ├── NewsTemplate.java
@@ -723,7 +728,8 @@ If-1997-BE/
     │       │       ├── V3__create_game_players.sql
     │       │       ├── V4__create_trades.sql
     │       │       ├── V5__widen_users_oauth_id.sql
-    │       │       └── V6__member_accounts.sql
+    │       │       ├── V6__member_accounts.sql
+    │       │       └── + V7__align_nickname_keys.sql
     │       ├── application-local.properties
     │       ├── application-proxy.properties
     │       └── application.properties
@@ -761,7 +767,8 @@ If-1997-BE/
         │           │   │   ├── AuthSecurityTest.java
         │           │   │   └── ProxyLoginRateLimitTest.java
         │           │   ├── chat/
-        │           │   │   └── ChatServiceTest.java
+        │           │   │   └── service/
+        │           │   │       └── ChatServiceTest.java
         │           │   ├── content/
         │           │   │   └── ContentServiceTest.java
         │           │   ├── engine/

@@ -341,7 +341,7 @@ public interface SnapshotPart {
 | oauth_provider | varchar(20) | V5 대표 로그인 수단. 통합된 과거 회원은 null |
 | oauth_id | varchar(255) | 대표 식별자. 공급자와 함께 비우거나 채운다 |
 | nickname | varchar(12) | 현재 게임 이름 |
-| nickname_key | varchar(64), unique | 공백을 앞뒤에서 제거하고 NFC로 조합 후 Locale.ROOT 소문자로 비교. 통합된 과거 회원만 null |
+| nickname_key | varchar(64), unique | 앞뒤 공백을 제거하고 NFC로 조합한 뒤 Locale.ROOT 소문자로 비교. 통합된 과거 회원만 null |
 | nickname_changed_at | timestamptz | 마지막 자발적 변경 시각. 최초 null |
 | merged_into | bigint | 통합 시 대표 users.id 참조. 대표 회원은 null |
 | created_at | timestamptz | 가입 시각 |
@@ -361,10 +361,12 @@ public interface SnapshotPart {
 id(bigserial PK), user_id(bigint, users.id 참조), old_name과 new_name(varchar(12)), changed_at(timestamptz)을 보관한다.
 
 V5와 같은 경로의 SQL 마이그레이션 `src/main/resources/db/migration/V6__member_accounts.sql`은 회원 번호를 유지하고 소셜 로그인 정보를 새 테이블로 복사한다. 기존 로그인 컬럼과 유일성 제약은 보존한다. 로그인은 user_oauth_accounts 기준이다. 신규 회원은 두 곳에 함께 쓰고 해제 시 남은 수단으로 대표 키를 교체한다. 통합된 과거 회원은 키를 비우되 경기 기록은 유지한다. 이름이 겹치면 가입 시각, 회원 번호가 앞선 사람이 기존 이름을 유지한다. 나머지는 사용 중이지 않은 회원1, 회원2 등의 이름을 받고 변경 이력이 남는다. 임시 이름은 즉시 변경할 수 있다.
+
+`V7__align_nickname_keys.sql`은 SQL V6가 적용된 회원의 키를 보정한다. 앞뒤 공백은 Java `String.strip()` 기준으로 제거한다. NFC 조합 후 가입·조회·변경은 기존 `Locale.ROOT`를 유지하고 이관은 PostgreSQL의 ICU 중립 로케일 `und-x-icu`로 소문자로 변환한다. 새로 발생한 중복도 위와 같은 순서로 처리한다. 통합된 과거 회원의 키는 null로 유지한다.
 **V5에서 처음 배포할 때**
 
 1. 신규 요청을 중지하고 결과 저장이 끝난 뒤 이전 서버를 내린다. V5까지 적용됐는지 확인하고 PostgreSQL 전체 DB를 pg_dump로 백업한다. 백업에는 회원 식별자가 있으므로 접근을 제한한다.
-2. 별도 빈 DB에 백업을 복원해 회원 번호와 로그인 키, 경기·거래 건수, Flyway 버전을 대조한다. 복제본에 V6를 적용해 로그인 키 누락과 중복 이름 이력, 통계, 로그인을 확인한 뒤 실제 이관을 진행한다.
+2. 별도 빈 DB에 백업을 복원해 회원 번호와 로그인 키, 경기·거래 건수, Flyway 버전을 대조한다. 복제본에 V6와 V7을 순서대로 적용해 로그인 키 누락과 중복 이름 이력, 통계, 로그인을 확인한 뒤 실제 이관을 진행한다.
 3. 검증 전에는 쓰기를 재개하지 않는다. 문제가 생기면 별도 DB로 검증한 V5 백업과 이전 서버로 전환한다. 이전 서버와 새 서버를 동시에 쓰지 않는다. V5는 여러 로그인 수단과 통합 이력을 표현할 수 없으므로 쓰기 재개 후에는 변경분을 보존하고 후속 마이그레이션으로 복구한다. 이미 Java V6가 적용된 환경에서는 [아키텍처 명세 8.2절](./ARCHITECTURE.md#rollout)에 따라 이력을 확인하고, 검증 전에는 교체하지 않는다.
 
 **games** — 한 판. 게임이 끝나거나 중단될 때 10a 결과 저장 모듈이 한 번에 저장합니다. users는 1 인증이, games·game\_players·trades는 10a가 쓰고 10b가 읽습니다.
