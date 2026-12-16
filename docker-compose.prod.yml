@@ -98,6 +98,26 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # 12시간마다 확인해 만료가 가까운 인증서만 갱신한다. 새 인증서는 web이 1분 안에 스스로 반영한다.
+  # 처음 한 번은 직접 발급한다. 먼저 --dry-run을 붙여 시험하고, 성공하면 빼고 실행한다.
+  #   docker compose -f docker-compose.prod.yml run --rm --entrypoint certbot certbot \
+  #     certonly --webroot -w /var/www/certbot -d 도메인 --dry-run
+  certbot:
+    image: certbot/certbot:v5.12.0
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot-webroot:/var/www/certbot
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        trap exit TERM
+        while :; do
+          certbot renew --quiet
+          sleep 12h & wait $$!
+        done
+    restart: unless-stopped
+    logging: *logging
+
 networks:
   db:
     internal: true
