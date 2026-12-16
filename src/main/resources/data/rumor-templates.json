@@ -216,40 +216,40 @@
     "text": "백화점 상품권 암시장에서 푸른마트 상품권만 유독 부도 소문 때문에 액면가의 반값에도 안 팔리고 쌓여 있다더라."
   },
   {
-    "id": "rumor-geumgang-up-001",
-    "companyCode": "GEUMGANG",
+    "id": "rumor-geumbyeol-up-001",
+    "companyCode": "GEUMBYEOL",
     "direction": "UP",
-    "text": "여수공단 협력업체 사장 말로는 금강화학이 이번 달 수출선적 물량을 평소보다 훨씬 많이 잡아뒀대."
+    "text": "여수공단 협력업체 사장 말로는 금별화학이 이번 달 수출선적 물량을 평소보다 훨씬 많이 잡아뒀대."
   },
   {
-    "id": "rumor-geumgang-up-002",
-    "companyCode": "GEUMGANG",
+    "id": "rumor-geumbyeol-up-002",
+    "companyCode": "GEUMBYEOL",
     "direction": "UP",
-    "text": "증권가 사람들 얘기로는 금강화학이 중동 쪽이랑 큰 원료 공급 계약을 거의 다 매듭지었다더라."
+    "text": "증권가 사람들 얘기로는 금별화학이 중동 쪽이랑 큰 원료 공급 계약을 거의 다 매듭지었다더라."
   },
   {
-    "id": "rumor-geumgang-up-003",
-    "companyCode": "GEUMGANG",
+    "id": "rumor-geumbyeol-up-003",
+    "companyCode": "GEUMBYEOL",
     "direction": "UP",
-    "text": "여수 공단 경비 아저씨가 그러는데 금강화학 야간 출하 트럭이 요새 부쩍 늘었다던데."
+    "text": "여수 공단 경비 아저씨가 그러는데 금별화학 야간 출하 트럭이 요새 부쩍 늘었다던데."
   },
   {
-    "id": "rumor-geumgang-down-001",
-    "companyCode": "GEUMGANG",
+    "id": "rumor-geumbyeol-down-001",
+    "companyCode": "GEUMBYEOL",
     "direction": "DOWN",
-    "text": "여수공단 하청업체 쪽 얘기로는 금강화학이 다음 달 원료 발주를 눈에 띄게 줄였다더라."
+    "text": "여수공단 하청업체 쪽 얘기로는 금별화학이 다음 달 원료 발주를 눈에 띄게 줄였다더라."
   },
   {
-    "id": "rumor-geumgang-down-002",
-    "companyCode": "GEUMGANG",
+    "id": "rumor-geumbyeol-down-002",
+    "companyCode": "GEUMBYEOL",
     "direction": "DOWN",
-    "text": "은행 여신 담당자 말로는 금강화학 쪽에 추가 대출 승인이 계속 미뤄지고 있다던데."
+    "text": "은행 여신 담당자 말로는 금별화학 쪽에 추가 대출 승인이 계속 미뤄지고 있다던데."
   },
   {
-    "id": "rumor-geumgang-down-003",
-    "companyCode": "GEUMGANG",
+    "id": "rumor-geumbyeol-down-003",
+    "companyCode": "GEUMBYEOL",
     "direction": "DOWN",
-    "text": "화학단지 노조 쪽 삐삐로 도는 얘긴데 금강화학 일부 라인이 조만간 멈춘다는 말이 있다더라."
+    "text": "화학단지 노조 쪽 삐삐로 도는 얘긴데 금별화학 일부 라인이 조만간 멈춘다는 말이 있다더라."
   },
   {
     "id": "rumor-hanbyeol-up-001",

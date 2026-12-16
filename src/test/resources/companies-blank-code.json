@@ -54,8 +54,8 @@
     "volatility": "0.08"
   },
   {
-    "code": "GEUMGANG",
-    "name": "금강화학",
+    "code": "GEUMBYEOL",
+    "name": "금별화학",
     "sector": "CHEMICALS",
     "debtLevel": "MEDIUM",
     "exportLevel": "HIGH",

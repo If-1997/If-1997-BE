@@ -170,7 +170,7 @@ class StockPriceEngineTest {
 	@DisplayName("뜨는 업종(EXPORT/DOMESTIC/INTERNET) 구성이 9개 회사에 3/3/3으로 고르게 나뉜다 (이슈 #99)")
 	void SECTOR_뉴스는_같은_뜨는_업종의_회사_전부에_적용된다() {
 		assertThat(engine.companiesInBoomSector(BoomSector.EXPORT))
-				.containsExactlyInAnyOrder(Company.BYEOLBIT, Company.GEUMGANG, Company.HANBYEOL);
+				.containsExactlyInAnyOrder(Company.BYEOLBIT, Company.GEUMBYEOL, Company.HANBYEOL);
 		assertThat(engine.companiesInBoomSector(BoomSector.DOMESTIC))
 				.containsExactlyInAnyOrder(Company.TAESAN, Company.DAON, Company.PUREUN);
 		assertThat(engine.companiesInBoomSector(BoomSector.INTERNET))
@@ -209,7 +209,7 @@ class StockPriceEngineTest {
 		Scenario strongCrisisExportBoom = new Scenario(CrisisSeverity.STRONG, RecoverySpeed.SLOW, BoomSector.EXPORT);
 		Random unused = new Random(1L);
 
-		for (Company company : List.of(Company.BYEOLBIT, Company.GEUMGANG, Company.HANBYEOL)) {
+		for (Company company : List.of(Company.BYEOLBIT, Company.GEUMBYEOL, Company.HANBYEOL)) {
 			assertThat(company.boomSector()).isEqualTo(BoomSector.EXPORT);
 			double drift = engine.macroDrift(strongCrisisExportBoom, company, 1);
 			assertThat(drift).isNegative();

@@ -21,7 +21,7 @@ public enum Company {
 	DAON(BoomSector.DOMESTIC, 0.2, 0.5, 45_000L),
 	ONNURI(BoomSector.INTERNET, 0.2, 0.2, 60_000L),
 	PUREUN(BoomSector.DOMESTIC, 0.2, 0.2, 15_000L),
-	GEUMGANG(BoomSector.EXPORT, 0.8, 0.5, 50_000L),
+	GEUMBYEOL(BoomSector.EXPORT, 0.8, 0.5, 50_000L),
 	HANBYEOL(BoomSector.EXPORT, 0.8, 0.8, 70_000L),
 	SAEBYEOL(BoomSector.INTERNET, 0.2, 0.8, 25_000L);
 

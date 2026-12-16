@@ -14,7 +14,7 @@ import com.if1997.contract.model.NewsTarget;
 class ContentServiceTest {
 
 	private static final List<String> COMPANY_CODES = List.of("NEULBOM", "BYEOLBIT", "TAESAN", "DAON", "ONNURI",
-			"PUREUN", "GEUMGANG", "HANBYEOL", "SAEBYEOL");
+			"PUREUN", "GEUMBYEOL", "HANBYEOL", "SAEBYEOL");
 
 	private final ObjectMapper objectMapper = new ObjectMapper();
 
