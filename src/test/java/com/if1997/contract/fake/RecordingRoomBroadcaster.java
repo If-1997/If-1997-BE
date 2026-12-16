@@ -3,8 +3,7 @@ package com.if1997.contract.fake;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-
-import com.if1997.contract.RoomBroadcaster;
+import com.if1997.contract.event.RoomBroadcaster;
 
 /** 모듈 2 게이트웨이의 가짜 구현. 보낸 이벤트를 목록에 쌓기만 한다. 테스트에서 직접 만들어 쓴다. */
 public class RecordingRoomBroadcaster implements RoomBroadcaster {

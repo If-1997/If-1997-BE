@@ -13,8 +13,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageHeaders;
@@ -23,20 +23,21 @@ import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.util.MimeTypeUtils;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
-import org.springframework.test.context.ActiveProfiles;
 
-import com.if1997.auth.AuthCookie;
-import com.if1997.auth.JwtService;
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
-import com.if1997.room.Room;
-import com.if1997.room.RoomService;
+import com.if1997.domain.auth.security.AuthCookie;
+import com.if1997.domain.auth.security.JwtService;
+import com.if1997.domain.room.service.Room;
+import com.if1997.domain.room.service.RoomService;
+import com.if1997.gateway.transport.RecordingBroadcasterConfig;
 
 /**
  * 실제 서버에 STOMP로 연결해 채팅 입구를 확인한다 (test 프로파일, 방송기는 가짜).

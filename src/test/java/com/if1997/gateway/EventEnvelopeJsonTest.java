@@ -6,8 +6,9 @@ import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-
 import tools.jackson.databind.json.JsonMapper;
+
+import com.if1997.gateway.dto.event.EventEnvelope;
 
 /** 클라이언트로 나가는 봉투의 JSON 모양이 PRD의 {type, roomId, seq, serverTime, payload}와 같은지 확인한다. */
 class EventEnvelopeJsonTest {

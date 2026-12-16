@@ -22,20 +22,21 @@ import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
-import com.if1997.auth.AuthCookie;
-import com.if1997.auth.JwtService;
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.fake.RecordingRoomBroadcaster.Sent;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
-import com.if1997.game.GameLoopService;
-import com.if1997.room.Room;
-import com.if1997.room.RoomEvents;
-import com.if1997.room.RoomService;
-import com.if1997.room.dto.PlayerConnectionPayload;
-import com.if1997.room.dto.RoomSnapshot;
-import com.if1997.snapshot.GameStateService;
+import com.if1997.domain.auth.security.AuthCookie;
+import com.if1997.domain.auth.security.JwtService;
+import com.if1997.domain.game.service.GameLoopService;
+import com.if1997.domain.room.dto.event.PlayerConnectionPayload;
+import com.if1997.domain.room.dto.response.RoomSnapshot;
+import com.if1997.domain.room.service.Room;
+import com.if1997.domain.room.service.RoomEvents;
+import com.if1997.domain.room.service.RoomService;
+import com.if1997.domain.snapshot.service.GameStateService;
+import com.if1997.gateway.transport.RecordingBroadcasterConfig;
 
 /**
  * 실제 서버에 STOMP로 연결·해제해, 끊김·재접속이 진짜 RoomPresenceListener를 거쳐

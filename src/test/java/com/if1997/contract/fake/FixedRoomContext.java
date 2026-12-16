@@ -5,11 +5,11 @@ import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
-import com.if1997.contract.RoomContext;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.contract.model.Seat;
+import com.if1997.contract.room.RoomContext;
 
 /**
  * 모듈 3 방·대기실의 가짜 구현. 참가자 두 명이 정해진 방이다.
