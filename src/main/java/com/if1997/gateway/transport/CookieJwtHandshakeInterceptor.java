@@ -14,6 +14,7 @@ import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.server.HandshakeInterceptor;
 
 import com.if1997.contract.auth.SessionAccess;
+import com.if1997.contract.room.RoomAccess;
 
 /**
  * 핸드셰이크 때 쿠키의 JWT를 읽어 Principal을 세션 속성에 넣는다 (F2-1).
@@ -23,9 +24,12 @@ public class CookieJwtHandshakeInterceptor implements HandshakeInterceptor {
 
 	static final String PRINCIPAL_ATTRIBUTE = "if1997.principal";
 
+	static final String ROOM_ATTRIBUTE = "if1997.roomId";
 	private final SessionAccess jwtService;
+	private final RoomAccess rooms;
 
-	public CookieJwtHandshakeInterceptor(SessionAccess jwtService) {
+	public CookieJwtHandshakeInterceptor(SessionAccess jwtService, RoomAccess rooms) {
+		this.rooms = rooms;
 		this.jwtService = jwtService;
 	}
 
@@ -37,7 +41,20 @@ public class CookieJwtHandshakeInterceptor implements HandshakeInterceptor {
 			response.setStatusCode(HttpStatus.UNAUTHORIZED);
 			return false;
 		}
-		attributes.put(PRINCIPAL_ATTRIBUTE, principal.get().principal());
+		var player = principal.get().principal();
+		String roomId = request instanceof ServletServerHttpRequest servlet
+				? servlet.getServletRequest().getParameter("roomId") : null;
+		if (roomId == null) {
+			roomId = rooms.roomIdOfMember(player.identityKey()).orElse(null);
+		}
+		if (roomId != null) {
+			if (!rooms.canSubscribe(roomId, player)) {
+				response.setStatusCode(HttpStatus.FORBIDDEN);
+				return false;
+			}
+			attributes.put(ROOM_ATTRIBUTE, roomId);
+		}
+		attributes.put(PRINCIPAL_ATTRIBUTE, player);
 		attributes.put(SessionAccess.Connection.class.getName(), principal.get());
 		return true;
 	}

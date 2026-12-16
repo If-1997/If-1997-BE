@@ -46,12 +46,12 @@ class SessionPresenceTrackerTest {
 	void setUp() {
 		SessionPresenceListener listener = new SessionPresenceListener() {
 			@Override
-			public void onConnected(Principal principal) {
+			public void onConnected(Principal principal, String roomId) {
 				calls.add("connected:" + principal.id());
 			}
 
 			@Override
-			public void onDisconnected(Principal principal) {
+			public void onDisconnected(Principal principal, String roomId) {
 				calls.add("disconnected:" + principal.id());
 			}
 		};
@@ -181,12 +181,12 @@ class SessionPresenceTrackerTest {
 	void connect_keepsTracking_whenListenerThrows() {
 		SessionPresenceListener failing = new SessionPresenceListener() {
 			@Override
-			public void onConnected(Principal principal) {
+			public void onConnected(Principal principal, String roomId) {
 				throw new IllegalStateException("boom");
 			}
 
 			@Override
-			public void onDisconnected(Principal principal) {
+			public void onDisconnected(Principal principal, String roomId) {
 				calls.add("disconnected:" + principal.id());
 			}
 		};
@@ -209,12 +209,12 @@ class SessionPresenceTrackerTest {
 		CountDownLatch releaseDisconnect = new CountDownLatch(1);
 		SessionPresenceListener slowOnDisconnect = new SessionPresenceListener() {
 			@Override
-			public void onConnected(Principal principal) {
+			public void onConnected(Principal principal, String roomId) {
 				orderedCalls.add("connected:" + principal.id());
 			}
 
 			@Override
-			public void onDisconnected(Principal principal) {
+			public void onDisconnected(Principal principal, String roomId) {
 				orderedCalls.add("disconnected:" + principal.id());
 				disconnectStarted.countDown();
 				try {
@@ -249,12 +249,12 @@ class SessionPresenceTrackerTest {
 	}
 
 	private SessionConnectedEvent connected(String sessionId, Principal principal) {
-		return new SessionConnectedEvent(this, message(StompCommand.CONNECTED, sessionId), new GatewayUser(principal));
+		return new SessionConnectedEvent(this, message(StompCommand.CONNECTED, sessionId), new GatewayUser(principal, "room-1"));
 	}
 
 	private SessionDisconnectEvent disconnected(String sessionId, Principal principal) {
 		return new SessionDisconnectEvent(this, message(StompCommand.DISCONNECT, sessionId), sessionId,
-				CloseStatus.NORMAL, new GatewayUser(principal));
+				CloseStatus.NORMAL, new GatewayUser(principal, "room-1"));
 	}
 
 	private static Message<byte[]> message(StompCommand command, String sessionId) {

@@ -540,4 +540,35 @@ class RoomCleanupTest {
 
 		assertThat(closed).containsExactly(room.roomId() + ":true:true");
 	}
+
+	@Test
+	void 함께_하기_참가와_퇴장은_혼자_하기_만료를_연장하지_않는다() {
+		var user = guest("both");
+		var single = service.createRoom(user, GameMode.SINGLE);
+		markPlaying(single);
+		clock.advance(Duration.ofHours(23));
+		var multi = service.createRoom(member("host"), GameMode.MULTI);
+		service.joinByInviteCode(user, multi.inviteCode());
+		service.leave(user, multi.roomId());
+		assertThat(registry.roomIdOfMember(user.identityKey(), GameMode.SINGLE)).contains(single.roomId());
+		var joined = service.joinByInviteCode(user, multi.inviteCode());
+		clock.advance(Duration.ofHours(1));
+		assertThat(service.closeIdleSingleRooms()).isOne();
+		assertThat(registry.roomIdOfMember(user.identityKey(), GameMode.SINGLE)).isEmpty();
+		assertThat(registry.roomIdOfMember(user.identityKey(), GameMode.MULTI)).contains(multi.roomId());
+		assertThat(service.joinByInviteCode(user, multi.inviteCode())).isEqualTo(joined);
+	}
+
+	@Test
+	void 포기한_방의_뒤늦은_해제는_새_배정과_다른_모드를_보존한다() {
+		var user = member("dual");
+		var single = service.createRoom(user, GameMode.SINGLE);
+		var multi = service.createRoom(user, GameMode.MULTI);
+		service.abandon(user, single.roomId());
+		var next = service.createRoom(user, GameMode.SINGLE);
+		registry.releaseMember(user.identityKey(), GameMode.SINGLE, single.roomId());
+		assertThat(registry.roomIdOfMember(user.identityKey(), GameMode.MULTI)).contains(multi.roomId());
+		service.leave(user, multi.roomId());
+		assertThat(registry.roomIdOfMember(user.identityKey(), GameMode.SINGLE)).contains(next.roomId());
+	}
 }

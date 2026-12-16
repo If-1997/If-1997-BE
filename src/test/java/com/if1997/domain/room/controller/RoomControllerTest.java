@@ -112,11 +112,11 @@ class RoomControllerTest {
 	}
 
 	@Test
-	@DisplayName("이미 방에 있는 사람이 방을 만들면 409 ALREADY_IN_ROOM을 반환한다")
+	@DisplayName("같은 모드의 방을 다시 만들면 409 ALREADY_IN_ROOM을 반환한다")
 	void rejectsCreationWhenAlreadyInRoom() throws Exception {
 		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isOk());
 
-		postRooms("{\"mode\":\"SINGLE\"}")
+		postRooms("{\"mode\":\"MULTI\"}")
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("ALREADY_IN_ROOM"))
 				.andExpect(jsonPath("$.message").isNotEmpty());
@@ -385,7 +385,7 @@ class RoomControllerTest {
 	}
 
 	@Test
-	@DisplayName("혼자 하기 방에 있는 손님은 함께 하기 생성 시 403, 회원은 409를 받는다")
+	@DisplayName("혼자 하기 방에 있는 손님은 함께 하기 생성 시 403, 회원은 한 번만 생성할 수 있다")
 	void checksMultiPermissionBeforeRoomMembership() throws Exception {
 		current = guest("playing");
 		postRooms("{\"mode\":\"SINGLE\"}").andExpect(status().isOk());
@@ -394,6 +394,7 @@ class RoomControllerTest {
 
 		current = HOST;
 		postRooms("{\"mode\":\"SINGLE\"}").andExpect(status().isOk());
+		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isOk());
 		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("ALREADY_IN_ROOM"));
 	}

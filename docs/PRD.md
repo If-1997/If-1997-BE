@@ -77,8 +77,8 @@
 | REST | GET /auth/account/pending | 회원 | 두 계정 인증 결과 확인. 작업 종류, 대상 공급자와 닉네임, 일회용 확인값 | 1 |
 | REST | POST /auth/account/confirm | 회원 | JSON confirmation, operation. 검증한 작업만 확정 | 1 |
 | REST | POST /auth/logout | 회원, 손님 | 이 로그인 세션의 JWT 일괄 무효화, 소켓 종료, 쿠키 삭제 | 1 |
-| REST | GET /me | 회원, 손님 | 내 정보(type, id, nickname)와 지금 들어가 있는 방(roomId, gameId, mode). 방이 없으면 셋 다 null이고, 대기실이면 gameId만 null (게임 중일 때만 gameId가 있음) | 1 |
-| REST | POST /rooms | MULTI는 회원 | 손님의 MULTI 생성은 이미 방에 있어도 403 LOGIN_REQUIRED, 회원의 중복 생성은 409 ALREADY_IN_ROOM. 방 생성. body: mode. 응답: roomId, inviteCode | 3 |
+| REST | GET /me | 회원, 손님 | 내 정보(type, id, nickname)와 모드별 single, multi. 각각 미배정이면 null, 배정되면 {roomId, gameId, mode}. 대기실이면 gameId만 null. 호환용 최상위 roomId, gameId, mode는 multi 우선, 없으면 single, 둘 다 없으면 모두 null | 1 |
+| REST | POST /rooms | MULTI는 회원 | 손님의 MULTI 생성은 이미 방에 있어도 403 LOGIN_REQUIRED, 회원의 같은 모드 중복 생성은 409 ALREADY_IN_ROOM. 방 생성. body: mode. 응답: roomId, inviteCode | 3 |
 | REST | GET /rooms/by-code/{inviteCode} | 누구나 | 초대 링크 미리보기. 응답: hostNickname, playerCount, maxPlayers, status | 3 |
 | REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected, guest}\], hostSeat, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
 | REST | POST /rooms/by-code/{inviteCode}/join | 회원, 손님 | 자리 배정. 응답: roomId, seat. 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER\_JOINED는 다시 보내지 않음 | 3 |
@@ -533,7 +533,7 @@ POST /api/games/{gameId}/orders
 | 코드 | HTTP | 상황 |
 | --- | --- | --- |
 | INVALID\_REQUEST | 400 | 요청 값이 없거나 형식이 잘못됨 |
-| ALREADY\_IN\_ROOM | 409 | 이미 다른 방에 있는데 방을 만들거나 들어가려 함 |
+| ALREADY\_IN\_ROOM | 409 | 같은 모드의 다른 방에 이미 배정된 상태에서 방 생성 또는 참가를 요청함 |
 | ROOM\_NOT\_FOUND | 404 | 초대 코드나 방이 없음 |
 | ROOM\_FULL | 409 | 이미 4명 |
 | NOT\_IN\_ROOM | 409 | 방 참가자가 아닌데 나가기나 포기를 요청함 |
@@ -571,6 +571,8 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 ```
 
 ### 이벤트 목록
+
+연결 시 `/ws?roomId={roomId}`로 방을 지정합니다. 서버는 참가 자격을 확인하고 같은 방의 같은 사용자 단위로 개인 큐와 접속 수를 관리합니다. 방을 생략하는 기존 클라이언트는 `GET /me`의 최상위 방을 사용합니다.
 
 이벤트별 대상과 payload는 모듈별 API 표에 있습니다. 방 전체 이벤트는 `/topic/rooms/{roomId}`로, "나" 대상 이벤트(RUMOR\_RECEIVED, ERROR)는 `/user/queue/events`로 보냅니다.
 
@@ -654,7 +656,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 | 순위표에 오르기 | 가능 | 안 됨 | user\_id가 null인 행은 순위표 집계에서 빠짐 |
 - 닉네임은 2\~12자입니다. 한 방 안에서 같은 이름이 있으면 두 번째 사람부터 `손님#2`, `손님#3`처럼 지금 방에 없는 가장 작은 번호를 붙입니다. 처음 들어온 사람은 번호 없이 그대로 씁니다. 12자 제한은 원래 닉네임에만 적용합니다.
 - 초대 코드는 대소문자를 바꾸지 않고 그대로 비교합니다.
-- 한 사람은 동시에 방 하나에만 있을 수 있습니다. 다른 방에 들어가려면 먼저 나가야 합니다. 혼자 하기는 게임 중에 나가기가 자리를 비우지 않으므로, 새 게임을 하려면 포기(`POST /rooms/{roomId}/abandon`)해서 방을 정리합니다. 클라이언트는 `GET /me`의 roomId·gameId·mode로 진행 중인 게임이 있는지 확인해 이어서 하기(`GET /games/{gameId}/state`)와 새 게임 시작(포기 후 방 생성)을 고르게 합니다.
+- 한 사람은 혼자 하기와 함께 하기에 각각 한 방씩 참여할 수 있습니다. 같은 모드에서만 중복 배정을 거절합니다. 혼자 하기에서 나가도 기존 판이 유지되며, 새 게임을 고르면 해당 방만 포기합니다(`POST /rooms/{roomId}/abandon`). 클라이언트는 `GET /me`의 single 또는 multi로 선택한 모드의 방과 게임을 확인하고 `GET /games/{gameId}/state`로 복원합니다. 계정 변경 제한은 어느 쪽이든 배정이 있으면 유지합니다.
 
 ## 고민할 점
 

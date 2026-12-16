@@ -16,7 +16,7 @@ public class PrincipalHandshakeHandler extends DefaultHandshakeHandler {
 			Map<String, Object> attributes) {
 		Object principal = attributes.get(CookieJwtHandshakeInterceptor.PRINCIPAL_ATTRIBUTE);
 		if (principal instanceof Principal found) {
-			return new GatewayUser(found);
+			return new GatewayUser(found, (String) attributes.get(CookieJwtHandshakeInterceptor.ROOM_ATTRIBUTE));
 		}
 		return null;
 	}

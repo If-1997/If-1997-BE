@@ -43,12 +43,12 @@ class WebSocketPresenceTest {
 		final List<String> calls = new CopyOnWriteArrayList<>();
 
 		@Override
-		public void onConnected(Principal principal) {
+		public void onConnected(Principal principal, String roomId) {
 			calls.add("connected:" + principal.id());
 		}
 
 		@Override
-		public void onDisconnected(Principal principal) {
+		public void onDisconnected(Principal principal, String roomId) {
 			calls.add("disconnected:" + principal.id());
 		}
 	}

@@ -25,12 +25,12 @@ class GameLoopPresenceListener implements SessionPresenceListener {
 	}
 
 	@Override
-	public void onConnected(Principal principal) {
-		gameLoopService.reevaluateReadiness(principal);
+	public void onConnected(Principal principal, String roomId) {
+		gameLoopService.reevaluateReadiness(principal, roomId);
 	}
 
 	@Override
-	public void onDisconnected(Principal principal) {
-		gameLoopService.reevaluateReadiness(principal);
+	public void onDisconnected(Principal principal, String roomId) {
+		gameLoopService.reevaluateReadiness(principal, roomId);
 	}
 }

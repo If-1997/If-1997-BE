@@ -5,6 +5,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 import com.if1997.contract.game.PlayerActivityView;
+import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.room.RoomAccess;
 
@@ -24,10 +25,10 @@ final class PlayerActivityQuery implements PlayerActivityView {
 	}
 
 	@Override
-	public Optional<Activity> current(Principal principal) {
-		return rooms.roomIdOfMember(principal.identityKey()).flatMap(rooms::findById)
+	public Optional<Activity> current(Principal principal, GameMode mode) {
+		return rooms.roomIdOfMember(principal.identityKey(), mode).flatMap(rooms::findById)
 				.flatMap(room -> room.withLock(() -> {
-					if (room.isClosed() || room.seatOf(principal).isEmpty()) return Optional.empty();
+					if (room.isClosed() || room.isFinished() || room.seatOf(principal).isEmpty()) return Optional.empty();
 					String gameId = room.isPlaying() ? games.gameIdOfRoom(room.roomId()).orElse(null) : null;
 					return Optional.of(new Activity(room.roomId(), gameId, room.mode()));
 				}));

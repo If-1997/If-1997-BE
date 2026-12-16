@@ -81,7 +81,7 @@ public class RoomService implements RoomLifecycle {
 	/**
 	 * 방을 만들고 만든 사람을 0번 자리의 방장으로 앉힌다.
 	 * MULTI 생성 권한을 먼저 확인해 손님은 기존 방 유무와 관계없이 LOGIN_REQUIRED로 거절한다.
-	 * 한 사람은 동시에 방 하나에만 있을 수 있으므로, 이미 방에 있으면 ALREADY_IN_ROOM.
+	 * 한 사람은 모드마다 방 하나에만 있을 수 있으므로, 이미 방에 있으면 ALREADY_IN_ROOM.
 	 */
 	public Room createRoom(Principal creator, GameMode mode) {
 		if (mode == GameMode.MULTI && creator.type() != PrincipalType.USER) {
@@ -89,7 +89,7 @@ public class RoomService implements RoomLifecycle {
 		}
 		String roomId = UUID.randomUUID().toString();
 		String memberKey = creator.identityKey();
-		if (!roomRegistry.assignMember(memberKey, roomId)) {
+		if (!roomRegistry.assignMember(memberKey, mode, roomId)) {
 			throw new ApiException(ErrorCode.ALREADY_IN_ROOM);
 		}
 		try {
@@ -98,7 +98,7 @@ public class RoomService implements RoomLifecycle {
 			roomRegistry.save(room);
 			return room;
 		} catch (RuntimeException e) {
-			roomRegistry.releaseMember(memberKey, roomId);
+			roomRegistry.releaseMember(memberKey, mode, roomId);
 			throw e;
 		}
 	}
@@ -183,7 +183,7 @@ public class RoomService implements RoomLifecycle {
 			// 상태를 모두 바꾼 뒤에 알린다. 알림이 실패해도 방장 없는 방이 남지 않게 하려는 것이다.
 			boolean wasHost = seat.seat() == room.hostSeat();
 			room.removeSeat(seat, clock.instant());
-			roomRegistry.releaseMember(principal.identityKey(), room.roomId());
+			roomRegistry.releaseMember(principal.identityKey(), room.mode(), room.roomId());
 			OptionalInt newHostSeat = wasHost ? room.passHostToEarliest() : OptionalInt.empty();
 			if (room.seats().isEmpty()) {
 				closeRoom(room);
@@ -242,7 +242,7 @@ public class RoomService implements RoomLifecycle {
 		Room room = registeredRoom(context);
 		room.markFinished();
 		for (Seat seat : room.seats()) {
-			roomRegistry.releaseMember(seat.principal().identityKey(), room.roomId());
+			roomRegistry.releaseMember(seat.principal().identityKey(), room.mode(), room.roomId());
 		}
 	}
 
@@ -295,7 +295,7 @@ public class RoomService implements RoomLifecycle {
 	private void closeRoom(Room room) {
 		room.close();
 		for (Seat seat : room.seats()) {
-			roomRegistry.releaseMember(seat.principal().identityKey(), room.roomId());
+			roomRegistry.releaseMember(seat.principal().identityKey(), room.mode(), room.roomId());
 		}
 		roomRegistry.remove(room);
 		for (RoomCloseListener listener : closeListeners.get()) {
@@ -317,13 +317,13 @@ public class RoomService implements RoomLifecycle {
 	/** 이 사람을 방에 배정하고 자리에 앉힌다. 앉지 못하면 배정을 풀어 다른 방에 들어갈 수 있게 한다. */
 	private Seat takeSeat(Room room, Principal principal) {
 		String memberKey = principal.identityKey();
-		if (!roomRegistry.assignMember(memberKey, room.roomId())) {
+		if (!roomRegistry.assignMember(memberKey, room.mode(), room.roomId())) {
 			throw new ApiException(ErrorCode.ALREADY_IN_ROOM);
 		}
 		try {
 			return room.addSeat(principal, clock.instant());
 		} catch (RuntimeException e) {
-			roomRegistry.releaseMember(memberKey, room.roomId());
+			roomRegistry.releaseMember(memberKey, room.mode(), room.roomId());
 			throw e;
 		}
 	}

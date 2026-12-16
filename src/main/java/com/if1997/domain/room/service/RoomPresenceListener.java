@@ -13,7 +13,7 @@ import com.if1997.domain.room.dto.event.PlayerConnectionPayload;
 
 /**
  * 세션이 끊기고 다시 붙는 것을 Seat.connected에 반영한다 (F12-2).
- * SessionPresenceTracker가 사람 기준으로 한 번씩만 불러줘서(같은 사람의 다른 탭이 남아 있으면
+ * SessionPresenceTracker가 방과 사람별로 한 번씩만 불러줘서(같은 사람의 다른 탭이 남아 있으면
  * 다시 안 불림), 이 클래스는 Seat.connected를 바꾸는 유일한 production 코드다.
  * 게임 루프(4)가 바뀐 connected 값으로 "준비 완료" 재판단을 하므로, @Order로 먼저 불리게 한다.
  */
@@ -30,13 +30,13 @@ public class RoomPresenceListener implements SessionPresenceListener {
 	}
 
 	@Override
-	public void onConnected(Principal principal) {
-		markSeat(principal, true);
+	public void onConnected(Principal principal, String roomId) {
+		markSeat(principal, roomId, true);
 	}
 
 	@Override
-	public void onDisconnected(Principal principal) {
-		markSeat(principal, false);
+	public void onDisconnected(Principal principal, String roomId) {
+		markSeat(principal, roomId, false);
 	}
 
 	/**
@@ -44,11 +44,11 @@ public class RoomPresenceListener implements SessionPresenceListener {
 	 * 없거나, 그 사이 방이 닫혔거나, 이미 같은 값이면 조용히 무시한다. 확인과 변경을 방 락 안에서
 	 * 한 번에 묶어 closeRoom과 순서가 어긋나지 않게 한다 (#67에서 고친 것과 같은 이유).
 	 */
-	private void markSeat(Principal principal, boolean connected) {
-		roomRegistry.roomIdOfMember(principal.identityKey())
-				.flatMap(roomRegistry::findById)
+	private void markSeat(Principal principal, String roomId, boolean connected) {
+		if (roomId == null) return;
+		roomRegistry.findById(roomId)
 				.ifPresent(room -> room.withLock(() -> {
-					if (room.isClosed()) {
+					if (room.isClosed() || room.isFinished()) {
 						return null;
 					}
 					room.seatOf(principal)
