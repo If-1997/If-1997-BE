@@ -101,6 +101,20 @@ class AccountManagementTest {
 	}
 
 	@Test
+	@DisplayName("가입과 변경 및 중복 조회는 공백과 분해형 한글 및 영문 대소문자를 같은 키로 처리한다")
+	void usesRootLocaleKeyForRegistrationLookupAndRename() {
+		var owner = members.findOrCreate(GOOGLE, "case-owner", "\u3000I별\u2002");
+		assertThat(members.available("i별")).isFalse();
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> members.findOrCreate(NAVER, "case-other", "i별"))
+				.isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.errorCode()).isEqualTo(ErrorCode.NICKNAME_TAKEN));
+		members.rename(Long.parseLong(owner.id()), "İ달");
+		assertThat(members.available("I별")).isTrue();
+		members.findOrCreate(NAVER, "case-accent", "Ä별");
+		assertThat(members.available("ä별")).isFalse();
+		assertThat(members.available("i\u0307달")).isFalse();
+	}
+
+	@Test
 	@DisplayName("완성형과 분해형 한글 모두 정규화한 길이가 2~12자일 때만 허용한다")
 	void validatesHangulLengthAfterNormalization() throws Exception {
 		for (var form : List.of(Normalizer.Form.NFC, Normalizer.Form.NFD)) {
