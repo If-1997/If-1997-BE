@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import tools.jackson.databind.JsonNode;
+
 import com.if1997.contract.auth.CurrentPrincipalProvider;
 import com.if1997.contract.model.Principal;
 import com.if1997.domain.room.dto.request.CreateRoomRequest;
@@ -43,7 +45,34 @@ public class RoomController {
 			throw new ApiException(ErrorCode.INVALID_REQUEST, "mode는 SINGLE 또는 MULTI여야 합니다.");
 		}
 		Principal creator = currentPrincipalProvider.current();
-		return roomService.create(creator, request.mode());
+		return roomService.create(creator, request.mode(),
+				request.maxPlayers() == null ? null : capacity(request.maxPlayers()));
+	}
+
+	public record CapacityRequest(JsonNode maxPlayers) {}
+	public record LobbyReadyRequest(String requestId, JsonNode ready) {}
+
+	private static int capacity(JsonNode value) {
+		if (value == null || !value.isIntegralNumber() || !value.canConvertToInt()) {
+			throw new ApiException(ErrorCode.INVALID_REQUEST);
+		}
+		return value.intValue();
+	}
+
+	@PostMapping("/{roomId}/capacity")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void changeCapacity(@PathVariable("roomId") String roomId, @RequestBody CapacityRequest request) {
+		roomService.changeCapacity(currentPrincipalProvider.current(), roomId, capacity(request.maxPlayers()));
+	}
+
+	@PostMapping("/{roomId}/ready")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void ready(@PathVariable("roomId") String roomId, @RequestBody LobbyReadyRequest request) {
+		if (request.requestId() == null || request.requestId().isBlank() || request.requestId().length() > 64
+				|| request.ready() == null || !request.ready().isBoolean()) {
+			throw new ApiException(ErrorCode.INVALID_REQUEST);
+		}
+		roomService.setReady(currentPrincipalProvider.current(), roomId, request.requestId(), request.ready().booleanValue());
 	}
 
 	@GetMapping("/by-code/{inviteCode}")

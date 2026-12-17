@@ -29,7 +29,8 @@ public class Room implements RoomAccess.View {
 
 	static final int HOST_SEAT_OF_CREATOR = 0;
 	/** 방장을 포함한 한 방의 최대 인원 (F3-2). 게임 규칙이라 설정값으로 빼지 않는다. */
-	public static final int MAX_SEATS = 4;
+	public static final int MAX_SEATS = 10;
+	private int maxPlayers;
 	static final String NICKNAME_NUMBER_PREFIX = "#";
 
 	private final String roomId;
@@ -51,9 +52,13 @@ public class Room implements RoomAccess.View {
 	}
 
 	/** 만든 사람을 0번 자리에 앉히고 방장으로 정한 새 방. 혼자 하기면 inviteCode는 null이다. */
-	public static Room create(String roomId, String inviteCode, GameMode mode, Principal creator, Instant now) {
+	public static Room create(String roomId, String inviteCode, GameMode mode, Principal creator, Instant now,
+			int maxPlayers) {
 		Room room = new Room(roomId, inviteCode, mode, now);
-		room.seats.add(new Seat(HOST_SEAT_OF_CREATOR, creator, creator.nickname(), now));
+		room.maxPlayers = mode == GameMode.MULTI ? checkedCapacity(maxPlayers) : 1;
+		Seat host = new Seat(HOST_SEAT_OF_CREATOR, creator, creator.nickname(), now);
+		host.markConnected(mode == GameMode.SINGLE);
+		room.seats.add(host);
 		room.hostSeat = HOST_SEAT_OF_CREATOR;
 		return room;
 	}
@@ -82,7 +87,7 @@ public class Room implements RoomAccess.View {
 
 	/**
 	 * 대기실에 들어온 사람을 비어 있는 가장 작은 자리 번호에 앉힌다 (F3-2).
-	 * 정리된 방이면 ROOM_NOT_FOUND, 시작한 방이면 GAME_ALREADY_STARTED, 이미 4명이면 ROOM_FULL.
+	 * 정리된 방이면 ROOM_NOT_FOUND, 시작한 방이면 GAME_ALREADY_STARTED, 정원이 찼으면 ROOM_FULL.
 	 */
 	Seat addSeat(Principal principal, Instant now) {
 		requireLocked();
@@ -92,10 +97,11 @@ public class Room implements RoomAccess.View {
 		if (status != RoomStatus.LOBBY) {
 			throw new ApiException(ErrorCode.GAME_ALREADY_STARTED);
 		}
-		if (seats.size() >= MAX_SEATS) {
+		if (seats.size() >= maxPlayers) {
 			throw new ApiException(ErrorCode.ROOM_FULL);
 		}
 		Seat seat = new Seat(lowestEmptySeat(), principal, uniqueNickname(principal.nickname()), now);
+		seat.markConnected(false);
 		seats.add(seat);
 		seats.sort(Comparator.comparingInt(Seat::seat));
 		lastActivityAt = now;
@@ -161,9 +167,31 @@ public class Room implements RoomAccess.View {
 		return mode == GameMode.SINGLE && !lastActivityAt.plus(idleTimeout).isAfter(now);
 	}
 
+	public int maxPlayers() {
+		return withLock(() -> maxPlayers);
+	}
+
+	static int checkedCapacity(Integer value) {
+		if (value == null || value < 2 || value > MAX_SEATS) {
+			throw new ApiException(ErrorCode.INVALID_REQUEST, "정원은 2~10명 중 선택해 주세요.");
+		}
+		return value;
+	}
+
+	boolean resize(int capacity) {
+		requireLocked();
+		checkedCapacity(capacity);
+		if (capacity < seats.size()) {
+			throw new ApiException(ErrorCode.INVALID_REQUEST, "현재 참가자 수보다 정원을 줄일 수 없습니다.");
+		}
+		boolean changed = maxPlayers != capacity;
+		maxPlayers = capacity;
+		return changed;
+	}
+
 	private int lowestEmptySeat() {
 		Set<Integer> taken = seats.stream().map(Seat::seat).collect(Collectors.toSet());
-		for (int seat = 0; seat < MAX_SEATS; seat++) {
+		for (int seat = 0; seat < maxPlayers; seat++) {
 			if (!taken.contains(seat)) {
 				return seat;
 			}

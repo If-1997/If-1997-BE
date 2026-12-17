@@ -105,7 +105,7 @@ class RoomCleanupTest {
 	void 마지막_사람이_나가면_방과_초대_코드를_더_찾을_수_없다() {
 		Principal host = member("host");
 		Principal player = guest("b");
-		Room room = service.createRoom(host, GameMode.MULTI);
+		Room room = service.createRoom(host, GameMode.MULTI, 4);
 		service.joinByInviteCode(player, "ABC234");
 
 		service.leave(host, room.roomId());
@@ -125,7 +125,7 @@ class RoomCleanupTest {
 	@Test
 	void 한_명이라도_남아_있으면_방은_그대로다() {
 		Principal host = member("host");
-		Room room = service.createRoom(host, GameMode.MULTI);
+		Room room = service.createRoom(host, GameMode.MULTI, 4);
 		service.joinByInviteCode(guest("b"), "ABC234");
 
 		service.leave(host, room.roomId());
@@ -149,10 +149,10 @@ class RoomCleanupTest {
 	@Test
 	void 사라진_방에서_나간_사람은_새_방을_만들_수_있다() {
 		Principal host = member("host");
-		Room room = service.createRoom(host, GameMode.MULTI);
+		Room room = service.createRoom(host, GameMode.MULTI, 4);
 		service.leave(host, room.roomId());
 
-		Room next = service.createRoom(host, GameMode.MULTI);
+		Room next = service.createRoom(host, GameMode.MULTI, 4);
 
 		assertThat(registry.findById(next.roomId())).containsSame(next);
 		assertThat(registry.findAll()).containsExactly(next);
@@ -166,7 +166,7 @@ class RoomCleanupTest {
 					roundRegistry, codesInOrder("ABC234"), new RecordingRoomBroadcaster(), clock);
 			Principal host = member("host");
 			Principal joiner = guest("b");
-			Room room = roundService.createRoom(host, GameMode.MULTI);
+			Room room = roundService.createRoom(host, GameMode.MULTI, 4);
 
 			Object[] results = runBoth(
 					() -> {
@@ -253,8 +253,8 @@ class RoomCleanupTest {
 
 	@Test
 	void 같이_하기_방은_24시간이_지나도_정리하지_않는다() {
-		Room lobby = service.createRoom(member("a"), GameMode.MULTI);
-		Room playing = service.createRoom(member("b"), GameMode.MULTI);
+		Room lobby = service.createRoom(member("a"), GameMode.MULTI, 4);
+		Room playing = service.createRoom(member("b"), GameMode.MULTI, 4);
 		service.joinByInviteCode(guest("c"), playing.inviteCode());
 		markPlaying(playing);
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT.multipliedBy(3));
@@ -270,7 +270,7 @@ class RoomCleanupTest {
 		Room old = service.createRoom(guest("a"), GameMode.SINGLE);
 		clock.advance(Duration.ofHours(12));
 		Room fresh = service.createRoom(guest("b"), GameMode.SINGLE);
-		Room multi = service.createRoom(member("c"), GameMode.MULTI);
+		Room multi = service.createRoom(member("c"), GameMode.MULTI, 4);
 		clock.advance(Duration.ofHours(12));
 
 		int closed = service.closeIdleSingleRooms();
@@ -306,7 +306,7 @@ class RoomCleanupTest {
 	@Test
 	void 마지막_사람이_나가서_사라질_때는_받을_사람이_없으므로_ROOM_CLOSED를_보내지_않는다() {
 		Principal host = member("host");
-		Room room = service.createRoom(host, GameMode.MULTI);
+		Room room = service.createRoom(host, GameMode.MULTI, 4);
 		broadcaster.clear();
 
 		service.leave(host, room.roomId());
@@ -387,7 +387,7 @@ class RoomCleanupTest {
 					room.recordActivity(clock.instant()); // 락 밖이면 예외가 나서 아래 기록이 남지 않는다
 					closed.add(room.roomId() + ":" + ((Room) room).isClosed() + ":" + registry.findById(room.roomId()).isEmpty());
 				}));
-		Room lobby = notifying.createRoom(member("a"), GameMode.MULTI);
+		Room lobby = notifying.createRoom(member("a"), GameMode.MULTI, 4);
 		Room idle = notifying.createRoom(guest("b"), GameMode.SINGLE);
 
 		notifying.leave(member("a"), lobby.roomId());
@@ -473,8 +473,8 @@ class RoomCleanupTest {
 
 	@Test
 	void 같이_하기_방은_포기할_수_없고_방과_자리는_그대로다() {
-		Room lobby = service.createRoom(member("a"), GameMode.MULTI);
-		Room playing = service.createRoom(member("b"), GameMode.MULTI);
+		Room lobby = service.createRoom(member("a"), GameMode.MULTI, 4);
+		Room playing = service.createRoom(member("b"), GameMode.MULTI, 4);
 		service.joinByInviteCode(guest("c"), playing.inviteCode());
 		markPlaying(playing);
 		broadcaster.clear();
@@ -547,7 +547,7 @@ class RoomCleanupTest {
 		var single = service.createRoom(user, GameMode.SINGLE);
 		markPlaying(single);
 		clock.advance(Duration.ofHours(23));
-		var multi = service.createRoom(member("host"), GameMode.MULTI);
+		var multi = service.createRoom(member("host"), GameMode.MULTI, 4);
 		service.joinByInviteCode(user, multi.inviteCode());
 		service.leave(user, multi.roomId());
 		assertThat(registry.roomIdOfMember(user.identityKey(), GameMode.SINGLE)).contains(single.roomId());
@@ -563,7 +563,7 @@ class RoomCleanupTest {
 	void 포기한_방의_뒤늦은_해제는_새_배정과_다른_모드를_보존한다() {
 		var user = member("dual");
 		var single = service.createRoom(user, GameMode.SINGLE);
-		var multi = service.createRoom(user, GameMode.MULTI);
+		var multi = service.createRoom(user, GameMode.MULTI, 4);
 		service.abandon(user, single.roomId());
 		var next = service.createRoom(user, GameMode.SINGLE);
 		registry.releaseMember(user.identityKey(), GameMode.SINGLE, single.roomId());

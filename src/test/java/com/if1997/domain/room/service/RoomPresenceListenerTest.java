@@ -26,11 +26,15 @@ class RoomPresenceListenerTest {
 	}
 
 	private Room roomWith(Principal... members) {
-		Room room = Room.create("room-1", "ABC234", GameMode.MULTI, members[0], Instant.EPOCH);
+		Room room = Room.create("room-1", "ABC234", GameMode.MULTI, members[0], Instant.EPOCH, 4);
 		for (int i = 1; i < members.length; i++) {
 			Principal member = members[i];
 			room.withLock(() -> room.addSeat(member, Instant.EPOCH));
 		}
+		room.withLock(() -> {
+			room.seats().forEach(s -> s.markConnected(true));
+			return null;
+		});
 		roomRegistry.save(room);
 		roomRegistry.assignMember(members[0].identityKey(), GameMode.MULTI, room.roomId());
 		for (int i = 1; i < members.length; i++) {

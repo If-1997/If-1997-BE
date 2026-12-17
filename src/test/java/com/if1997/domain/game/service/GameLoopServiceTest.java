@@ -221,7 +221,7 @@ class GameLoopServiceTest {
 		f.startMulti(2);
 		f.timer.advance(Duration.ofHours(1));
 
-		assertThatCode(() -> f.roomService.createRoom(GameLoopFixture.host(), GameMode.MULTI)).doesNotThrowAnyException();
+		assertThatCode(() -> f.roomService.createRoom(GameLoopFixture.host(), GameMode.MULTI, 4)).doesNotThrowAnyException();
 		assertThatCode(() -> f.roomService.createRoom(guest("1"), GameMode.SINGLE)).doesNotThrowAnyException();
 	}
 
@@ -683,5 +683,55 @@ class GameLoopServiceTest {
 
 		assertThat(room.status()).isEqualTo(RoomStatus.FINISHED);
 		assertThat(f.roomRegistry.roomIdOfMember(guest("0").identityKey())).isEmpty();
+	}
+
+	@Test
+	void requiresHostAndCurrentMembersReadyEvenWhenSeatsRemain() {
+		var host = GameLoopFixture.host();
+		var room = f.roomService.createRoom(host, GameMode.MULTI, 6);
+		var id = room.roomId();
+		var guest = guest("1");
+		f.roomService.joinByInviteCode(guest, room.inviteCode());
+		var guestSeat = room.seatOf(guest).orElseThrow();
+		String first = guestSeat.readyRequestId();
+		assertThatThrownBy(() -> f.roomService.setReady(guest, id, first, true))
+				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PLAYERS_NOT_READY));
+		room.withLock(() -> {
+			room.seats().forEach(seat -> seat.markConnected(true));
+			return null;
+		});
+		f.roomService.setReady(guest, id, first, true);
+		assertThatThrownBy(() -> f.service.start(host, id))
+				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PLAYERS_NOT_READY));
+		f.roomService.setReady(host, id, room.seatOf(host).orElseThrow().readyRequestId(), true);
+		assertThat(room.isLobby()).isTrue();
+		f.roomService.setReady(guest, id, guestSeat.readyRequestId(), false);
+		f.roomService.setReady(guest, id, first, true);
+		assertThatThrownBy(() -> f.service.start(host, id))
+				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PLAYERS_NOT_READY));
+		f.roomService.setReady(guest, id, guestSeat.readyRequestId(), true);
+		f.roomService.joinByInviteCode(guest("2"), room.inviteCode());
+		assertThatThrownBy(() -> f.service.start(host, id))
+				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PLAYERS_NOT_READY));
+		f.roomService.leave(guest("2"), id);
+		assertThat(f.service.start(host, id)).isNotBlank();
+		assertThatThrownBy(() -> f.roomService.changeCapacity(host, id, 7))
+				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.GAME_ALREADY_STARTED));
+		assertThatThrownBy(() -> f.roomService.setReady(guest, id, "late", false))
+				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.GAME_ALREADY_STARTED));
+	}
+
+	@Test
+	void disconnectedPlayerMustReadyAgain() {
+		Room room = f.multiRoom(2);
+		var seat = room.seats().getLast();
+		room.withLock(() -> {
+			seat.markConnected(false);
+			seat.markConnected(true);
+			return null;
+		});
+		assertThat(seat.lobbyReady()).isFalse();
+		assertThatThrownBy(() -> f.service.start(GameLoopFixture.host(), room.roomId()))
+				.satisfies(e -> assertThat(codeOf(e)).isEqualTo(ErrorCode.PLAYERS_NOT_READY));
 	}
 }

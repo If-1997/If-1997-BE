@@ -10,10 +10,10 @@ import com.if1997.domain.room.service.RoomStatus;
  * 참가자(seat, nickname, connected, guest)와 hostSeat, status, mode, inviteCode(혼자 하기면 null).
  */
 public record RoomSnapshot(List<Participant> participants, int hostSeat, RoomStatus status,
-		GameMode mode, String inviteCode) {
+		GameMode mode, String inviteCode, int maxPlayers) {
 
 	/** connected는 {@link com.if1997.contract.model.Seat#connected}를 그대로 읽는다 — 세션이 끊기고
 	 * 다시 붙는 것을 반영하는 건 {@link com.if1997.domain.room.service.RoomPresenceListener}(#64)의 몫이다. */
-	public record Participant(int seat, String nickname, boolean connected, boolean guest) {
+	public record Participant(int seat, String nickname, boolean connected, boolean guest, boolean ready, String readyRequestId) {
 	}
 }

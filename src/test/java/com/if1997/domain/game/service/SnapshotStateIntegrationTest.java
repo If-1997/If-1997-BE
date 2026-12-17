@@ -97,8 +97,9 @@ class SnapshotStateIntegrationTest {
 	@Test
 	@DisplayName("새로고침 복구: 입장 → 시작 → NEWS 경과 → 준비 완료 → 지켜보기 10틱 뒤 각 자리의 /state가 자기 몫만 담는다")
 	void stateReflectsEachSeatsOwnViewAfterNewsAndSomePlayback() {
-		Room room = roomService.createRoom(GameLoopFixture.host(), GameMode.MULTI);
+		Room room = roomService.createRoom(GameLoopFixture.host(), GameMode.MULTI, 4);
 		roomService.joinByInviteCode(guest("1"), room.inviteCode());
+		GameLoopFixture.readyAll(room);
 		String gameId = gameLoopService.start(GameLoopFixture.host(), room.roomId());
 
 		timer.advance(PROPERTIES.newsDuration());
@@ -124,8 +125,9 @@ class SnapshotStateIntegrationTest {
 	@Test
 	@DisplayName("참가자가 아니면 NOT_IN_GAME을 받는다")
 	void stateRejectsANonParticipant() {
-		Room room = roomService.createRoom(GameLoopFixture.host(), GameMode.MULTI);
+		Room room = roomService.createRoom(GameLoopFixture.host(), GameMode.MULTI, 4);
 		roomService.joinByInviteCode(guest("1"), room.inviteCode());
+		GameLoopFixture.readyAll(room);
 		String gameId = gameLoopService.start(GameLoopFixture.host(), room.roomId());
 
 		assertThatThrownBy(() -> gameStateService.stateOf(guest("stranger"), gameId))
@@ -189,8 +191,9 @@ class SnapshotStateIntegrationTest {
 		var trades = List.copyOf(ledgerPhaseListener.trades(single.roomId()));
 		assertThat(trades).hasSize(1);
 		assertThat(ledgerPhaseListener.portfolio(single.roomId(), 0).holdings()).containsEntry("NEULBOM", 10);
-		var multi = roomService.createRoom(player, GameMode.MULTI);
+		var multi = roomService.createRoom(player, GameMode.MULTI, 4);
 		roomService.joinByInviteCode(guest("1"), multi.inviteCode());
+		GameLoopFixture.readyAll(multi);
 		var multiId = gameLoopService.start(player, multi.roomId());
 		timer.advance(PROPERTIES.newsDuration());
 		ledgerPhaseListener.placeOrder(player, multiId, "trade", "NEULBOM", com.if1997.contract.model.Side.BUY, 2);
