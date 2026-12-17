@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -300,7 +301,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 
 		notifyRoom(roomBroadcaster, room.roomId(), GameEvents.PHASE_CHANGED,
 				new PhaseChangedPayload(turn, phase, endsAt == null ? null : endsAt.toEpochMilli()));
-		callListeners("onPhaseStart", listener -> listener.onPhaseStart(room, turn, phase));
+		callListeners("onPhaseStart", room.roomId(), game.gameId(), listener -> listener.onPhaseStart(room, turn, phase));
 
 		if (phase == Phase.PLAYBACK) {
 			scheduleTick(game, version, 1);
@@ -395,7 +396,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 				return;
 			}
 			state.finish();
-			callListeners("onGameEnd", listener -> listener.onGameEnd(room, true));
+			callListeners("onGameEnd", room.roomId(), game.gameId(), listener -> listener.onGameEnd(room, true));
 		});
 	}
 
@@ -404,7 +405,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		RoomAccess.View room = game.room();
 		game.state().finish();
 		roomService.finishGame(room);
-		callListeners("onGameEnd", listener -> listener.onGameEnd(room, false));
+		callListeners("onGameEnd", room.roomId(), game.gameId(), listener -> listener.onGameEnd(room, false));
 	}
 
 	/**
@@ -435,14 +436,21 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	/**
 	 * 리스너를 6 → 8 → 9 → 10a 순서로 부른다 (F4-4).
 	 * 한 리스너가 실패해도 로그만 남기고 다음 리스너를 부른다.
+	 * roomId·gameId를 MDC에 채워서, 이 호출로 리스너들이 남기는 로그가 전부 같은 판으로 묶여 보이게 한다(F15-4).
 	 */
-	private void callListeners(String event, Consumer<PhaseListener> call) {
-		for (PhaseListener listener : listeners) {
-			try {
-				call.accept(listener);
-			} catch (RuntimeException e) {
-				log.error("PhaseListener 실패: listener={}, event={}", listener.getClass().getName(), event, e);
+	private void callListeners(String event, String roomId, String gameId, Consumer<PhaseListener> call) {
+		MDC.put("roomId", roomId);
+		MDC.put("gameId", gameId);
+		try {
+			for (PhaseListener listener : listeners) {
+				try {
+					call.accept(listener);
+				} catch (RuntimeException e) {
+					log.error("PhaseListener 실패: listener={}, event={}", listener.getClass().getName(), event, e);
+				}
 			}
+		} finally {
+			MDC.clear();
 		}
 	}
 
