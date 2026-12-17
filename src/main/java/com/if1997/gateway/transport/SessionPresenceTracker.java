@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -80,6 +81,16 @@ public class SessionPresenceTracker {
 				return tracker.identityKeyBySessionId.size();
 			}
 		});
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		// 지금 SessionPresenceListener 구현은 RoomPresenceListener·GameLoopPresenceListener 둘뿐이다
+		// (ObjectProvider는 순환 의존을 피하려고 일부러 지연 해석이라, 여기서 미리 꺼내 쓰지 않고
+		// 클래스 이름을 직접 적는다 — 리스너가 새로 늘면 이 목록도 같이 늘려야 한다).
+		for (String listenerName : List.of("RoomPresenceListener", "GameLoopPresenceListener")) {
+			for (String what : List.of("연결", "끊김")) {
+				registry.counter("notification.send.failed", "source", "session_presence", "what", what,
+						"listener", listenerName);
+			}
+		}
 	}
 
 	@EventListener

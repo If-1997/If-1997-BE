@@ -38,6 +38,8 @@ public class ChatGatewayController {
 		this.chatService = chatService;
 		this.errorEventSender = errorEventSender;
 		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		registry.counter("chat.unauthenticated");
 	}
 
 	@MessageMapping("/rooms/{roomId}/chat")

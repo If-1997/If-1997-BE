@@ -85,6 +85,11 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		this.clock = clock;
 		this.broadcaster = broadcaster;
 		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		registry.counter("game.request.orphaned", "listener", "LedgerPhaseListener", "event", "phaseStart");
+		registry.counter("game.request.orphaned", "listener", "LedgerPhaseListener", "event", "playbackTick");
+		registry.counter("game.request.orphaned", "listener", "LedgerPhaseListener", "event", "gameEnd");
+		registry.counter("notification.send.failed", "source", "ledger_seat");
 	}
 
 	/** 게임이 이미 끝났거나 시작 전인데 요청이 온 경우를 listener·event 태그로 모은다(F15-2, 이슈 #106). */
@@ -140,6 +145,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			try {
 				broadcaster.toSeat(room.roomId(), seat, "PORTFOLIO_UPDATED", payload);
 			} catch (RuntimeException e) {
+				registry.counter("notification.send.failed", "source", "ledger_seat").increment();
 				log.warn("주간 자산 알림 실패: roomId={}, seat={}, turn={}, week={}",
 						room.roomId(), seat, turn, week, e);
 			}

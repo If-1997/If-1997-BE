@@ -179,6 +179,8 @@ public class StockPriceEngine implements GameScriptGenerator {
 		this.scenarioConfig = scenarioConfig;
 		this.scenarioValidator = scenarioValidator;
 		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		registry.counter("stock_engine.generation.exhausted");
 	}
 
 	/**

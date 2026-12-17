@@ -89,6 +89,10 @@ public class RoomService implements RoomLifecycle {
 		this.clock = clock;
 		this.closeListeners = closeListeners;
 		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		registry.counter("room.cleanup.failed");
+		registry.counter("notification.send.failed", "source", "room_close_listener");
+		registry.counter("notification.send.failed", "source", "room_notification");
 	}
 
 	/**

@@ -31,6 +31,8 @@ public class RoomPresenceListener implements SessionPresenceListener {
 		this.roomRegistry = roomRegistry;
 		this.roomBroadcaster = roomBroadcaster;
 		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		registry.counter("notification.send.failed", "source", "room_notification");
 	}
 
 	@Override

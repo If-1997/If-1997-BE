@@ -102,6 +102,10 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		this.clock = clock;
 		this.properties = properties;
 		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		registry.counter("game.playback.tick.retry", "outcome", "retried");
+		registry.counter("game.playback.tick.retry", "outcome", "aborted");
+		registry.counter("notification.send.failed", "source", "room_notification");
 	}
 
 	/**

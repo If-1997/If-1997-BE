@@ -105,6 +105,13 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 		this.contentService = contentService;
 		this.roomBroadcaster = roomBroadcaster;
 		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		// onPlaybackTick은 상태가 없으면 IllegalStateException을 던져 GameLoopService의 재시도 카운터로
+		// 흘러가므로(중복 집계 방지), 여기서는 phaseStart·gameEnd만 등록한다.
+		registry.counter("game.request.orphaned", "listener", "MarketPhaseListener", "event", "phaseStart");
+		registry.counter("game.request.orphaned", "listener", "MarketPhaseListener", "event", "gameEnd");
+		registry.counter("notification.send.failed", "source", "market_seat");
+		registry.counter("notification.send.failed", "source", "room_notification");
 	}
 
 	/** 게임이 이미 끝났거나 시작 전인데 요청이 온 경우를 listener·event 태그로 모은다(F15-2, 이슈 #106). */

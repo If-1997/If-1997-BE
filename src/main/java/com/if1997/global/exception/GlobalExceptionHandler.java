@@ -22,6 +22,11 @@ public class GlobalExceptionHandler {
 	@Autowired
 	public GlobalExceptionHandler(MeterRegistry registry) {
 		this.registry = registry;
+		// errorCode마다 0으로 미리 등록해 둔다 — 그렇지 않으면 그 코드가 처음 발생한 순간 카운터가
+		// 0 없이 1로 바로 생겨서, Prometheus의 increase()가 그 첫 발생을 못 잡는다(AI 리뷰에서 지적됨).
+		for (ErrorCode errorCode : ErrorCode.values()) {
+			registry.counter("api.errors", "errorCode", errorCode.name());
+		}
 	}
 
 	/**

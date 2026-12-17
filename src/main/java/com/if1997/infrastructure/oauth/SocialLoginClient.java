@@ -3,6 +3,7 @@ package com.if1997.infrastructure.oauth;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -61,6 +62,12 @@ class SocialLoginClient implements SocialIdentityClient {
 				LoginProvider.NAVER, registration(env, "NAVER"),
 				LoginProvider.GOOGLE, registration(env, "GOOGLE"));
 		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		for (LoginProvider provider : LoginProvider.values()) {
+			for (String reason : List.of("unauthorized", "unavailable")) {
+				registry.counter("social_login.failures", "provider", provider.name(), "reason", reason);
+			}
+		}
 	}
 
 	static SimpleClientHttpRequestFactory withTimeouts(SimpleClientHttpRequestFactory factory) {

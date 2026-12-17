@@ -53,6 +53,8 @@ public class ChatService implements SnapshotPart, RoomCloseListener {
 		this.roomBroadcaster = roomBroadcaster;
 		this.clock = clock;
 		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		registry.counter("notification.send.failed", "source", "room_notification");
 	}
 
 	/**

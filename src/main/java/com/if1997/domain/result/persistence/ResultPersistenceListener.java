@@ -123,6 +123,11 @@ public class ResultPersistenceListener implements PhaseListener, PendingGameResu
 		this.clock = clock;
 		this.saveExecutor = saveExecutor;
 		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		for (String reason : List.of("ranking_failed", "retry_exhausted", "non_retryable")) {
+			registry.counter("game.result.save.failed", "reason", reason);
+		}
+		registry.counter("game.request.orphaned", "listener", "ResultPersistenceListener", "event", "gameEnd");
 	}
 
 	@Override
@@ -172,6 +177,8 @@ public class ResultPersistenceListener implements PhaseListener, PendingGameResu
 	public void onGameEnd(RoomContext room, boolean aborted) {
 		GameTracker tracker = trackersByRoomId.remove(room.roomId());
 		if (tracker == null) {
+			registry.counter("game.request.orphaned", "listener", "ResultPersistenceListener", "event", "gameEnd")
+					.increment();
 			log.warn("시작하지 않은 게임의 종료 요청: roomId={}, aborted={}", room.roomId(), aborted);
 			return;
 		}

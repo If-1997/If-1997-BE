@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -57,6 +58,12 @@ public class StompRoomBroadcaster implements RoomBroadcaster, RoomSequence, Room
 		this.roomRegistry = roomRegistry;
 		this.clock = clock;
 		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		// 지금 toSeat에 실제로 쓰이는 type 값 2개를 직접 적는다(gateway 패키지라 도메인 상수를 import
+		// 안 함 — 새 type이 추가되면 이 목록도 같이 늘려야 한다).
+		for (String type : List.of("PORTFOLIO_UPDATED", "RUMOR_RECEIVED")) {
+			registry.counter("stomp.seat_event.dropped", "type", type);
+		}
 	}
 
 	@Override
