@@ -41,7 +41,7 @@ class ClosedRoomSubscriptionTest {
 	void preSend_rejects_whenRoomIsClosedButSeatRemains() {
 		RoomRegistry roomRegistry = new RoomRegistry();
 		Principal host = new Principal(PrincipalType.GUEST, UUID.randomUUID().toString(), "방장");
-		Room room = Room.create(UUID.randomUUID().toString(), null, GameMode.SINGLE, host, Instant.now());
+		Room room = Room.create(UUID.randomUUID().toString(), null, GameMode.SINGLE, host, Instant.now(), 1);
 		roomRegistry.save(room);
 		SubscriptionAuthorizationInterceptor interceptor = new SubscriptionAuthorizationInterceptor(roomRegistry);
 		Message<byte[]> beforeClose = subscribe(host, "/topic/rooms/" + room.roomId());

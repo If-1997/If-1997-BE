@@ -69,11 +69,22 @@ public class GameLoopFixture {
 
 	/** 회원 방장은 0번, 손님은 1번부터 앉힌다. */
 	public Room multiRoom(int players) {
-		Room room = roomService.createRoom(host(), GameMode.MULTI);
+		Room room = roomService.createRoom(host(), GameMode.MULTI, Math.max(players, 2));
 		for (int i = 1; i < players; i++) {
 			roomService.joinByInviteCode(guest(String.valueOf(i)), room.inviteCode());
 		}
+		readyAll(room);
 		return room;
+	}
+
+	static void readyAll(Room room) {
+		room.withLock(() -> {
+			room.seats().forEach(seat -> {
+				seat.markConnected(true);
+				seat.setLobbyReady(seat.readyRequestId(), true);
+			});
+			return null;
+		});
 	}
 
 	Room singleRoom() {

@@ -151,4 +151,24 @@ class GameLoopConcurrencyTest {
 			assertThat(countPhase(f, 1, Phase.NEWS)).isEqualTo(1);
 		}
 	}
+
+	@Test
+	void concurrentJoinAndStartCannotAdmitAnUnreadyPlayerIntoAGame() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			GameLoopFixture f = new GameLoopFixture();
+			Room room = f.multiRoom(2);
+			f.roomService.changeCapacity(GameLoopFixture.host(), room.roomId(), 3);
+			List<Throwable> results = runTogether(List.of(
+					() -> f.roomService.joinByInviteCode(GameLoopFixture.guest("2"), room.inviteCode()),
+					() -> f.service.start(GameLoopFixture.host(), room.roomId())));
+			assertThat(results).filteredOn(result -> result == null).hasSize(1);
+			if (room.isPlaying()) {
+				assertThat(room.seats()).hasSize(2);
+				assertThat(((ApiException) results.getFirst()).errorCode()).isEqualTo(ErrorCode.GAME_ALREADY_STARTED);
+			} else {
+				assertThat(room.seats()).hasSize(3);
+				assertThat(((ApiException) results.getLast()).errorCode()).isEqualTo(ErrorCode.PLAYERS_NOT_READY);
+			}
+		}
+	}
 }

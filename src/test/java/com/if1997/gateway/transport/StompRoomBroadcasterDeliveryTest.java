@@ -143,8 +143,8 @@ class StompRoomBroadcasterDeliveryTest {
 	void toRoom_reachesOnlySameRoomSubscribers_whenTwoRoomsAreSubscribed() throws Exception {
 		Principal hostA = new Principal(PrincipalType.USER, "78010", "A방장");
 		Principal hostB = new Principal(PrincipalType.USER, "78011", "B방장");
-		Room roomA = roomService.createRoom(hostA, GameMode.MULTI);
-		Room roomB = roomService.createRoom(hostB, GameMode.MULTI);
+		Room roomA = roomService.createRoom(hostA, GameMode.MULTI, 4);
+		Room roomB = roomService.createRoom(hostB, GameMode.MULTI, 4);
 		EventCollector collectorA = new EventCollector();
 		EventCollector collectorB = new EventCollector();
 		StompSession sessionA = connect(hostA);
@@ -174,7 +174,7 @@ class StompRoomBroadcasterDeliveryTest {
 	void toSeat_reachesOnlyThatSeat_whenTwoPlayersAreSubscribed() throws Exception {
 		Principal host = new Principal(PrincipalType.USER, "78012", "방장");
 		Principal guest = newGuest("손님");
-		Room room = roomService.createRoom(host, GameMode.MULTI);
+		Room room = roomService.createRoom(host, GameMode.MULTI, 4);
 		roomService.joinByInviteCode(guest, room.inviteCode());
 		int guestSeat = room.seatOf(guest).orElseThrow().seat();
 		EventCollector hostCollector = new EventCollector();
@@ -204,7 +204,7 @@ class StompRoomBroadcasterDeliveryTest {
 	void isolatesRoomsForSamePlayer() throws Exception {
 		var player = new Principal(PrincipalType.USER, "78018", "두모드");
 		var solo = roomService.createRoom(player, GameMode.SINGLE);
-		var multi = roomService.createRoom(player, GameMode.MULTI);
+		var multi = roomService.createRoom(player, GameMode.MULTI, 4);
 		var first = connect(player, "?roomId=" + solo.roomId());
 		var second = connect(player, "?roomId=" + multi.roomId());
 		try {

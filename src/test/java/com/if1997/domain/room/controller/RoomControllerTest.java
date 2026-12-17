@@ -56,7 +56,7 @@ class RoomControllerTest {
 
 	/** current로 같이 하기 방을 만들고 초대 코드를 돌려준다. */
 	private String createMultiRoom() throws Exception {
-		String body = postRooms("{\"mode\":\"MULTI\"}")
+		String body = postRooms("{\"mode\":\"MULTI\",\"maxPlayers\":4}")
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
 		return JsonPath.read(body, "$.inviteCode");
@@ -79,7 +79,7 @@ class RoomControllerTest {
 	@Test
 	@DisplayName("함께 하기 방을 만들면 roomId와 6자리 초대 코드를 반환한다")
 	void returnsRoomIdAndInviteCodeForMultiplayer() throws Exception {
-		postRooms("{\"mode\":\"MULTI\"}")
+		postRooms("{\"mode\":\"MULTI\",\"maxPlayers\":4}")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.roomId").isNotEmpty())
 				.andExpect(jsonPath("$.inviteCode").value(matchesPattern("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}")));
@@ -97,7 +97,7 @@ class RoomControllerTest {
 	@Test
 	@DisplayName("만든 방은 저장소에 등록되고 생성자가 0번 자리의 방장이 된다")
 	void storesRoomWithCreatorAsHost() throws Exception {
-		String body = postRooms("{\"mode\":\"MULTI\"}")
+		String body = postRooms("{\"mode\":\"MULTI\",\"maxPlayers\":4}")
 				.andExpect(status().isOk())
 				.andReturn().getResponse().getContentAsString();
 		String roomId = JsonPath.read(body, "$.roomId");
@@ -114,9 +114,9 @@ class RoomControllerTest {
 	@Test
 	@DisplayName("같은 모드의 방을 다시 만들면 409 ALREADY_IN_ROOM을 반환한다")
 	void rejectsCreationWhenAlreadyInRoom() throws Exception {
-		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isOk());
+		postRooms("{\"mode\":\"MULTI\",\"maxPlayers\":4}").andExpect(status().isOk());
 
-		postRooms("{\"mode\":\"MULTI\"}")
+		postRooms("{\"mode\":\"MULTI\",\"maxPlayers\":4}")
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("ALREADY_IN_ROOM"))
 				.andExpect(jsonPath("$.message").isNotEmpty());
@@ -389,13 +389,13 @@ class RoomControllerTest {
 	void checksMultiPermissionBeforeRoomMembership() throws Exception {
 		current = guest("playing");
 		postRooms("{\"mode\":\"SINGLE\"}").andExpect(status().isOk());
-		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isForbidden())
+		postRooms("{\"mode\":\"MULTI\",\"maxPlayers\":4}").andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
 
 		current = HOST;
 		postRooms("{\"mode\":\"SINGLE\"}").andExpect(status().isOk());
-		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isOk());
-		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isConflict())
+		postRooms("{\"mode\":\"MULTI\",\"maxPlayers\":4}").andExpect(status().isOk());
+		postRooms("{\"mode\":\"MULTI\",\"maxPlayers\":4}").andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("ALREADY_IN_ROOM"));
 	}
 
@@ -403,8 +403,35 @@ class RoomControllerTest {
 	@DisplayName("손님은 혼자 하기 방만 만들 수 있다")
 	void restrictsGuestsToSoloRoomCreation() throws Exception {
 		current = guest("solo");
-		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isForbidden())
+		postRooms("{\"mode\":\"MULTI\",\"maxPlayers\":4}").andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.code").value("LOGIN_REQUIRED"));
 		postRooms("{\"mode\":\"SINGLE\"}").andExpect(status().isOk());
+	}
+
+	@Test
+	void requiresExplicitIntegerCapacityAndReturnsLiveLobbyState() throws Exception {
+		postRooms("{\"mode\":\"MULTI\"}").andExpect(status().isBadRequest());
+		for (String invalid : new String[]{"1", "11", "null", "2.5", "\"4\"", "2147483650"}) {
+			postRooms("{\"mode\":\"MULTI\",\"maxPlayers\":" + invalid + "}").andExpect(status().isBadRequest());
+		}
+		String body = postRooms("{\"mode\":\"MULTI\",\"maxPlayers\":5}").andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		String id = JsonPath.read(body, "$.roomId");
+		String path = "/api/rooms/" + id;
+		mockMvc.perform(post(path + "/capacity").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"maxPlayers\":10}")).andExpect(status().isNoContent());
+		mockMvc.perform(post(path + "/ready").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"requestId\":\"1\",\"ready\":\"true\"}")).andExpect(status().isBadRequest());
+		Room room = registry.findById(id).orElseThrow();
+		room.withLock(() -> {
+			room.seats().getFirst().markConnected(true);
+			return null;
+		});
+		String requestId = JsonPath.read(mockMvc.perform(get(path)).andReturn().getResponse().getContentAsString(),
+				"$.participants[0].readyRequestId");
+		mockMvc.perform(post(path + "/ready").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"requestId\":\"" + requestId + "\",\"ready\":true}")).andExpect(status().isNoContent());
+		mockMvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$.maxPlayers").value(10))
+				.andExpect(jsonPath("$.participants[0].ready").value(true));
 	}
 }
