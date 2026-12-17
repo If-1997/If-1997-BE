@@ -1,11 +1,14 @@
 package com.if1997.domain.stats.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import jakarta.servlet.http.Cookie;
@@ -31,6 +34,7 @@ import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.domain.auth.security.AuthCookie;
 import com.if1997.domain.auth.security.JwtService;
+import com.if1997.domain.stats.repository.StatsQueryRepository;
 
 /**
  * 실제 보안 설정과 DB를 모두 올려서, 누가 무엇을 볼 수 있는지와 요청 값 검사를 요청 단위로 확인한다.
@@ -54,6 +58,8 @@ class StatsApiTest {
 	private JwtService jwtService;
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+	@Autowired
+	private StatsQueryRepository repository;
 
 	private MockMvc mockMvc;
 	private SavedGames saved;
@@ -231,5 +237,84 @@ class StatsApiTest {
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 		}
+	}
+
+	private static final String HALL = "/api/leaderboard?mode=SINGLE&view=hall";
+	private static final String RESULT = "/api/leaderboard?mode=SINGLE&view=result&gameId=";
+
+	@Test
+	void hallIncludesOnlyTop50AndMyOwnRank() throws Exception {
+		for (int i = 1; i <= 50; i++) {
+			saved.finishedBy(100L + i, "회원" + i, GameMode.SINGLE, 100_000_000L, 1, DAY1.plusSeconds(51 - i));
+		}
+		saved.finishedBy(MEMBER_ID, "회원7", GameMode.SINGLE, 45_000_000L, 1, DAY1);
+		saved.finishedBy(MEMBER_ID, "회원7", GameMode.SINGLE, 40_000_000L, 1, DAY2);
+		saved.finishedBy(MEMBER_ID, "회원7", GameMode.MULTI, 340_000_000L, 1, DAY1);
+		saved.guest(saved.finished(GameMode.SINGLE, DAY1), 0, "손님", GameMode.SINGLE, 600_000_000L, 1);
+		mockMvc.perform(get(HALL + "&period=ALL").cookie(memberCookie()))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.participants").value(51))
+				.andExpect(jsonPath("$.entries.length()").value(50))
+				.andExpect(jsonPath("$.entries[0].nickname").value("회원50"))
+				.andExpect(jsonPath("$.entries[0].userId").doesNotExist())
+				.andExpect(jsonPath("$.mine.rank").value(51))
+				.andExpect(jsonPath("$.mine.returnRate").value(-10))
+				.andExpect(jsonPath("$.topPercent").value(100));
+		mockMvc.perform(get(HALL + "&period=ALL")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.member").value(false)).andExpect(jsonPath("$.mine").isEmpty());
+		mockMvc.perform(get(HALL).cookie(guestCookie())).andExpect(status().isOk())
+				.andExpect(jsonPath("$.member").value(false));
+	}
+
+	@Test
+	void soloResultIsPrivateAndUsesBestAtFinish() throws Exception {
+		jdbcTemplate.update("""
+				INSERT INTO users (id, nickname, nickname_key, created_at, merged_into) VALUES
+				(7, '회원7', '회원7', CURRENT_TIMESTAMP, NULL),
+				(8, '이전회원', NULL, CURRENT_TIMESTAMP, 7)
+				""");
+		Instant at = DAY1.truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusSeconds(100);
+		UUID first = saved.finishedBy(8L, "이전회원", GameMode.SINGLE, 10_000_000L, 1, at);
+		UUID other = saved.finishedBy(9L, "회원9", GameMode.SINGLE, 15_000_000L, 1, at);
+		UUID best = saved.finishedBy(MEMBER_ID, "회원7", GameMode.SINGLE, 75_000_000L, 1, at.plusSeconds(1));
+		UUID tie = saved.finishedBy(MEMBER_ID, "회원7", GameMode.SINGLE, 75_000_000L, 1, at.plusSeconds(2));
+		// 통합 직전의 인증 정보로 이전 계정의 순위를 요청하면 결과를 노출하지 않는다.
+		assertThat(context.getBean(SoloRankingService.class).result(8L, first)).isEmpty();
+		mockMvc.perform(get(RESULT + first).cookie(memberCookie())).andExpect(status().isOk())
+				.andExpect(jsonPath("$.personalBest").value(false));
+		mockMvc.perform(get(RESULT + best).cookie(memberCookie())).andExpect(status().isOk())
+				.andExpect(jsonPath("$.personalBest").value(true))
+				.andExpect(jsonPath("$.monthlyRise").value(1))
+				.andExpect(jsonPath("$.monthly.rank").value(1))
+				.andExpect(jsonPath("$.yearly.participants").value(2))
+				.andExpect(jsonPath("$.allTime.rank").value(1));
+		mockMvc.perform(get(RESULT + tie).cookie(memberCookie()))
+				.andExpect(jsonPath("$.personalBest").value(false)).andExpect(jsonPath("$.monthlyRise").value(0));
+		mockMvc.perform(get(RESULT + other).cookie(memberCookie())).andExpect(status().isNoContent());
+		mockMvc.perform(get(RESULT + best).cookie(guestCookie())).andExpect(status().isForbidden());
+		mockMvc.perform(get(RESULT + best)).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void checksHallParametersAndEmptyPeriod() throws Exception {
+		mockMvc.perform(get(HALL + "&period=YEAR&month=2001-03"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.participants").value(0))
+				.andExpect(jsonPath("$.entries").isEmpty());
+		for (String query : new String[] {"&month=2020-13", "&month=9999-12", "&period=WEEK"}) {
+			mockMvc.perform(get(HALL + query)).andExpect(status().isBadRequest());
+		}
+		mockMvc.perform(get(RESULT + "not-a-game").cookie(memberCookie())).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void periodsChangeAtKoreanMidnightEvenWhenStartedInPreviousYear() {
+		Instant boundary = DAY2.atOffset(ZoneOffset.UTC).withDayOfYear(1).plusYears(1)
+				.toLocalDate().atStartOfDay().toInstant(ZoneOffset.ofHours(9));
+		var rankings = new SoloRankingService(repository, Clock.fixed(boundary, ZoneOffset.UTC));
+		saved.finishedBy(MEMBER_ID, "회원7", GameMode.SINGLE, 90_000_000L, 1, boundary.minusSeconds(1));
+		UUID january = saved.finishedBy(MEMBER_ID, "회원7", GameMode.SINGLE, 30_000_000L, 1, boundary);
+		assertThat(rankings.hall(MEMBER_ID, "MONTH", null).mine().bestAsset()).isEqualTo(30_000_000L);
+		assertThat(rankings.hall(MEMBER_ID, "YEAR", null).mine().bestAsset()).isEqualTo(30_000_000L);
+		assertThat(rankings.hall(MEMBER_ID, "ALL", null).mine().bestAsset()).isEqualTo(90_000_000L);
+		assertThat(rankings.result(MEMBER_ID, january).orElseThrow().personalBest()).isFalse();
 	}
 }

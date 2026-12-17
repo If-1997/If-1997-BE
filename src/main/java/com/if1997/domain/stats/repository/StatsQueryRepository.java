@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -106,6 +107,59 @@ public class StatsQueryRepository {
 				.query((rs, rowNum) -> new BestGame(rs.getString("nickname"), rs.getLong("final_asset"),
 						instantOf(rs, "finished_at")))
 				.list();
+	}
+
+	/** 본인 판의 종료 시각을 기준으로 결산한다. 다른 계정이나 미저장 판에는 기준 시각이 없다. */
+	public Optional<OffsetDateTime> soloFinish(long userId, UUID gameId) {
+		// 인증 직후 계정이 통합된 경우에도 순위 쿼리와 같은 대표 회원 번호를 사용한다.
+		return jdbcClient.sql("""
+				SELECT g.finished_at
+				FROM game_players gp JOIN current_balance_games g ON g.id = gp.game_id
+				LEFT JOIN users a ON a.id = gp.user_id
+				WHERE gp.mode = 'SINGLE' AND gp.game_id = :gameId
+				  AND COALESCE(a.merged_into, gp.user_id) = :userId
+				""")
+				.param("userId", userId).param("gameId", gameId)
+				.query(OffsetDateTime.class).optional();
+	}
+
+	/** 회원별 한 판을 먼저 고른다. 순위와 전체 인원을 계산한 뒤에만 공개 범위와 본인 행으로 제한한다. */
+	public List<SoloBest> soloBests(OffsetDateTime start, OffsetDateTime end, Long viewer, int limit, UUID exclude) {
+		String filter = exclude == null ? "" : " AND gp.game_id <> :exclude ";
+		var query = jdbcClient.sql("""
+				WITH attempts AS (
+				    SELECT gp.game_id, gp.user_id, gp.nickname, gp.final_asset, g.finished_at,
+				           COALESCE(a.merged_into, gp.user_id) AS member_id,
+				           ROW_NUMBER() OVER personal AS attempt,
+				           LEAD(gp.final_asset) OVER personal AS runner_up
+				    FROM game_players gp JOIN current_balance_games g ON g.id = gp.game_id
+				    LEFT JOIN users a ON a.id = gp.user_id
+				    WHERE gp.mode = 'SINGLE' AND gp.user_id IS NOT NULL
+				      AND g.finished_at >= :start AND g.finished_at < :end
+				""" + filter + """
+				    WINDOW personal AS (PARTITION BY COALESCE(a.merged_into, gp.user_id)
+				        ORDER BY gp.final_asset DESC, g.finished_at, gp.user_id, gp.id)
+				), ranked AS (
+				    SELECT attempts.*, COUNT(*) OVER () AS participants,
+				           ROW_NUMBER() OVER (ORDER BY final_asset DESC, finished_at, user_id) AS position
+				    FROM attempts WHERE attempt = 1
+				)
+				SELECT r.*, COALESCE(u.nickname, r.nickname) AS display_name
+				FROM ranked r LEFT JOIN users u ON u.id = r.member_id
+				WHERE r.position <= :limit OR r.member_id = :viewer
+				ORDER BY r.position
+				""").param("start", start).param("end", end).param("viewer", viewer, java.sql.Types.BIGINT)
+				.param("limit", limit);
+		if (exclude != null) {
+			query.param("exclude", exclude);
+		}
+		return query.query((rs, n) -> new SoloBest(rs.getLong("member_id"), rs.getObject("game_id", UUID.class),
+				rs.getString("display_name"), rs.getLong("final_asset"), instantOf(rs, "finished_at"),
+				rs.getLong("position"), rs.getLong("participants"), rs.getObject("runner_up", Long.class))).list();
+	}
+
+	public record SoloBest(long memberId, UUID gameId, String nickname, long asset, Instant finishedAt,
+			long rank, long participants, Long runnerUp) {
 	}
 
 	private static Instant instantOf(ResultSet rs, String column) throws SQLException {

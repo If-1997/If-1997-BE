@@ -194,6 +194,15 @@ LIMIT :limit;
 
 통합된 원래 회원 한 명당 후보가 최대 한 줄 빠진다. 같은 조회 시점에 candidateLimit을 limit + 통합된 원래 회원 수로 잡고, 원래 회원별 최고 기록을 인덱스 순서로 먼저 추린 뒤 대표 회원별로 한 줄만 남긴다. 금액과 종료 시각이 같을 때 정렬 기준은 경기 당시 회원 번호다. 회원 행이 없는 과거 기록은 그 판에서 쓴 이름을 표시한다.
 
+### 혼자 하기 명예의 전당 (F10b-2)
+
+기존 GET `/api/leaderboard`에 아래 두 조회 옵션을 추가합니다. view가 없으면 기존 mode·limit 목록 응답을 유지합니다.
+
+- `?mode=SINGLE&view=hall&period=MONTH&month=2026-12` — 누구나 조회합니다. period는 MONTH(기본), YEAR, ALL입니다. month는 한국 시간 기준 YYYY-MM이며 생략하면 현재 월입니다. YEAR는 해당 연도, ALL은 현 밸런스 전체입니다. 미래 월은 거절합니다.
+- 응답은 `{period, month, currentMonth, participants, entries, mine, topPercent, member}`입니다. 기간 내 회원별 최종 자산 최고 기록을 50명까지 내려주며 화면에 10명씩 표시합니다. 각 행은 `{rank, nickname, bestAsset, returnRate, achievedAt}`입니다. 동점이면 먼저 달성한 순서, 같은 시각이면 원래 회원 번호 순서입니다. 달성일은 종료 시각(epoch 밀리초)입니다. 회원 본인의 mine은 50위 밖도 포함하고 topPercent는 순위 / 참여 회원 수 × 100을 소수 한 자리로 반올림합니다. 본인 기록이 없으면 둘 다 null입니다.
+- `?mode=SINGLE&view=result&gameId=...` — 회원 본인의 완료 판만 조회합니다. 응답은 `{month, monthly, yearly, allTime, monthlyRise, personalBest}`입니다. 각 순위는 종료 당시 기간별 개인 최고 기록 기준 `{rank, participants}`입니다. 이번 판을 빼고 비교했을 때 월간 순위가 오른 만큼만 표시하며 처음 진입하면 0입니다. 기존 역대 최고 금액을 초과한 경우에만 경신으로 판정합니다. 저장 대기 중이거나 조회 가능한 본인 기록이 없으면 204입니다.
+- 두 조회 모두 현 밸런스에서 시작해 완료한 혼자 하기 회원 기록만 사용합니다. 통합된 계정은 하나로 합치며 손님 기록은 포함하지 않습니다. 사용자별 응답은 캐시하지 않습니다.
+
 ### 운영 (14, 15, 16)
 
 다른 모듈의 코드를 고치지 않고도 진행할 수 있는 모듈들이라 첨날부터 시작합니다. 부하 테스트(16)는 2 게이트웨이와 같은 담당이 맡아, 찾은 병목을 자기 코드에서 직접 고칩니다.
