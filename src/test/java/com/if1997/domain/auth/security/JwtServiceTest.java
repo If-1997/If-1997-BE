@@ -11,6 +11,8 @@ import java.time.ZoneOffset;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.domain.auth.config.AuthProperties;
@@ -25,7 +27,7 @@ class JwtServiceTest {
 
 	private JwtService serviceWith(String secret, Clock clock) {
 		AuthProperties properties = new AuthProperties(secret, false, Duration.ofDays(1), 10, 10, 5);
-		return new JwtService(config.jwtEncoder(properties), config.jwtDecoder(properties), properties, clock);
+		return new JwtService(config.jwtEncoder(properties), config.jwtDecoder(properties), properties, clock, new SimpleMeterRegistry());
 	}
 
 	@Test

@@ -9,6 +9,8 @@ import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.auth.LoginProvider;
 import com.if1997.contract.member.AccountChangePlan;
 import com.if1997.domain.auth.config.AuthProperties;
@@ -19,7 +21,7 @@ import com.if1997.global.exception.ApiException;
 
 class LoginFlowsTest {
 	private final MutableClock clock = new MutableClock(Instant.now());
-	private final LoginFlows flows = new LoginFlows(clock, new AuthProperties("", false, Duration.ofDays(1), 10, 10, 1));
+	private final LoginFlows flows = new LoginFlows(clock, new AuthProperties("", false, Duration.ofDays(1), 10, 10, 1), new SimpleMeterRegistry());
 
 	@Test
 	@DisplayName("콜백과 가입 대기는 서로 대신 사용할 수 없으며 각 단계에서 한 번만 꺼낸다")
@@ -42,7 +44,7 @@ class LoginFlowsTest {
 	@Test
 	@DisplayName("인증 쿠키와 대기 쿠키의 보안 속성은 같고 경로와 수명은 구분한다")
 	void sharesCookieProtectionButKeepsIndependentScope() {
-		var secureFlows = new LoginFlows(clock, new AuthProperties("", true, Duration.ofDays(1), 10, 10, 1));
+		var secureFlows = new LoginFlows(clock, new AuthProperties("", true, Duration.ofDays(1), 10, 10, 1), new SimpleMeterRegistry());
 		var options = new LoginFlows.Options(LoginProvider.GOOGLE, false, "/enter");
 		String pending = secureFlows.begin(options, null, "nonce", "state");
 		String session = AuthCookie.expire(true).toString();

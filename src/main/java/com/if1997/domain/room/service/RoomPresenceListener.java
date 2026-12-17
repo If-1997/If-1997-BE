@@ -5,6 +5,8 @@ import static com.if1997.global.notification.RoomNotifications.notifyRoom;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.event.SessionPresenceListener;
 import com.if1997.contract.event.SessionPresenceOrder;
@@ -23,10 +25,14 @@ public class RoomPresenceListener implements SessionPresenceListener {
 
 	private final RoomRegistry roomRegistry;
 	private final RoomBroadcaster roomBroadcaster;
+	private final MeterRegistry registry;
 
-	public RoomPresenceListener(RoomRegistry roomRegistry, RoomBroadcaster roomBroadcaster) {
+	public RoomPresenceListener(RoomRegistry roomRegistry, RoomBroadcaster roomBroadcaster, MeterRegistry registry) {
 		this.roomRegistry = roomRegistry;
 		this.roomBroadcaster = roomBroadcaster;
+		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		registry.counter("notification.send.failed", "source", "room_notification");
 	}
 
 	@Override
@@ -56,7 +62,7 @@ public class RoomPresenceListener implements SessionPresenceListener {
 							.ifPresent(seat -> {
 								seat.markConnected(connected);
 								notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_CONNECTION,
-										PlayerConnectionPayload.from(seat));
+										PlayerConnectionPayload.from(seat), registry);
 							});
 					return null;
 				}));

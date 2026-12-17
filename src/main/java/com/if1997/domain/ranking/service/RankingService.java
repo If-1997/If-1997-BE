@@ -15,6 +15,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.game.PhaseListener;
 import com.if1997.contract.game.PhaseListenerOrder;
@@ -62,13 +64,24 @@ public class RankingService implements PhaseListener, SnapshotPart {
 	private final RoomBroadcaster roomBroadcaster;
 	private final GameResultStore gameResultStore;
 	private final ConcurrentMap<String, RankingState> statesByRoomId = new ConcurrentHashMap<>();
+	private final MeterRegistry registry;
 
 	public RankingService(MarketView marketView, LedgerView ledgerView, RoomBroadcaster roomBroadcaster,
-			GameResultStore gameResultStore) {
+			GameResultStore gameResultStore, MeterRegistry registry) {
 		this.marketView = marketView;
 		this.ledgerView = ledgerView;
 		this.roomBroadcaster = roomBroadcaster;
 		this.gameResultStore = gameResultStore;
+		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		registry.counter("game.request.orphaned", "listener", "RankingService", "event", "playbackTick");
+		registry.counter("game.request.orphaned", "listener", "RankingService", "event", "gameEnd");
+		registry.counter("notification.send.failed", "source", "room_notification");
+	}
+
+	/** 게임이 이미 끝났거나 시작 전인데 요청이 온 경우를 listener·event 태그로 모은다(F15-2, 이슈 #106). */
+	private void orphanedRequest(String event) {
+		registry.counter("game.request.orphaned", "listener", "RankingService", "event", event).increment();
 	}
 
 	@Override
@@ -93,13 +106,15 @@ public class RankingService implements PhaseListener, SnapshotPart {
 		}
 		RankingState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
+			orphanedRequest("playbackTick");
 			log.warn("시작하지 않은 게임의 순위 요청: roomId={}, turn={}", room.roomId(), turn);
 			return;
 		}
 		room.withLock(() -> {
 			Ranking ranking = rankAt(room, turn);
 			state.latest = ranking;
-			notifyRoom(roomBroadcaster, room.roomId(), RankingEvents.RANKING_UPDATED, RankingUpdatedPayload.from(ranking));
+			notifyRoom(roomBroadcaster, room.roomId(), RankingEvents.RANKING_UPDATED, RankingUpdatedPayload.from(ranking),
+					registry);
 			return null;
 		});
 	}
@@ -108,6 +123,7 @@ public class RankingService implements PhaseListener, SnapshotPart {
 	public void onGameEnd(RoomContext room, boolean aborted) {
 		RankingState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
+			orphanedRequest("gameEnd");
 			log.warn("시작하지 않은 게임의 종료 요청: roomId={}, aborted={}", room.roomId(), aborted);
 			return;
 		}
@@ -119,7 +135,8 @@ public class RankingService implements PhaseListener, SnapshotPart {
 				GameResult result = finalResult(room, state.gameId, rankAt(room, FINAL_TURN));
 				// 결과를 먼저 남긴 뒤에 알린다. GAME_FINISHED를 받은 클라이언트가 바로 /result를 불러도 결과가 있게 하려는 것이다.
 				gameResultStore.save(result);
-				notifyRoom(roomBroadcaster, room.roomId(), RankingEvents.GAME_FINISHED, new GameFinishedPayload(state.gameId));
+				notifyRoom(roomBroadcaster, room.roomId(), RankingEvents.GAME_FINISHED, new GameFinishedPayload(state.gameId),
+						registry);
 				return null;
 			});
 		} finally {

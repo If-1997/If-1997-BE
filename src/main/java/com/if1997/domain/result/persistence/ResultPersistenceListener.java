@@ -18,6 +18,8 @@ import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.game.PhaseListener;
 import com.if1997.contract.game.PhaseListenerOrder;
 import com.if1997.contract.ledger.LedgerView;
@@ -109,15 +111,23 @@ public class ResultPersistenceListener implements PhaseListener, PendingGameResu
 	// 방 배정은 onGameEnd 호출 전에 풀리므로 시작 시 등록한다. 이전 판 저장 중 새 판도 시작할 수 있다.
 	private final ConcurrentMap<String, Set<String>> pendingByMember = new ConcurrentHashMap<>();
 	private final ConcurrentMap<String, GameTracker> trackersByRoomId = new ConcurrentHashMap<>();
+	private final MeterRegistry registry;
 
 	public ResultPersistenceListener(GameResultView gameResultView, MarketView marketView, LedgerView ledgerView,
-			GameRecordWriter writer, Clock clock, @Qualifier("resultSaveExecutor") Executor saveExecutor) {
+			GameRecordWriter writer, Clock clock, @Qualifier("resultSaveExecutor") Executor saveExecutor,
+			MeterRegistry registry) {
 		this.gameResultView = gameResultView;
 		this.marketView = marketView;
 		this.ledgerView = ledgerView;
 		this.writer = writer;
 		this.clock = clock;
 		this.saveExecutor = saveExecutor;
+		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		for (String reason : List.of("ranking_failed", "retry_exhausted", "non_retryable")) {
+			registry.counter("game.result.save.failed", "reason", reason);
+		}
+		registry.counter("game.request.orphaned", "listener", "ResultPersistenceListener", "event", "gameEnd");
 	}
 
 	@Override
@@ -167,6 +177,8 @@ public class ResultPersistenceListener implements PhaseListener, PendingGameResu
 	public void onGameEnd(RoomContext room, boolean aborted) {
 		GameTracker tracker = trackersByRoomId.remove(room.roomId());
 		if (tracker == null) {
+			registry.counter("game.request.orphaned", "listener", "ResultPersistenceListener", "event", "gameEnd")
+					.increment();
 			log.warn("시작하지 않은 게임의 종료 요청: roomId={}, aborted={}", room.roomId(), aborted);
 			return;
 		}
@@ -217,6 +229,7 @@ public class ResultPersistenceListener implements PhaseListener, PendingGameResu
 		String roomId = room.roomId();
 		Optional<GameResult> result = gameResultView.result(tracker.gameId());
 		if (result.isEmpty()) {
+			registry.counter("game.result.save.failed", "reason", "ranking_failed").increment();
 			log.error("정상 종료했지만 순위·결과(9)가 먼저 실패해 결과가 없다 — 이 판의 기록은 남지 않는다: "
 					+ "roomId={}, gameId={}", roomId, tracker.gameId());
 			releaseMarketAndLedgerState(roomId);
@@ -250,6 +263,8 @@ public class ResultPersistenceListener implements PhaseListener, PendingGameResu
 								+ "roomId={}, gameId={}, aborted={}", roomId, tracker.gameId(), aborted, e);
 						return;
 					}
+					registry.counter("game.result.save.failed",
+							"reason", retryable ? "retry_exhausted" : "non_retryable").increment();
 					log.error("게임 결과 저장 실패({}) — 이 판의 기록은 남지 않는다: roomId={}, gameId={}, aborted={}",
 							retryable ? attempt + "번 재시도 모두 실패" : "재시도 대상이 아닌 오류", roomId,
 							tracker.gameId(), aborted, e);

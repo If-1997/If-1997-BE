@@ -23,6 +23,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.domain.auth.config.AuthProperties;
@@ -46,7 +48,7 @@ class AuthCookieRenewalFilterTest {
 	private final AuthCookieRenewalFilter filter = new AuthCookieRenewalFilter(jwtService);
 
 	private JwtService jwtServiceAt(Clock clock) {
-		return new JwtService(config.jwtEncoder(PROPERTIES), decoder, PROPERTIES, clock);
+		return new JwtService(config.jwtEncoder(PROPERTIES), decoder, PROPERTIES, clock, new SimpleMeterRegistry());
 	}
 
 	@AfterEach
@@ -248,7 +250,7 @@ class AuthCookieRenewalFilterTest {
 	@DisplayName("손님 세션 한도는 회원과 독립적이며 로그아웃하거나 만료되면 다시 사용할 수 있다")
 	void guestCapacityIsIndependentAndCanBeReusedAfterLogoutOrExpiry() {
 		var properties = new AuthProperties(SECRET, false, TTL, 1, 1, 1);
-		var jwt = new JwtService(config.jwtEncoder(properties), decoder, properties, clock);
+		var jwt = new JwtService(config.jwtEncoder(properties), decoder, properties, clock, new SimpleMeterRegistry());
 		var guest = jwt.authenticate(jwt.issue(GUEST)).orElseThrow();
 		assertThatThrownBy(() -> jwt.issue(GUEST)).isInstanceOf(com.if1997.global.exception.ApiException.class);
 		var member = new Principal(PrincipalType.USER, "1", "회원");

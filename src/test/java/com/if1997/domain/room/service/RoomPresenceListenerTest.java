@@ -7,6 +7,8 @@ import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.fake.RecordingRoomBroadcaster.Sent;
 import com.if1997.contract.model.GameMode;
@@ -19,7 +21,7 @@ class RoomPresenceListenerTest {
 
 	private final RoomRegistry roomRegistry = new RoomRegistry();
 	private final RecordingRoomBroadcaster broadcaster = new RecordingRoomBroadcaster();
-	private final RoomPresenceListener listener = new RoomPresenceListener(roomRegistry, broadcaster);
+	private final RoomPresenceListener listener = new RoomPresenceListener(roomRegistry, broadcaster, new SimpleMeterRegistry());
 
 	private static Principal guest(String id) {
 		return new Principal(PrincipalType.GUEST, id, "손님" + id);

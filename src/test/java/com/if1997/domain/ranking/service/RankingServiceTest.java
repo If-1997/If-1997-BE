@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.core.annotation.Order;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.fake.RecordingRoomBroadcaster.Sent;
@@ -60,7 +62,7 @@ class RankingServiceTest {
 		ledger = new StubLedgerView();
 		broadcaster = new RecordingRoomBroadcaster();
 		store = new GameResultStore();
-		service = new RankingService(market, ledger, broadcaster, store);
+		service = new RankingService(market, ledger, broadcaster, store, new SimpleMeterRegistry());
 	}
 
 	private void playTurn(TestRoom room, int turn) {
@@ -203,7 +205,7 @@ class RankingServiceTest {
 			public void toSeat(String roomId, int seat, String type, Object payload) {
 			}
 		};
-		service = new RankingService(market, ledger, checking, store);
+		service = new RankingService(market, ledger, checking, store, new SimpleMeterRegistry());
 		service.onGameStart(room, GAME_ID);
 		playTurn(room, 10);
 
@@ -238,7 +240,7 @@ class RankingServiceTest {
 				throw new IllegalStateException("전송 실패");
 			}
 		};
-		service = new RankingService(market, ledger, failing, store);
+		service = new RankingService(market, ledger, failing, store, new SimpleMeterRegistry());
 		service.onGameStart(room, GAME_ID);
 		playTurn(room, 10);
 
@@ -261,7 +263,7 @@ class RankingServiceTest {
 			public void toSeat(String roomId, int seat, String type, Object payload) {
 			}
 		};
-		service = new RankingService(market, ledger, checking, store);
+		service = new RankingService(market, ledger, checking, store, new SimpleMeterRegistry());
 		service.onGameStart(room, GAME_ID);
 		playTurn(room, 10);
 		service.onGameEnd(room, false);

@@ -20,6 +20,9 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.stereotype.Component;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tags;
+
 import com.if1997.contract.auth.MemberSessionManager;
 import com.if1997.contract.auth.SessionAccess;
 import com.if1997.contract.model.Principal;
@@ -48,7 +51,8 @@ public class JwtService implements SessionAccess, MemberSessionManager {
 	private final ConcurrentMap<String, LoginSession> sessions = new ConcurrentHashMap<>();
 	private static final Duration MEMBER_IDLE = Duration.ofMinutes(30);
 
-	public JwtService(JwtEncoder encoder, JwtDecoder decoder, AuthProperties properties, Clock clock) {
+	public JwtService(JwtEncoder encoder, JwtDecoder decoder, AuthProperties properties, Clock clock,
+			MeterRegistry registry) {
 		this.encoder = encoder;
 		this.decoder = decoder;
 		this.clock = clock;
@@ -56,6 +60,9 @@ public class JwtService implements SessionAccess, MemberSessionManager {
 		this.secure = properties.cookieSecure();
 		this.guestSlots = new Semaphore(properties.maxGuestSessions());
 		this.memberSlots = new Semaphore(properties.maxMemberSessions());
+		// 용량 상한에 가까워지는 걸 미리 보려는 게이지다(F15-2) — Semaphore라 스레드 안전하게 바로 읽힌다.
+		registry.gauge("auth.session_slots.available", Tags.of("type", "guest"), guestSlots, Semaphore::availablePermits);
+		registry.gauge("auth.session_slots.available", Tags.of("type", "member"), memberSlots, Semaphore::availablePermits);
 	}
 
 	public String issue(Principal principal) {

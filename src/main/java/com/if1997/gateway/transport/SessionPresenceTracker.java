@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -18,6 +19,8 @@ import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
+
+import io.micrometer.core.instrument.MeterRegistry;
 
 import com.if1997.contract.event.SessionPresenceListener;
 import com.if1997.contract.model.Principal;
@@ -61,12 +64,32 @@ public class SessionPresenceTracker {
 	/** 닫힘 이벤트가 연결 이벤트보다 먼저 온 세션과 그 시각. 넣은 순서대로 두어 오래된 것부터 지운다. */
 	private final Map<String, Instant> earlyClosedAtBySessionId = new LinkedHashMap<>();
 	private final Lock[] identityLockStripes = new Lock[LOCK_STRIPE_COUNT];
+	private final MeterRegistry registry;
 
-	public SessionPresenceTracker(ObjectProvider<SessionPresenceListener> listeners, Clock clock) {
+	public SessionPresenceTracker(ObjectProvider<SessionPresenceListener> listeners, Clock clock,
+			MeterRegistry registry) {
 		this.listeners = listeners;
 		this.clock = clock;
+		this.registry = registry;
 		for (int i = 0; i < identityLockStripes.length; i++) {
 			identityLockStripes[i] = new ReentrantLock();
+		}
+		// identityKeyBySessionId는 synchronized(this) 블록 안에서만 바뀌는 일반 HashMap이라,
+		// 샘플링 함수도 같은 모니터를 타야 임의의 스레드에서 호출돼도 안전하다 (F15-2).
+		registry.gauge("gateway.ws.sessions", this, tracker -> {
+			synchronized (tracker) {
+				return tracker.identityKeyBySessionId.size();
+			}
+		});
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		// 지금 SessionPresenceListener 구현은 RoomPresenceListener·GameLoopPresenceListener 둘뿐이다
+		// (ObjectProvider는 순환 의존을 피하려고 일부러 지연 해석이라, 여기서 미리 꺼내 쓰지 않고
+		// 클래스 이름을 직접 적는다 — 리스너가 새로 늘면 이 목록도 같이 늘려야 한다).
+		for (String listenerName : List.of("RoomPresenceListener", "GameLoopPresenceListener")) {
+			for (String what : List.of("연결", "끊김")) {
+				registry.counter("notification.send.failed", "source", "session_presence", "what", what,
+						"listener", listenerName);
+			}
 		}
 	}
 
@@ -157,6 +180,8 @@ public class SessionPresenceTracker {
 			try {
 				call.accept(listener);
 			} catch (RuntimeException e) {
+				registry.counter("notification.send.failed", "source", "session_presence", "what", what,
+						"listener", listener.getClass().getSimpleName()).increment();
 				log.warn("접속 {} 알림 처리 실패: principal={}, listener={}", what, principal.identityKey(),
 						listener.getClass().getName(), e);
 			}

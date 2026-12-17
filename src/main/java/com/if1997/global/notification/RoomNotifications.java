@@ -3,6 +3,8 @@ package com.if1997.global.notification;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 
 /**
@@ -19,10 +21,12 @@ public final class RoomNotifications {
 	private RoomNotifications() {
 	}
 
-	public static void notifyRoom(RoomBroadcaster roomBroadcaster, String roomId, String type, Object payload) {
+	public static void notifyRoom(RoomBroadcaster roomBroadcaster, String roomId, String type, Object payload,
+			MeterRegistry registry) {
 		try {
 			roomBroadcaster.toRoom(roomId, type, payload);
 		} catch (RuntimeException e) {
+			registry.counter("notification.send.failed", "source", "room_notification").increment();
 			log.warn("방 알림 전송 실패: roomId={}, type={}", roomId, type, e);
 		}
 	}
