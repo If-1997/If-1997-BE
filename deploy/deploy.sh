@@ -35,6 +35,7 @@ fi
 # 실행 중인 서비스를 건드리기 전에 새 파일과 이미지를 모두 준비한다.
 cp "$file" "$file.old"
 cp "$file" "$file.new"
+monitoring_files=()
 if [ "$service" = be ]; then
     curl -fsSL --retry 3 "https://raw.githubusercontent.com/If-1997/If-1997-BE/$tag/$file" -o "$file.new"
     docker compose -f "$file.new" config -q
@@ -42,11 +43,22 @@ if [ "$service" = be ]; then
     # docker-compose.prod.yml이 참조하는 monitoring/ 설정도 같은 커밋 기준으로 받는다. 안 받으면
     # 바인드 마운트 원본 파일이 없어 Docker가 빈 디렉터리로 대신 만들고, prometheus/grafana가
     # 그 디렉터리를 설정 파일로 읽으려다 기동에 실패해 start()가 실패 → 롤백된다(모듈 15, 이슈 #106).
-    for f in monitoring/prometheus/prometheus.yml \
-            monitoring/grafana/provisioning/datasources/datasource.yml \
-            monitoring/grafana/provisioning/dashboards/dashboard.yml \
-            monitoring/grafana/dashboards/if1997.json; do
+    # compose 파일과 똑같이 .old로 백업해 뒀다가 롤백할 때 같이 되돌린다 — 안 그러면 롤백 뒤에도
+    # compose 파일과 바인드 마운트 대상의 커밋 기준이 서로 어긋난다(리뷰에서 지적됨). 서버에 아직
+    # 없던 파일(첫 배포)은 되돌릴 "이전 버전"이 없으므로 그냥 지운다.
+    monitoring_files=(
+        monitoring/prometheus/prometheus.yml
+        monitoring/grafana/provisioning/datasources/datasource.yml
+        monitoring/grafana/provisioning/dashboards/dashboard.yml
+        monitoring/grafana/dashboards/if1997.json
+    )
+    for f in "${monitoring_files[@]}"; do
         mkdir -p "$(dirname "$f")"
+        if [ -f "$f" ]; then
+            cp "$f" "$f.old"
+        else
+            rm -f "$f.old"
+        fi
         curl -fsSL --retry 3 "https://raw.githubusercontent.com/If-1997/If-1997-BE/$tag/$f" -o "$f.new"
         mv "$f.new" "$f"
     done
@@ -72,6 +84,13 @@ echo "deploy: $container 를 $old 에서 $tag 로 바꿉니다."
 if ! start "$tag"; then
     echo "deploy: 새 버전이 정상으로 뜨지 않아 $old 로 되돌립니다."
     mv "$file.old" "$file"
+    for f in "${monitoring_files[@]}"; do
+        if [ -f "$f.old" ]; then
+            mv "$f.old" "$f"
+        else
+            rm -f "$f"
+        fi
+    done
     if start "$old"; then
         echo "deploy: 되돌렸습니다. 원인은 서버에서 새 버전의 이미지를 실행해 확인하세요."
     else
@@ -80,6 +99,9 @@ if ! start "$tag"; then
     exit 1
 fi
 rm -f "$file.old"
+for f in "${monitoring_files[@]}"; do
+    rm -f "$f.old"
+done
 
 # 디스크가 차지 않게 지금과 직전 버전만 남긴다.
 docker image ls "$image" --format '{{.Repository}}:{{.Tag}}' \
