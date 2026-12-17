@@ -1,0 +1,162 @@
+{
+  "id": null,
+  "uid": "if1997-monitoring",
+  "title": "IF:1997 운영 대시보드",
+  "description": "모듈 15(모니터링·로깅, 이슈 #106). JVM/HTTP/HikariCP는 Micrometer 자동 수집, 나머지는 앱이 직접 기록하는 지표.",
+  "tags": ["if1997"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "JVM Heap 사용량",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum(jvm_memory_used_bytes{area=\"heap\"})", "legendFormat": "heap used" }
+      ]
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "HTTP 요청 처리량 (status별)",
+      "gridPos": { "x": 8, "y": 0, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum(rate(http_server_requests_seconds_count[1m])) by (status)", "legendFormat": "{{status}}" }
+      ]
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "HikariCP 커넥션 풀",
+      "gridPos": { "x": 16, "y": 0, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "hikaricp_connections_active", "legendFormat": "active" },
+        { "refId": "B", "expr": "hikaricp_connections_idle", "legendFormat": "idle" },
+        { "refId": "C", "expr": "hikaricp_connections_max", "legendFormat": "max" }
+      ]
+    },
+    {
+      "id": 4, "type": "stat", "title": "활성 방 수",
+      "gridPos": { "x": 0, "y": 8, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "game_rooms_active" } ]
+    },
+    {
+      "id": 5, "type": "stat", "title": "WebSocket 세션 수",
+      "gridPos": { "x": 8, "y": 8, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "gateway_ws_sessions" } ]
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "단계 전환 지연 (평균)",
+      "description": "예정 시각(phaseEndsAt) 대비 실제 실행 시각 차이",
+      "gridPos": { "x": 16, "y": 8, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "rate(game_phase_transition_lag_seconds_sum[5m]) / rate(game_phase_transition_lag_seconds_count[5m])", "legendFormat": "avg lag" }
+      ]
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "API 에러 수 (errorCode별)",
+      "gridPos": { "x": 0, "y": 16, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum(rate(api_errors_total[5m])) by (errorCode)", "legendFormat": "{{errorCode}}" }
+      ]
+    },
+    {
+      "id": 8, "type": "stat", "title": "시세 엔진 평균 재시도 횟수",
+      "gridPos": { "x": 8, "y": 16, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "rate(stock_engine_generation_attempts_sum[30m]) / rate(stock_engine_generation_attempts_count[30m])" }
+      ]
+    },
+    {
+      "id": 9, "type": "stat", "title": "시나리오 생성 완전 실패 (1h)",
+      "description": "평소 0이어야 한다 — 100번 재시도 다 써도 유효한 시나리오를 못 만든 경우",
+      "gridPos": { "x": 16, "y": 16, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "red", "value": 1 }
+      ] } }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "increase(stock_engine_generation_exhausted_total[1h])" } ]
+    },
+    {
+      "id": 10, "type": "stat", "title": "게임 결과 저장 실패 (1h)",
+      "description": "평소 0이어야 한다 — reason=ranking_failed|retry_exhausted|non_retryable",
+      "gridPos": { "x": 0, "y": 24, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "red", "value": 1 }
+      ] } }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum(increase(game_result_save_failed_total[1h])) by (reason)", "legendFormat": "{{reason}}" } ]
+    },
+    {
+      "id": 11, "type": "timeseries", "title": "Phase 틱 재시도 (outcome별)",
+      "gridPos": { "x": 8, "y": 24, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum(rate(game_playback_tick_retry_total[5m])) by (outcome)", "legendFormat": "{{outcome}}" }
+      ]
+    },
+    {
+      "id": 12, "type": "timeseries", "title": "알림 전송 실패 (source별)",
+      "gridPos": { "x": 16, "y": 24, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum(rate(notification_send_failed_total[5m])) by (source)", "legendFormat": "{{source}}" }
+      ]
+    },
+    {
+      "id": 13, "type": "stat", "title": "방 정리(방치·포기) 실패 (1h)",
+      "gridPos": { "x": 0, "y": 32, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "thresholds": { "mode": "absolute", "steps": [
+        { "color": "green", "value": null }, { "color": "red", "value": 1 }
+      ] } }, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "increase(room_cleanup_failed_total[1h])" } ]
+    },
+    {
+      "id": 14, "type": "timeseries", "title": "소셜 로그인 실패율 (provider·reason별)",
+      "gridPos": { "x": 8, "y": 32, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum(rate(social_login_failures_total[5m])) by (provider, reason)", "legendFormat": "{{provider}}/{{reason}}" }
+      ]
+    },
+    {
+      "id": 15, "type": "timeseries", "title": "로그인 세션 슬롯 사용 가능량 (type별)",
+      "gridPos": { "x": 16, "y": 32, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "auth_session_slots_available", "legendFormat": "{{type}}" }
+      ]
+    },
+    {
+      "id": 16, "type": "stat", "title": "로그인 대기 큐 크기",
+      "gridPos": { "x": 0, "y": 40, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "auth_login_pending" } ]
+    },
+    {
+      "id": 17, "type": "stat", "title": "인증 안 된 채팅 시도 (1h)",
+      "gridPos": { "x": 8, "y": 40, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "increase(chat_unauthenticated_total[1h])" } ]
+    },
+    {
+      "id": 18, "type": "stat", "title": "개인 이벤트 받을 자리 못 찾음 (1h)",
+      "gridPos": { "x": 16, "y": 40, "w": 8, "h": 8 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "targets": [ { "refId": "A", "expr": "sum(increase(stomp_seat_event_dropped_total[1h])) by (type)", "legendFormat": "{{type}}" } ]
+    },
+    {
+      "id": 19, "type": "timeseries", "title": "\"시작하지 않은 게임\" 요청 (listener·event별)",
+      "description": "레이스 컨디션이 잦은 모듈을 비교하는 용도",
+      "gridPos": { "x": 0, "y": 48, "w": 16, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum(rate(game_request_orphaned_total[5m])) by (listener, event)", "legendFormat": "{{listener}}/{{event}}" }
+      ]
+    }
+  ]
+}
