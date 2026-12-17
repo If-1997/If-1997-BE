@@ -11,6 +11,8 @@ public record Company(
 		DebtLevel debtLevel,
 		ExportLevel exportLevel,
 		long basePrice,
+		/** 참고용 수치일 뿐 더는 쓰이지 않는다 — 엔진(`domain.engine.StockPriceEngine`)은 이슈 #99부터
+		 * 회사별 변동성을 판마다 독립적으로 랜덤 추첨하고, 이 필드를 읽지 않는다. */
 		BigDecimal volatility) {
 
 	public Company {

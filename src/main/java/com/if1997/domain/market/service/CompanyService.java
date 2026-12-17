@@ -16,12 +16,12 @@ import tools.jackson.databind.ObjectMapper;
 import com.if1997.contract.market.CompanyCatalog;
 import com.if1997.domain.market.model.Company;
 
-/** 서버 시작 시 data/companies.json을 한 번 읽어 메모리에 둔다. 항상 6개가 있어야 하며, 아니면 서버가 뜨지 않는다. */
+/** 서버 시작 시 data/companies.json을 한 번 읽어 메모리에 둔다. 항상 9개가 있어야 하며, 아니면 서버가 뜨지 않는다. */
 @Service
 public class CompanyService implements CompanyCatalog {
 
 	static final String DEFAULT_RESOURCE_PATH = "data/companies.json";
-	static final int EXPECTED_COMPANY_COUNT = 6;
+	static final int EXPECTED_COMPANY_COUNT = 9;
 
 	private final List<Company> companies;
 	private final List<String> companyCodes;

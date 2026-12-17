@@ -10,6 +10,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,9 +37,9 @@ class StatsServiceTest {
 
 	private static final long ME = 1L;
 	private static final long OTHER = 2L;
-	private static final Instant DAY1 = Instant.parse("2026-12-01T00:00:00Z");
-	private static final Instant DAY2 = Instant.parse("2026-12-02T00:00:00Z");
-	private static final Instant DAY3 = Instant.parse("2026-12-03T00:00:00Z");
+	private static final Instant DAY1 = Instant.now().plusSeconds(86400).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+	private static final Instant DAY2 = DAY1.plusSeconds(86400);
+	private static final Instant DAY3 = DAY2.plusSeconds(86400);
 
 	@Autowired
 	private StatsService statsService;
@@ -49,6 +51,28 @@ class StatsServiceTest {
 	@BeforeEach
 	void setUp() {
 		saved = new SavedGames(jdbcTemplate);
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = GameMode.class, names = {"SINGLE", "MULTI"})
+	void 패치_전에_시작한_판은_남겨두되_전적과_최고_기록_비교에서_제외한다(GameMode mode) {
+		UUID old = saved.finishedBy(ME, "회원1", mode, 90_000_000L, 1, Instant.EPOCH);
+		assertThat(statsService.myStats(ME, mode, 0, 5).plays()).isZero();
+		assertThat(statsService.leaderboard(mode, 50)).isEmpty();
+
+		// 패치 뒤에 끝났더라도 시작 시점이 패치 전이면 기존 판이다.
+		UUID crossing = saved.game(mode, "FINISHED", Instant.EPOCH, DAY2);
+		saved.member(crossing, 0, OTHER, "회원2", mode, 80_000_000L, 1);
+		UUID current = saved.finishedBy(ME, "회원1", mode, 50_000_000L, 1, DAY1);
+
+		MyStatsResponse stats = statsService.myStats(ME, mode, 0, 5);
+		assertThat(stats.plays()).isOne();
+		assertThat(stats.bestAsset()).isEqualTo(50_000_000L);
+		assertThat(stats.records()).extracting(RecentGameEntry::gameId).containsExactly(current.toString());
+		assertThat(statsService.leaderboard(mode, 50))
+				.containsExactly(new LeaderboardEntry(1, "회원1", 50_000_000L, DAY1.toEpochMilli()));
+		assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM game_players WHERE game_id = ?",
+				Long.class, old)).isOne();
 	}
 
 	// ---- 내 기록 (F10b-1) ----
@@ -66,9 +90,9 @@ class StatsServiceTest {
 		assertThat(stats.wins()).isEqualTo(1);
 		assertThat(stats.bestAsset()).isEqualTo(12_000_000L);
 		assertThat(stats.records()).containsExactly(
-				new RecentGameEntry(third.toString(), DAY3.toEpochMilli(), 5_000_000L, -5_000_000L, new BigDecimal("-50.00"), 2, Outcome.BARELY),
-				new RecentGameEntry(second.toString(), DAY2.toEpochMilli(), 2_000_000L, -8_000_000L, new BigDecimal("-80.00"), 3, Outcome.BANKRUPT),
-				new RecentGameEntry(first.toString(), DAY1.toEpochMilli(), 12_000_000L, 2_000_000L, new BigDecimal("20.00"), 1, Outcome.SURVIVED));
+				new RecentGameEntry(third.toString(), DAY3.toEpochMilli(), 5_000_000L, -45_000_000L, new BigDecimal("-90.00"), 2, Outcome.BANKRUPT),
+				new RecentGameEntry(second.toString(), DAY2.toEpochMilli(), 2_000_000L, -48_000_000L, new BigDecimal("-96.00"), 3, Outcome.BANKRUPT),
+				new RecentGameEntry(first.toString(), DAY1.toEpochMilli(), 12_000_000L, -38_000_000L, new BigDecimal("-76.00"), 1, Outcome.BARELY));
 	}
 
 	@Test
@@ -183,8 +207,8 @@ class StatsServiceTest {
 	@Test
 	@DisplayName("평균 수익률은 평균을 구한 뒤에만 반올림한다")
 	void roundsOnlyAfterAveraging() {
-		saved.finishedBy(ME, "회원1", GameMode.MULTI, 10_000_500L, 1, DAY2);
-		saved.finishedBy(ME, "회원1", GameMode.MULTI, 10_000_000L, 2, DAY1);
+		saved.finishedBy(ME, "회원1", GameMode.MULTI, 50_002_500L, 1, DAY2);
+		saved.finishedBy(ME, "회원1", GameMode.MULTI, 50_000_000L, 2, DAY1);
 		var stats = statsService.myStats(ME, GameMode.MULTI, 0, 1);
 		assertThat(stats.records().getFirst().returnRate()).isEqualByComparingTo("0.01");
 		assertThat(stats.averageReturn()).isEqualByComparingTo("0.00");

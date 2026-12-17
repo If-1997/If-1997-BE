@@ -5,7 +5,7 @@
     "sector": "ELECTRONICS",
     "debtLevel": "MEDIUM",
     "exportLevel": "HIGH",
-    "basePrice": 12000,
+    "basePrice": 35000,
     "volatility": "0.15"
   },
   {
@@ -14,7 +14,7 @@
     "sector": "AUTOMOTIVE",
     "debtLevel": "HIGH",
     "exportLevel": "HIGH",
-    "basePrice": 18500,
+    "basePrice": 55000,
     "volatility": "0.18"
   },
   {
@@ -23,7 +23,7 @@
     "sector": "CONSTRUCTION",
     "debtLevel": "HIGH",
     "exportLevel": "LOW",
-    "basePrice": 9000,
+    "basePrice": 20000,
     "volatility": "0.22"
   },
   {
@@ -32,7 +32,7 @@
     "sector": "BANKING",
     "debtLevel": "MEDIUM",
     "exportLevel": "LOW",
-    "basePrice": 15000,
+    "basePrice": 45000,
     "volatility": "0.10"
   },
   {
@@ -41,7 +41,7 @@
     "sector": "INTERNET_TELECOM",
     "debtLevel": "LOW",
     "exportLevel": "LOW",
-    "basePrice": 20000,
+    "basePrice": 60000,
     "volatility": "0.20"
   },
   {
@@ -50,7 +50,34 @@
     "sector": "RETAIL_FOOD",
     "debtLevel": "LOW",
     "exportLevel": "LOW",
-    "basePrice": 6000,
+    "basePrice": 15000,
     "volatility": "0.08"
+  },
+  {
+    "code": "GEUMBYEOL",
+    "name": "금별화학",
+    "sector": "CHEMICALS",
+    "debtLevel": "MEDIUM",
+    "exportLevel": "HIGH",
+    "basePrice": 50000,
+    "volatility": "0.25"
+  },
+  {
+    "code": "HANBYEOL",
+    "name": "한별조선",
+    "sector": "SHIPBUILDING",
+    "debtLevel": "HIGH",
+    "exportLevel": "HIGH",
+    "basePrice": 70000,
+    "volatility": "0.30"
+  },
+  {
+    "code": "SAEBYEOL",
+    "name": "새별증권",
+    "sector": "SECURITIES",
+    "debtLevel": "HIGH",
+    "exportLevel": "LOW",
+    "basePrice": 25000,
+    "volatility": "0.28"
   }
 ]

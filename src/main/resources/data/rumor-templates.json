@@ -214,5 +214,113 @@
     "companyCode": "PUREUN",
     "direction": "DOWN",
     "text": "백화점 상품권 암시장에서 푸른마트 상품권만 유독 부도 소문 때문에 액면가의 반값에도 안 팔리고 쌓여 있다더라."
+  },
+  {
+    "id": "rumor-geumbyeol-up-001",
+    "companyCode": "GEUMBYEOL",
+    "direction": "UP",
+    "text": "여수공단 협력업체 사장 말로는 금별화학이 이번 달 수출선적 물량을 평소보다 훨씬 많이 잡아뒀대."
+  },
+  {
+    "id": "rumor-geumbyeol-up-002",
+    "companyCode": "GEUMBYEOL",
+    "direction": "UP",
+    "text": "증권가 사람들 얘기로는 금별화학이 중동 쪽이랑 큰 원료 공급 계약을 거의 다 매듭지었다더라."
+  },
+  {
+    "id": "rumor-geumbyeol-up-003",
+    "companyCode": "GEUMBYEOL",
+    "direction": "UP",
+    "text": "여수 공단 경비 아저씨가 그러는데 금별화학 야간 출하 트럭이 요새 부쩍 늘었다던데."
+  },
+  {
+    "id": "rumor-geumbyeol-down-001",
+    "companyCode": "GEUMBYEOL",
+    "direction": "DOWN",
+    "text": "여수공단 하청업체 쪽 얘기로는 금별화학이 다음 달 원료 발주를 눈에 띄게 줄였다더라."
+  },
+  {
+    "id": "rumor-geumbyeol-down-002",
+    "companyCode": "GEUMBYEOL",
+    "direction": "DOWN",
+    "text": "은행 여신 담당자 말로는 금별화학 쪽에 추가 대출 승인이 계속 미뤄지고 있다던데."
+  },
+  {
+    "id": "rumor-geumbyeol-down-003",
+    "companyCode": "GEUMBYEOL",
+    "direction": "DOWN",
+    "text": "화학단지 노조 쪽 삐삐로 도는 얘긴데 금별화학 일부 라인이 조만간 멈춘다는 말이 있다더라."
+  },
+  {
+    "id": "rumor-hanbyeol-up-001",
+    "companyCode": "HANBYEOL",
+    "direction": "UP",
+    "text": "울산 조선소 하청 반장 말로는 한별조선 도크에 새 블록 자재가 산더미처럼 쌓이고 있다더라."
+  },
+  {
+    "id": "rumor-hanbyeol-up-002",
+    "companyCode": "HANBYEOL",
+    "direction": "UP",
+    "text": "선박 중개업자들 사이에서 한별조선이 큰 수주 계약을 거의 다 따냈다는 얘기가 돈다던데."
+  },
+  {
+    "id": "rumor-hanbyeol-up-003",
+    "companyCode": "HANBYEOL",
+    "direction": "UP",
+    "text": "한별조선 협력업체 사장이 그러는데 요새 야근수당 예산이 갑자기 늘었다더라."
+  },
+  {
+    "id": "rumor-hanbyeol-down-001",
+    "companyCode": "HANBYEOL",
+    "direction": "DOWN",
+    "text": "울산 조선소 쪽에서 한별조선 선수금환급보증 문제로 은행이랑 실랑이 중이라는 말이 돈다던데."
+  },
+  {
+    "id": "rumor-hanbyeol-down-002",
+    "companyCode": "HANBYEOL",
+    "direction": "DOWN",
+    "text": "하청업체 사장들 사이에서 한별조선 기성금 지급이 또 늦어진다는 얘기가 나온다더라."
+  },
+  {
+    "id": "rumor-hanbyeol-down-003",
+    "companyCode": "HANBYEOL",
+    "direction": "DOWN",
+    "text": "조선소 경비실 삐삐로 도는 얘긴데 한별조선 도크 일부가 다음 달부터 비게 된다던데."
+  },
+  {
+    "id": "rumor-saebyeol-up-001",
+    "companyCode": "SAEBYEOL",
+    "direction": "UP",
+    "text": "여의도 증권가 사람들 말로는 새별증권 객장에 요새 신규 계좌 개설이 부쩍 늘었다더라."
+  },
+  {
+    "id": "rumor-saebyeol-up-002",
+    "companyCode": "SAEBYEOL",
+    "direction": "UP",
+    "text": "증권전산 쪽에서 일하는 지인 말로는 새별증권이 큰 금융그룹이랑 제휴를 거의 다 매듭지었다던데."
+  },
+  {
+    "id": "rumor-saebyeol-up-003",
+    "companyCode": "SAEBYEOL",
+    "direction": "UP",
+    "text": "여의도 딜러들 사이에서 새별증권 위탁수수료 수입이 이번 분기 깜짝 실적 낼 거란 말이 돈다더라."
+  },
+  {
+    "id": "rumor-saebyeol-down-001",
+    "companyCode": "SAEBYEOL",
+    "direction": "DOWN",
+    "text": "여의도 쪽 소식통 말로는 새별증권이 콜머니 조달에 계속 애먹고 있다던데."
+  },
+  {
+    "id": "rumor-saebyeol-down-002",
+    "companyCode": "SAEBYEOL",
+    "direction": "DOWN",
+    "text": "증권가 사람들 얘기로는 새별증권 대주주 계열사가 자금난에 시달린다는 말이 파다하다더라."
+  },
+  {
+    "id": "rumor-saebyeol-down-003",
+    "companyCode": "SAEBYEOL",
+    "direction": "DOWN",
+    "text": "여의도 객장 직원 말로는 새별증권 예탁금 인출 문의가 요 며칠 갑자기 늘었다던데."
   }
 ]

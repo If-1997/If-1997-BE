@@ -77,13 +77,13 @@ class LedgerPhaseListenerTest {
 			long value = week == 52 ? 0L : (10_000L + week) * 100;
 			var viewed = listener.viewPortfolio(TestRoom.principal(0), "game-1");
 			assertThat(viewed.valuation()).isEqualTo(value);
-			assertThat(viewed.totalAsset()).isEqualTo(8_999_000L + value);
+			assertThat(viewed.totalAsset()).isEqualTo(48_999_000L + value);
 			assertThat(listener.snapshotFor(room.roomId(), 0)).isEqualTo(viewed);
 			assertThat(broadcaster.sent()).containsExactlyInAnyOrder(
 					new RecordingRoomBroadcaster.Sent(room.roomId(), 0, "PORTFOLIO_UPDATED",
 							new WeeklyPortfolioPayload(1, week, value, viewed.totalAsset())),
 					new RecordingRoomBroadcaster.Sent(room.roomId(), 1, "PORTFOLIO_UPDATED",
-							new WeeklyPortfolioPayload(1, week, 0L, 10_000_000L)));
+							new WeeklyPortfolioPayload(1, week, 0L, 50_000_000L)));
 			broadcaster.clear();
 		}
 	}
@@ -132,7 +132,7 @@ class LedgerPhaseListenerTest {
 			assertThat(delivery.sent()).hasSize(week == 1 ? 3 : 4);
 			for (int seat = 0; seat < 4; seat++) {
 				long valuation = (11_000L + week) * (seat + 1);
-				long total = 10_000_000L - 10_010L * (seat + 1) + valuation;
+				long total = 50_000_000L - 10_010L * (seat + 1) + valuation;
 				assertThat(ledger.snapshotFor(room.roomId(), seat))
 						.isInstanceOfSatisfying(PortfolioResponse.class, value -> assertThat(value.totalAsset()).isEqualTo(total));
 				if (seat != 1 || week != 1) {
@@ -145,13 +145,13 @@ class LedgerPhaseListenerTest {
 	}
 
 	@Test
-	@DisplayName("시작하면 모두 현금 1,000만 원에 보유 주식 없이 시작한다")
-	void startsWithTenMillionCashAndNoHoldings() {
+	@DisplayName("시작하면 모두 현금 5,000만 원에 보유 주식 없이 시작한다")
+	void startsWithFiftyMillionCashAndNoHoldings() {
 		TestRoom room = startTrading(1, 0, 1);
 
 		Portfolio portfolio = listener.portfolio(room.roomId(), 0);
 
-		assertThat(portfolio.cash()).isEqualTo(10_000_000L);
+		assertThat(portfolio.cash()).isEqualTo(50_000_000L);
 		assertThat(portfolio.holdings()).isEmpty();
 		assertThat(portfolio.emergencySellsLeft()).isEqualTo(3);
 	}
@@ -167,7 +167,7 @@ class LedgerPhaseListenerTest {
 		long expectedFee = Math.ceilDiv(10_000L * 100, 1000L);
 		assertThat(response.price()).isEqualTo(10_000L);
 		assertThat(response.fee()).isEqualTo(expectedFee);
-		assertThat(response.portfolio().cash()).isEqualTo(10_000_000L - 10_000L * 100 - expectedFee);
+		assertThat(response.portfolio().cash()).isEqualTo(50_000_000L - 10_000L * 100 - expectedFee);
 		assertThat(response.portfolio().holdings()).containsEntry(TAESAN, 100);
 	}
 
@@ -183,7 +183,7 @@ class LedgerPhaseListenerTest {
 		long fee = Math.ceilDiv(10_000L * 40, 1000L);
 		assertThat(response.portfolio().holdings()).containsEntry(TAESAN, 60);
 		assertThat(response.portfolio().cash())
-				.isEqualTo(10_000_000L - 10_000L * 100 - Math.ceilDiv(10_000L * 100, 1000L) + 10_000L * 40 - fee);
+				.isEqualTo(50_000_000L - 10_000L * 100 - Math.ceilDiv(10_000L * 100, 1000L) + 10_000L * 40 - fee);
 	}
 
 	@Test
@@ -322,7 +322,7 @@ class LedgerPhaseListenerTest {
 		startTrading(1, 0);
 		long price = 9999L;
 		marketView.setPrice(TAESAN, price);
-		long cash = 10_000_000L;
+		long cash = 50_000_000L;
 
 		// 가격 * 수량 + ceil(가격 * 수량 / 1000) <= cash 를 만족하는 가장 큰 수량을 이진 탐색으로 찾는다.
 		int low = 0;
@@ -757,6 +757,6 @@ class LedgerPhaseListenerTest {
 		listener.onPlaybackTick(room, 2, 1);
 		assertThat(broadcaster.sent()).hasSize(3);
 		assertThat(broadcaster.sent().getLast().payload())
-				.isEqualTo(new WeeklyPortfolioPayload(2, 1, 0, 10_000_000L));
+				.isEqualTo(new WeeklyPortfolioPayload(2, 1, 0, 50_000_000L));
 	}
 }
