@@ -38,6 +38,18 @@ cp "$file" "$file.new"
 if [ "$service" = be ]; then
     curl -fsSL --retry 3 "https://raw.githubusercontent.com/If-1997/If-1997-BE/$tag/$file" -o "$file.new"
     docker compose -f "$file.new" config -q
+
+    # docker-compose.prod.yml이 참조하는 monitoring/ 설정도 같은 커밋 기준으로 받는다. 안 받으면
+    # 바인드 마운트 원본 파일이 없어 Docker가 빈 디렉터리로 대신 만들고, prometheus/grafana가
+    # 그 디렉터리를 설정 파일로 읽으려다 기동에 실패해 start()가 실패 → 롤백된다(모듈 15, 이슈 #106).
+    for f in monitoring/prometheus/prometheus.yml \
+            monitoring/grafana/provisioning/datasources/datasource.yml \
+            monitoring/grafana/provisioning/dashboards/dashboard.yml \
+            monitoring/grafana/dashboards/if1997.json; do
+        mkdir -p "$(dirname "$f")"
+        curl -fsSL --retry 3 "https://raw.githubusercontent.com/If-1997/If-1997-BE/$tag/$f" -o "$f.new"
+        mv "$f.new" "$f"
+    done
 fi
 docker image inspect "$image:$tag" > /dev/null 2>&1 || docker pull -q "$image:$tag"
 
