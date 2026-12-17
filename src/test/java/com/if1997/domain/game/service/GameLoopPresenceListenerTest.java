@@ -31,7 +31,7 @@ class GameLoopPresenceListenerTest {
 			return null;
 		});
 
-		listener.onDisconnected(seat1);
+		listener.onDisconnected(seat1, room.roomId());
 
 		assertThat(f.state(gameId).phase()).isEqualTo(Phase.PLAYBACK);
 	}
@@ -47,8 +47,36 @@ class GameLoopPresenceListenerTest {
 		f.state(gameId).setReady(1, true);
 		assertThat(f.state(gameId).phase()).isEqualTo(Phase.TRADING);
 
-		listener.onConnected(GameLoopFixture.guest("1"));
+		listener.onConnected(GameLoopFixture.guest("1"), f.roomOf(gameId).roomId());
 
 		assertThat(f.state(gameId).phase()).isEqualTo(Phase.PLAYBACK);
+	}
+
+	@Test
+	void 혼자_하기_접속은_함께_하기의_준비_상태를_재판단하지_않는다() {
+		var guest = GameLoopFixture.guest("1");
+		var gameId = f.startMulti(2);
+		var solo = f.roomService.createRoom(guest, com.if1997.contract.model.GameMode.SINGLE);
+		f.timer.advance(NEWS);
+		f.ready(gameId, 0, "req-0", true);
+		f.state(gameId).setReady(1, true);
+		listener.onDisconnected(guest, solo.roomId());
+		assertThat(f.state(gameId).phase()).isEqualTo(Phase.TRADING);
+		listener.onDisconnected(guest, f.roomOf(gameId).roomId());
+		assertThat(f.state(gameId).phase()).isEqualTo(Phase.PLAYBACK);
+	}
+
+	@Test
+	void 혼자_하기_연결이_끊긴_사이_도착한_준비는_재접속하면_진행된다() {
+		var solo = f.singleRoom();
+		var player = GameLoopFixture.guest("0");
+		var id = f.service.start(player, solo.roomId());
+		var presence = new com.if1997.domain.room.service.RoomPresenceListener(f.roomRegistry, f.broadcaster);
+		presence.onDisconnected(player, solo.roomId());
+		f.ready(id, 0, "late-ready", true);
+		assertThat(f.state(id).phase()).isEqualTo(Phase.TRADING);
+		presence.onConnected(player, solo.roomId());
+		listener.onConnected(player, solo.roomId());
+		assertThat(f.state(id).phase()).isEqualTo(Phase.PLAYBACK);
 	}
 }

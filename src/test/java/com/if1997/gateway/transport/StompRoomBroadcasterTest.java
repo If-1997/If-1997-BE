@@ -101,7 +101,7 @@ class StompRoomBroadcasterTest {
 
 		ArgumentCaptor<EventEnvelope> captor = ArgumentCaptor.forClass(EventEnvelope.class);
 		verify(template, org.mockito.Mockito.times(2))
-				.convertAndSendToUser(eq(HOST.identityKey()), eq("/queue/events"), captor.capture());
+				.convertAndSendToUser(eq(GatewayUser.destinationName(HOST.identityKey(), ROOM_ID)), eq("/queue/events"), captor.capture());
 		assertThat(captor.getAllValues()).extracting(EventEnvelope::seq).containsExactly(1L, 2L);
 		assertThat(broadcaster.lastSeq(ROOM_ID)).isEqualTo(1);
 	}

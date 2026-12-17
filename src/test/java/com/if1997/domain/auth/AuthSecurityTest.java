@@ -29,6 +29,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import com.if1997.contract.model.GameMode;
+import com.if1997.contract.model.Principal;
+import com.if1997.contract.model.PrincipalType;
 import com.if1997.domain.auth.security.AuthCookie;
 import com.if1997.domain.auth.security.JwtService;
 import com.if1997.domain.auth.security.LoginSession;
@@ -515,5 +518,31 @@ class AuthSecurityTest {
 		mockMvc.perform(get("/api/games/{id}/portfolio", id).cookie(fresh))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.holdings.NEULBOM").value(1));
 		abandon(roomId, fresh).andExpect(status().isNoContent());
+	}
+
+	@Test
+	@DisplayName("혼자 하기 도중 함께 하기 참가와 퇴장이 기존 게임과 잔고를 유지한다")
+	void independentActivities() throws Exception {
+		var cookie = guestCookie("두모드");
+		String solo = createSingleRoom(cookie);
+		String game = JsonPath.read(startGame(solo, cookie).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString(), "$.gameId");
+		var player = roomRegistry.findById(solo).orElseThrow().seats().getFirst().principal();
+		var host = new Principal(PrincipalType.USER, "70970", "친구방장");
+		var lobby = roomService.createRoom(host, GameMode.MULTI);
+		roomService.joinByInviteCode(player, lobby.inviteCode());
+		me(cookie).andExpect(jsonPath("$.single.roomId").value(solo))
+				.andExpect(jsonPath("$.single.gameId").value(game))
+				.andExpect(jsonPath("$.multi.roomId").value(lobby.roomId()))
+				.andExpect(jsonPath("$.multi.gameId").value(nullValue()))
+				.andExpect(jsonPath("$.mode").value("MULTI"));
+		roomService.leave(player, lobby.roomId());
+		me(cookie).andExpect(jsonPath("$.multi").value(nullValue()))
+				.andExpect(jsonPath("$.single.gameId").value(game))
+				.andExpect(jsonPath("$.mode").value("SINGLE"));
+		mockMvc.perform(get("/api/games/{gameId}/state", game).cookie(cookie))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.ledger.cash").value(10000000));
+		abandon(solo, cookie).andExpect(status().isNoContent());
+		roomService.leave(host, lobby.roomId());
 	}
 }

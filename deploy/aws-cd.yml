@@ -1,0 +1,103 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  IF 1997 CD. GitHub Actions on main may run only the deploy script on one EC2 instance.
+
+# CloudFormation 콘솔에서 EC2와 같은 리전에 이 파일로 스택을 한 번 만든다.
+# 만든 뒤 EC2에 InstanceProfile을 연결하고, DeployRoleArn과 인스턴스 ID를 두 저장소의 Actions Secrets에 넣는다.
+
+Parameters:
+  InstanceId:
+    Type: AWS::EC2::Instance::Id
+    Description: EC2 instance that runs the game
+
+Resources:
+  # EC2가 Systems Manager의 명령을 받을 수 있게 한다. 22번 포트를 열 필요가 없다.
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  # 정해진 배포 스크립트만 실행하는 명령. 아무 명령이나 실행할 수 있는 AWS-RunShellScript는 허용하지 않는다.
+  DeployDocument:
+    Type: AWS::SSM::Document
+    Properties:
+      Name: If1997-Deploy
+      DocumentType: Command
+      TargetType: /AWS::EC2::Instance
+      UpdateMethod: NewVersion
+      Content:
+        schemaVersion: "2.2"
+        description: Replace one container with the image built from a commit on main
+        parameters:
+          service:
+            type: String
+            allowedValues: [be, fe]
+          tag:
+            type: String
+            allowedPattern: "^[0-9a-f]{40}$"
+        mainSteps:
+          - action: aws:runShellScript
+            name: deploy
+            inputs:
+              timeoutSeconds: "1200"
+              runCommand:
+                - "runuser -u ubuntu -- /home/ubuntu/if1997/deploy.sh {{ service }} {{ tag }}"
+
+  GitHubOidc:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # 두 저장소의 main에서 실행된 워크플로만 쓸 수 있다.
+  # 저장소 이름 뒤의 숫자는 GitHub의 고정 ID다. 값은 다음 명령의 sub_claim_prefix로 확인한다.
+  #   gh api repos/If-1997/If-1997-BE/actions/oidc/customization/sub
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !GetAtt GitHubOidc.Arn }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub:
+                  - repo:If-1997@366838297/If-1997-BE@1489482069:ref:refs/heads/main
+                  - repo:If-1997@366838297/If-1997-FE@1489482759:ref:refs/heads/main
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${DeployDocument}
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}
+              # 결과 조회는 대상을 지정할 수 없는 권한이다.
+              - Effect: Allow
+                Action: ssm:GetCommandInvocation
+                Resource: "*"
+
+Outputs:
+  InstanceProfileName:
+    Description: Attach this to the EC2 instance
+    Value: !Ref InstanceProfile
+  DeployRoleArn:
+    Description: GitHub Actions secret AWS_DEPLOY_ROLE_ARN
+    Value: !GetAtt DeployRole.Arn

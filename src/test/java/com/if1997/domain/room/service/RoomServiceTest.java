@@ -115,7 +115,7 @@ class RoomServiceTest {
 		Principal creator = member("a");
 		Room first = service.createRoom(creator, GameMode.MULTI);
 
-		assertThatThrownBy(() -> service.createRoom(creator, GameMode.SINGLE))
+		assertThatThrownBy(() -> service.createRoom(creator, GameMode.MULTI))
 				.isInstanceOf(ApiException.class)
 				.extracting(e -> ((ApiException) e).errorCode())
 				.isEqualTo(ErrorCode.ALREADY_IN_ROOM);
@@ -518,10 +518,9 @@ class RoomServiceTest {
 
 		assertThat(room.seats()).extracting(Seat::seat).containsExactly(0, 1);
 		assertThat(broadcaster.sent()).isEmpty();
-		assertThatThrownBy(() -> service.createRoom(player, GameMode.SINGLE))
-				.isInstanceOf(ApiException.class)
-				.extracting(e -> ((ApiException) e).errorCode())
-				.isEqualTo(ErrorCode.ALREADY_IN_ROOM);
+		Room solo = service.createRoom(player, GameMode.SINGLE);
+		assertThat(registry.roomIdOfMember(player.identityKey(), GameMode.MULTI)).contains(room.roomId());
+		assertThat(registry.roomIdOfMember(player.identityKey(), GameMode.SINGLE)).contains(solo.roomId());
 	}
 
 	@Test
@@ -883,5 +882,20 @@ class RoomServiceTest {
 		List<Sent> delivered() {
 			return List.copyOf(delivered);
 		}
+	}
+
+	@Test
+	void 같은_사람이_두_모드를_동시에_만들면_모드별로_한_방만_배정된다() throws Exception {
+		var service = serviceWith(new RandomInviteCodeGenerator());
+		var user = member("dual");
+		var results = runConcurrently(List.of(
+				() -> service.createRoom(user, GameMode.SINGLE),
+				() -> service.createRoom(user, GameMode.MULTI),
+				() -> service.createRoom(user, GameMode.SINGLE),
+				() -> service.createRoom(user, GameMode.MULTI)));
+		assertThat(results.stream().filter(Room.class::isInstance).map(Room.class::cast).map(Room::mode))
+				.containsExactlyInAnyOrder(GameMode.SINGLE, GameMode.MULTI);
+		assertThat(results.stream().filter(ApiException.class::isInstance).map(ApiException.class::cast)
+				.map(ApiException::errorCode)).containsExactly(ErrorCode.ALREADY_IN_ROOM, ErrorCode.ALREADY_IN_ROOM);
 	}
 }

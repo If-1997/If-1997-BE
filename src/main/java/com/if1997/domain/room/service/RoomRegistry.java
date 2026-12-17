@@ -7,6 +7,7 @@ import java.util.concurrent.ConcurrentMap;
 
 import org.springframework.stereotype.Component;
 
+import com.if1997.contract.model.GameMode;
 import com.if1997.contract.room.RoomAccess;
 
 /**
@@ -18,7 +19,9 @@ public class RoomRegistry implements RoomAccess {
 
 	private final ConcurrentMap<String, Room> roomsById = new ConcurrentHashMap<>();
 	private final ConcurrentMap<String, String> roomIdsByInviteCode = new ConcurrentHashMap<>();
-	private final ConcurrentMap<String, String> roomIdsByMember = new ConcurrentHashMap<>();
+	private record Assignment(String memberKey, GameMode mode) {}
+
+	private final ConcurrentMap<Assignment, String> roomIdsByMember = new ConcurrentHashMap<>();
 
 	public void save(Room room) {
 		roomsById.put(room.roomId(), room);
@@ -51,22 +54,22 @@ public class RoomRegistry implements RoomAccess {
 		}
 	}
 
-	/** 이 사람을 방에 배정한다. 이미 다른 방에 있으면 false. */
-	public boolean assignMember(String memberKey, String roomId) {
-		return roomIdsByMember.putIfAbsent(memberKey, roomId) == null;
+	/** 모드마다 한 방에 배정한다. 같은 모드의 다른 방에 있으면 false. */
+	public boolean assignMember(String memberKey, GameMode mode, String roomId) {
+		return roomIdsByMember.putIfAbsent(new Assignment(memberKey, mode), roomId) == null;
 	}
 
 	/**
 	 * 이 사람이 지금 어느 방에 배정돼 있는지. 없으면 empty. 끝난 방은 배정이 풀려 있어 나오지 않는다.
 	 * /me가 로비 새로고침(#67)과 이어서 하기(#69)에 쓴다.
 	 */
-	public Optional<String> roomIdOfMember(String memberKey) {
-		return Optional.ofNullable(roomIdsByMember.get(memberKey));
+	public Optional<String> roomIdOfMember(String memberKey, GameMode mode) {
+		return Optional.ofNullable(roomIdsByMember.get(new Assignment(memberKey, mode)));
 	}
 
 	/** 이 사람이 roomId 방에 배정되어 있을 때만 배정을 푼다. */
-	public void releaseMember(String memberKey, String roomId) {
-		roomIdsByMember.remove(memberKey, roomId);
+	public void releaseMember(String memberKey, GameMode mode, String roomId) {
+		roomIdsByMember.remove(new Assignment(memberKey, mode), roomId);
 	}
 
 	/** 초대 코드를 이 방 것으로 잡는다. 다른 방이 이미 쓰고 있으면 false. */

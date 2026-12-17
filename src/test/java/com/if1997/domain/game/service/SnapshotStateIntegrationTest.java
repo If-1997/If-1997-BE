@@ -174,4 +174,35 @@ class SnapshotStateIntegrationTest {
 		}
 		return results.result(id).orElseThrow();
 	}
+
+	@Test
+	void 함께_하기_한_판을_마쳐도_혼자_하기_3턴의_주식과_현금_거래내역이_그대로다() {
+		var player = GameLoopFixture.host();
+		var single = roomService.createRoom(player, GameMode.SINGLE);
+		var soloId = gameLoopService.start(player, single.roomId());
+		for (int turn = 1; turn <= 2; turn++) {
+			gameLoopService.ready(player, soloId, "ready-" + turn, turn, true);
+			timer.advance(PROPERTIES.playbackDuration());
+		}
+		ledgerPhaseListener.placeOrder(player, soloId, "trade", "NEULBOM", com.if1997.contract.model.Side.BUY, 10);
+		var before = gameStateService.stateOf(player, soloId);
+		var trades = List.copyOf(ledgerPhaseListener.trades(single.roomId()));
+		assertThat(trades).hasSize(1);
+		assertThat(ledgerPhaseListener.portfolio(single.roomId(), 0).holdings()).containsEntry("NEULBOM", 10);
+		var multi = roomService.createRoom(player, GameMode.MULTI);
+		roomService.joinByInviteCode(guest("1"), multi.inviteCode());
+		var multiId = gameLoopService.start(player, multi.roomId());
+		timer.advance(PROPERTIES.newsDuration());
+		ledgerPhaseListener.placeOrder(player, multiId, "trade", "NEULBOM", com.if1997.contract.model.Side.BUY, 2);
+		assertThat(ledgerPhaseListener.portfolio(multi.roomId(), 0).holdings()).containsEntry("NEULBOM", 2);
+		timer.advance(Duration.ofHours(1));
+		assertThat(results.result(multiId)).isPresent();
+		assertThat(roomRegistry.roomIdOfMember(player.identityKey(), GameMode.MULTI)).isEmpty();
+		assertThat(roomRegistry.roomIdOfMember(player.identityKey(), GameMode.SINGLE)).contains(single.roomId());
+		var after = gameStateService.stateOf(player, soloId);
+		assertThat(after.loop()).isEqualTo(before.loop());
+		assertThat(after.ledger()).isEqualTo(before.ledger());
+		assertThat(ledgerPhaseListener.trades(single.roomId())).isEqualTo(trades);
+		assertThat(((MarketSnapshot) after.market()).revealedCandles()).hasSize(104);
+	}
 }
