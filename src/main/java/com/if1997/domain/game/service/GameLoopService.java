@@ -363,6 +363,9 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	/**
 	 * 주봉 하나를 알리고 다음 주를 예약한다. 52번째 주를 알린 뒤에 지켜보기를 끝낸다.
 	 * 순위(9)는 52번째 틱에서 그 해 순위를 계산하므로, 다음 단계나 게임 끝보다 먼저 불러야 한다.
+	 * 리스너를 재시도 때문에 callListeners가 아니라 직접(state.tickListener() 인덱스로) 부르므로,
+	 * roomId·gameId MDC도 여기서 따로 채운다(F15-4) — 한 판에서 제일 자주 도는 경로(턴당 52회)라
+	 * 빠뜨리면 로그 추적이 제일 아쉬운 지점이 빠진다(AI 리뷰에서 지적됨).
 	 */
 	private void onPlaybackTick(ActiveGame game, long version, int week) {
 		runTimer(game, version, () -> {
@@ -371,35 +374,41 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 			if (!state.isExpectedWeek(week)) {
 				return;
 			}
-			int turn = state.turn();
-			// 이미 끝난 리스너(특히 시세 공개)를 다시 부르지 않는다. 배속 변경 때도 이 위치를 보존한다.
-			while (state.tickListener() < listeners.size()) {
-				PhaseListener listener = listeners.get(state.tickListener());
-				try {
-					listener.onPlaybackTick(room, turn, week);
-					state.listenerCompleted();
-				} catch (RuntimeException failure) {
-					int attempt = state.retryTick(clock.instant());
-					log.error("주차 처리 실패: gameId={}, turn={}, week={}, listener={}, attempt={}",
-							game.gameId(), turn, week, listener.getClass().getName(), attempt, failure);
-					boolean aborted = attempt > 3;
-					registry.counter("game.playback.tick.retry", "outcome", aborted ? "aborted" : "retried")
-							.increment();
-					if (aborted) {
-						roomService.abortPlayback(room);
-					} else {
-						scheduleTick(game, version, week);
+			MDC.put("roomId", room.roomId());
+			MDC.put("gameId", game.gameId());
+			try {
+				int turn = state.turn();
+				// 이미 끝난 리스너(특히 시세 공개)를 다시 부르지 않는다. 배속 변경 때도 이 위치를 보존한다.
+				while (state.tickListener() < listeners.size()) {
+					PhaseListener listener = listeners.get(state.tickListener());
+					try {
+						listener.onPlaybackTick(room, turn, week);
+						state.listenerCompleted();
+					} catch (RuntimeException failure) {
+						int attempt = state.retryTick(clock.instant());
+						log.error("주차 처리 실패: gameId={}, turn={}, week={}, listener={}, attempt={}",
+								game.gameId(), turn, week, listener.getClass().getName(), attempt, failure);
+						boolean aborted = attempt > 3;
+						registry.counter("game.playback.tick.retry", "outcome", aborted ? "aborted" : "retried")
+								.increment();
+						if (aborted) {
+							roomService.abortPlayback(room);
+						} else {
+							scheduleTick(game, version, week);
+						}
+						return;
 					}
-					return;
 				}
-			}
-			state.completeWeek(week);
-			if (week < GameRules.WEEKS_PER_TURN) {
-				scheduleTick(game, version, week + 1);
-			} else if (turn < GameRules.TURNS) {
-				startTurn(game, turn + 1);
-			} else {
-				finish(game);
+				state.completeWeek(week);
+				if (week < GameRules.WEEKS_PER_TURN) {
+					scheduleTick(game, version, week + 1);
+				} else if (turn < GameRules.TURNS) {
+					startTurn(game, turn + 1);
+				} else {
+					finish(game);
+				}
+			} finally {
+				MDC.clear();
 			}
 		});
 	}
