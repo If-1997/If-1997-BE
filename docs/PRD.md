@@ -201,7 +201,7 @@ LIMIT :limit;
 | F14-1 | 14 배포·CI/CD | 로컬 실행 | P0 | `docker compose up` 한 번으로 서버, 프론트, PostgreSQL이 뜨고 누구나 같은 환경에서 동작 |
 | F14-2 | 14 배포·CI/CD | CI | P0 | PR마다 빌드와 테스트가 돌고, 실패하면 합칠 수 없음 |
 | F14-3 | 14 배포·CI/CD | 서버 배포 | P0 | EC2에서 HTTPS로 열리고, Nginx가 `/ws`의 WebSocket 연결을 넘김. 외부 사람이 링크로 들어옴 |
-| F14-4 | 14 배포·CI/CD | CD | P1 | main에 합치면 자동으로 배포됨. 진행 중인 방이 있으면 배포를 미룸 |
+| F14-4 | 14 배포·CI/CD | CD | P1 | main에 합치면 자동으로 배포됨. 정상으로 뜨지 않으면 이전 버전으로 되돌림 |
 | F15-1 | 15 모니터링·로깅 | 지표 수집 | P1 | Actuator와 Micrometer로 JVM과 HTTP 지표를 Prometheus가 수집 |
 | F15-2 | 15 모니터링·로깅 | 게임 지표 | P1 | 활성 방 수, WebSocket 세션 수, 단계 전환 지연, 주문 실패 수가 집계됨 |
 | F15-3 | 15 모니터링·로깅 | 대시보드 | P1 | Grafana 대시보드 하나로 위 지표를 볼 수 있음 |
