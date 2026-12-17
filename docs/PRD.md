@@ -144,10 +144,10 @@
 | F8-5 | 8 주문·포트폴리오 | 내 포트폴리오 | P0 | 현금, 회사별 보유 수량, 평가 금액, 총자산이 보임 |
 | F8-6 | 8 주문·포트폴리오 | 긴급 매도 | P2 | 지켜보기 도중 한 회사 보유분을 전부 공개된 마지막 주봉 종가로 팔고, 한 판에 3번까지 |
 | F9-1 | 9 순위·결과 | 자산 평가와 순위 | P0 | 지켜보기가 끝날 때마다 현금 + 보유 주식 × 그 해 종가로 순위를 매김. 같은 자산은 공동 순위 |
-| F9-2 | 9 순위·결과 | 최종 결과 | P0 | 10턴 뒤 순위와 생존(1,000만 원 이상), 겨우 버팀(300만 원 이상), 파산(300만 원 미만)이 보이고, 6의 결과 공개를 함께 보여줌 |
+| F9-2 | 9 순위·결과 | 최종 결과 | P0 | 10턴 뒤 순위와 생존(3,000만 원 이상), 겨우 버팀(1,000만 원 이상 3,000만 원 미만), 파산(1,000만 원 미만)이 보이고, 6의 결과 공개를 함께 보여줌 |
 | F10a-1 | 10a 결과 저장 | 결과 저장 | P1 | 게임이 끝나면 games, game\_players, trades가 한 트랜잭션으로 저장됨. 중간에 실패하면 아무것도 남지 않음 |
 | F10a-2 | 10a 결과 저장 | 중단된 게임 | P1 | 모두 나가 게임이 중단되면 games만 ABORTED로 남음 |
-| F10b-1 | 10b 기록 조회·순위표 | 내 기록 | P1 | 모드별 전체 완료 기록을 최신순으로 조회하고 전체 통계를 함께 표시 |
+| F10b-1 | 10b 기록 조회·순위표 | 내 기록 | P1 | 모드별 현 밸런스 완료 기록을 최신순으로 조회하고 전체 통계를 함께 표시 |
 | F10b-2 | 10b 기록 조회·순위표 | 순위표 | P1 | 같이 하기와 혼자 하기 각각, 회원별 최고 자산 상위 50명. 실행 계획에서 인덱스를 탐 |
 
 | 종류 | 요청 | 권한 | 하는 일 | 모듈 |
@@ -162,16 +162,18 @@
 | REST | GET /me/stats?mode=&page=0&size=5 | 회원 | mode, page, size, totalPages, plays, bestAsset, averageReturn, wins, winRate, records | 10b |
 | REST | GET /leaderboard?mode=&limit=50 | 누구나 | 응답: \[{rank, nickname, bestAsset, achievedAt}\]. rank는 1부터 차례로 매기고 공동 순위는 없음. nickname은 회원의 현재 이름, achievedAt은 그 판이 끝난 시각(epoch 밀리초). limit은 1\~50이고 없으면 50. 기록이 없으면 빈 배열. mode가 없거나 SINGLE·MULTI가 아니거나, limit이 1\~50의 정수가 아니면 INVALID\_REQUEST | 10b |
 
+내 기록과 순위표는 각 DB에 V8을 처음 적용한 시각 이후 시작한 완료 판만 조회합니다. `current_balance_games` 뷰에 이 시각을 UTC로 고정합니다. 이전 경기와 거래, 계정은 보존하고 재시작 시 집계 기준은 유지합니다.
+
 순위표 쿼리는 회원마다 최고 자산 한 판만 남깁니다. 같은 금액이면 먼저 달성한 사람이 위이고, 금액과 시각이 모두 같으면 user\_id가 작은 사람이 위입니다(부를 때마다 순서가 같게 하려는 것).
 
 ```sql
 WITH candidates AS (
     SELECT gp.user_id, gp.nickname, gp.final_asset, g.finished_at
-    FROM game_players gp JOIN games g ON g.id = gp.game_id
-    WHERE gp.mode = :mode AND gp.user_id IS NOT NULL AND g.status = 'FINISHED'
+    FROM game_players gp JOIN current_balance_games g ON g.id = gp.game_id
+    WHERE gp.mode = :mode AND gp.user_id IS NOT NULL
       AND NOT EXISTS (
-          SELECT 1 FROM game_players better JOIN games bg ON bg.id = better.game_id
-          WHERE better.user_id = gp.user_id AND better.mode = gp.mode AND bg.status = 'FINISHED'
+          SELECT 1 FROM game_players better JOIN current_balance_games bg ON bg.id = better.game_id
+          WHERE better.user_id = gp.user_id AND better.mode = gp.mode
             AND (better.final_asset > gp.final_asset
                  OR (better.final_asset = gp.final_asset AND bg.finished_at < g.finished_at)
                  OR (better.final_asset = gp.final_asset AND bg.finished_at = g.finished_at
@@ -602,9 +604,9 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 
 ### 회원 기록 조회
 
-회원 본인의 mode(SINGLE 또는 MULTI)별 FINISHED 결과만 집계합니다. page는 0부터, size는 1~100입니다. finishedAt은 epoch 밀리초입니다. records는 finishedAt 내림차순이고 동시 종료 시 game_players.id 내림차순입니다. 페이지 범위를 넘으면 빈 목록을 반환하며 통계는 그대로입니다. 손님은 LOGIN_REQUIRED, 회원의 잘못된 mode·page·size는 INVALID_REQUEST입니다. 각 행에 gameId, finishedAt, finalAsset, profit, returnRate, outcome, rank가 있습니다. 아직 결과 저장이 끝나지 않았다면 다음 조회부터 보일 수 있습니다.
+회원 본인의 mode(SINGLE 또는 MULTI)별로 V8 적용 시점부터 시작한 FINISHED 결과만 집계합니다. page는 0부터, size는 1~100입니다. finishedAt은 epoch 밀리초입니다. records는 finishedAt 내림차순이고 동시 종료 시 game_players.id 내림차순입니다. 페이지 범위를 넘으면 빈 목록을 반환하며 통계는 그대로입니다. 손님은 LOGIN_REQUIRED, 회원의 잘못된 mode·page·size는 INVALID_REQUEST입니다. 각 행에 gameId, finishedAt, finalAsset, profit, returnRate, outcome, rank가 있습니다. 아직 결과 저장이 끝나지 않았다면 다음 조회부터 보일 수 있습니다.
 
-원금은 1천만 원입니다. 손익은 최종 자산에서 원금을 뺀 금액이고 수익률은 손익을 원금으로 나눈 백분율입니다. 전체 완료 판의 반올림 전 수익률을 산술평균합니다. MULTI는 공동 1등을 포함한 승리 수와 전체 판 대비 승률을 함께 표시합니다. 비율은 백분율 소수 둘째 자리까지 HALF_UP으로 반올림합니다. 기록이 없으면 최고 자산과 비율이 null이고 SINGLE은 wins, winRate, rank가 null입니다.
+원금은 5천만 원입니다. 손익은 최종 자산에서 원금을 뺀 금액이고 수익률은 손익을 원금으로 나눈 백분율입니다. 집계 대상 완료 판의 반올림 전 수익률을 산술평균합니다. MULTI는 공동 1등을 포함한 승리 수와 전체 판 대비 승률을 함께 표시합니다. 비율은 백분율 소수 둘째 자리까지 HALF_UP으로 반올림합니다. 기록이 없으면 최고 자산과 비율이 null이고 SINGLE은 wins, winRate, rank가 null입니다.
 
 ### 회원 이름과 로그인 수단 관리
 

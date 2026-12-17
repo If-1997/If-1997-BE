@@ -43,8 +43,8 @@ import com.if1997.domain.auth.security.JwtService;
 class StatsApiTest {
 
 	private static final long MEMBER_ID = 7L;
-	private static final Instant DAY1 = Instant.parse("2026-12-01T00:00:00Z");
-	private static final Instant DAY2 = Instant.parse("2026-12-02T00:00:00Z");
+	private static final Instant DAY1 = Instant.now().plusSeconds(86400).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+	private static final Instant DAY2 = DAY1.plusSeconds(86400);
 
 	@Autowired
 	private WebApplicationContext context;
@@ -112,8 +112,8 @@ class StatsApiTest {
 				.andExpect(jsonPath("$.records[0].finishedAt").value(DAY2.toEpochMilli()))
 				.andExpect(jsonPath("$.records[0].finalAsset").value(15_000_000L))
 				.andExpect(jsonPath("$.records[0].rank").value(1))
-				.andExpect(jsonPath("$.records[0].outcome").value("SURVIVED"))
-				.andExpect(jsonPath("$.records[1].outcome").value("BARELY"));
+				.andExpect(jsonPath("$.records[0].outcome").value("BARELY"))
+				.andExpect(jsonPath("$.records[1].outcome").value("BANKRUPT"));
 	}
 
 	@Test

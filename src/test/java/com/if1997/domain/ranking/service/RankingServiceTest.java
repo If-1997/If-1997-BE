@@ -140,9 +140,9 @@ class RankingServiceTest {
 	@Test
 	void 정상_종료하면_마지막_턴의_순위와_outcome과_결과_공개를_결과로_남기고_GAME_FINISHED를_보낸다() {
 		TestRoom room = TestRoom.withSeats(0, 1, 2);
-		ledger.put(0, new Portfolio(10_000_000L, Map.of(), 3));
-		ledger.put(1, new Portfolio(2_999_999L, Map.of(), 3));
-		ledger.put(2, new Portfolio(1_000_000L, Map.of("TAESAN", 200), 3));
+		ledger.put(0, new Portfolio(30_000_000L, Map.of(), 3));
+		ledger.put(1, new Portfolio(9_999_999L, Map.of(), 3));
+		ledger.put(2, new Portfolio(8_000_000L, Map.of("TAESAN", 200), 3));
 		market.close("TAESAN", 10_000L);
 		market.reveal = REVEAL;
 		service.onGameStart(room, GAME_ID);
@@ -160,9 +160,9 @@ class RankingServiceTest {
 				.extracting(PlayerResult::seat, PlayerResult::finalCash, PlayerResult::finalAsset,
 						PlayerResult::rank, PlayerResult::outcome)
 				.containsExactly(
-						tuple(0, 10_000_000L, 10_000_000L, 1, Outcome.SURVIVED),
-						tuple(2, 1_000_000L, 3_000_000L, 2, Outcome.BARELY),
-						tuple(1, 2_999_999L, 2_999_999L, 3, Outcome.BANKRUPT));
+						tuple(0, 30_000_000L, 30_000_000L, 1, Outcome.SURVIVED),
+						tuple(2, 8_000_000L, 10_000_000L, 2, Outcome.BARELY),
+						tuple(1, 9_999_999L, 9_999_999L, 3, Outcome.BANKRUPT));
 		assertThat(result.players().getFirst().principal()).isEqualTo(TestRoom.principal(0));
 		assertThat(result.players()).allMatch(PlayerResult::finishedConnected);
 		assertThat(market.askedTurnWeeks).contains(List.of(10, 52));
@@ -184,7 +184,7 @@ class RankingServiceTest {
 
 		PlayerResult player = store.result(GAME_ID).orElseThrow().players().getFirst();
 		assertThat(player.finalAsset()).isEqualTo(12_000_000L);
-		assertThat(player.outcome()).isEqualTo(Outcome.SURVIVED);
+		assertThat(player.outcome()).isEqualTo(Outcome.BARELY);
 	}
 
 	@Test
