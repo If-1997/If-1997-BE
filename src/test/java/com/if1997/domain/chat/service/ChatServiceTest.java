@@ -284,7 +284,7 @@ class ChatServiceTest {
 	}
 
 	private Room multiRoom(int players) {
-		Room room = roomService.createRoom(HOST, GameMode.MULTI);
+		Room room = roomService.createRoom(HOST, GameMode.MULTI, 4);
 		for (int i = 1; i < players; i++) {
 			roomService.joinByInviteCode(guest(String.valueOf(i)), room.inviteCode());
 		}

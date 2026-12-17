@@ -129,16 +129,21 @@ class WebSocketPlayerConnectionTest {
 	void disconnectOfOneSeatDoesNotAffectOtherSeatsInTheRoom() throws Exception {
 		Principal host = new Principal(PrincipalType.USER, "78030", "방장");
 		Principal guest = newGuest("손님2");
-		Room room = roomService.createRoom(host, GameMode.MULTI);
+		Room room = roomService.createRoom(host, GameMode.MULTI, 4);
 		roomService.joinByInviteCode(guest, room.inviteCode());
 		StompSession hostSession = connect(host);
 		connect(guest);
-
+		assertThat(waitUntil(() -> room.withLock(() -> room.seats().stream().allMatch(s -> s.connected())))).isTrue();
+		var hostSeat = room.seatOf(host).orElseThrow();
+		roomService.setReady(host, room.roomId(), hostSeat.readyRequestId(), true);
 		hostSession.disconnect();
 
 		assertThat(waitUntil(() -> playerConnectionSent(room.roomId(), false))).isTrue();
 		assertThat(recordingBroadcaster.sent())
 				.filteredOn(s -> room.roomId().equals(s.roomId()) && RoomEvents.PLAYER_CONNECTION.equals(s.type()))
-				.extracting(Sent::payload).containsExactly(new PlayerConnectionPayload(0, false));
+				.extracting(Sent::payload).containsExactlyInAnyOrder(new PlayerConnectionPayload(0, true),
+						new PlayerConnectionPayload(1, true), new PlayerConnectionPayload(0, false));
+		assertThat(room.withLock(hostSeat::lobbyReady)).isFalse();
+		assertThat(room.withLock(() -> room.seatOf(guest).orElseThrow().connected())).isTrue();
 	}
 }

@@ -22,7 +22,7 @@ class RoomSnapshotPartTest {
 	void snapshotIncludesParticipantsHostAndStatus() {
 		Principal host = new Principal(PrincipalType.GUEST, "host", "손님1");
 		Principal guest = new Principal(PrincipalType.GUEST, "guest", "손님2");
-		Room room = Room.create("room-1", "ABC123", GameMode.MULTI, host, Instant.now());
+		Room room = Room.create("room-1", "ABC123", GameMode.MULTI, host, Instant.now(), 4);
 		room.withLock(() -> room.addSeat(guest, Instant.now()));
 		roomRegistry.save(room);
 
@@ -33,14 +33,16 @@ class RoomSnapshotPartTest {
 		assertThat(snapshot.participants()).extracting(RoomSnapshot.Participant::seat).containsExactly(0, 1);
 		assertThat(snapshot.participants()).extracting(RoomSnapshot.Participant::nickname)
 				.containsExactly("손님1", "손님2");
-		assertThat(snapshot.participants()).allMatch(RoomSnapshot.Participant::connected);
+		assertThat(snapshot.participants()).noneMatch(RoomSnapshot.Participant::connected);
+		assertThat(snapshot.participants().getFirst().readyRequestId()).isNotBlank();
+		assertThat(snapshot.participants().getLast().readyRequestId()).isNull();
 	}
 
 	@Test
-	@DisplayName("모든 참가자가 같은 스냅샷을 본다 — seat 파라미터를 쓰지 않는다")
+	@DisplayName("혼자 하기는 대기실 준비 요청 ID를 발급하지 않는다")
 	void snapshotIsSameForEverySeat() {
 		Principal host = new Principal(PrincipalType.GUEST, "host", "손님1");
-		Room room = Room.create("room-2", null, GameMode.SINGLE, host, Instant.now());
+		Room room = Room.create("room-2", null, GameMode.SINGLE, host, Instant.now(), 1);
 		roomRegistry.save(room);
 
 		Object forHostSeat = snapshotPart.snapshotFor("room-2", 0);
@@ -67,7 +69,7 @@ class RoomSnapshotPartTest {
 	@DisplayName("같이 하기 방은 mode와 초대 코드를 그대로 담는다")
 	void snapshotIncludesModeAndInviteCodeForMultiRoom() {
 		Principal host = new Principal(PrincipalType.GUEST, "host", "손님1");
-		Room room = Room.create("room-3", "ABC123", GameMode.MULTI, host, Instant.now());
+		Room room = Room.create("room-3", "ABC123", GameMode.MULTI, host, Instant.now(), 4);
 		roomRegistry.save(room);
 
 		RoomSnapshot snapshot = (RoomSnapshot) snapshotPart.snapshotFor("room-3", 0);
@@ -80,7 +82,7 @@ class RoomSnapshotPartTest {
 	@DisplayName("혼자 하기 방은 초대 코드가 null이다")
 	void snapshotHasNullInviteCodeForSingleRoom() {
 		Principal host = new Principal(PrincipalType.GUEST, "host", "손님1");
-		Room room = Room.create("room-4", null, GameMode.SINGLE, host, Instant.now());
+		Room room = Room.create("room-4", null, GameMode.SINGLE, host, Instant.now(), 1);
 		roomRegistry.save(room);
 
 		RoomSnapshot snapshot = (RoomSnapshot) snapshotPart.snapshotFor("room-4", 0);

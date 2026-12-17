@@ -49,7 +49,7 @@ class StompRoomBroadcasterTest {
 		roomRegistry = new RoomRegistry();
 		clock = new MutableClock(START);
 		broadcaster = new StompRoomBroadcaster(template, roomRegistry, clock);
-		roomRegistry.save(Room.create(ROOM_ID, "ABC234", GameMode.SINGLE, HOST, START));
+		roomRegistry.save(Room.create(ROOM_ID, "ABC234", GameMode.SINGLE, HOST, START, 1));
 	}
 
 	@Test
@@ -180,7 +180,7 @@ class StompRoomBroadcasterTest {
 	@DisplayName("정리된 지 보관 시간이 지난 방의 번호는 다른 방이 정리될 때 지워진다")
 	void onRoomClosed_purgesOldState_whenRetentionElapsed() {
 		Room room = roomRegistry.findById(ROOM_ID).orElseThrow();
-		Room other = Room.create("room-2", "XYZ234", GameMode.SINGLE, HOST, START);
+		Room other = Room.create("room-2", "XYZ234", GameMode.SINGLE, HOST, START, 1);
 		broadcaster.toRoom(ROOM_ID, "A", "x");
 		broadcaster.toRoom("room-2", "A", "x");
 		broadcaster.onRoomClosed(room);

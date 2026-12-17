@@ -529,7 +529,7 @@ class AuthSecurityTest {
 				.andReturn().getResponse().getContentAsString(), "$.gameId");
 		var player = roomRegistry.findById(solo).orElseThrow().seats().getFirst().principal();
 		var host = new Principal(PrincipalType.USER, "70970", "친구방장");
-		var lobby = roomService.createRoom(host, GameMode.MULTI);
+		var lobby = roomService.createRoom(host, GameMode.MULTI, 4);
 		roomService.joinByInviteCode(player, lobby.inviteCode());
 		me(cookie).andExpect(jsonPath("$.single.roomId").value(solo))
 				.andExpect(jsonPath("$.single.gameId").value(game))

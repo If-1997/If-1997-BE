@@ -23,7 +23,7 @@ class RoomLockTest {
 
 	private static Room newRoom() {
 		Principal creator = new Principal(PrincipalType.GUEST, "a", "손님");
-		return Room.create("room-1", "ABC234", GameMode.MULTI, creator, Instant.EPOCH);
+		return Room.create("room-1", "ABC234", GameMode.MULTI, creator, Instant.EPOCH, 4);
 	}
 
 	@Test
