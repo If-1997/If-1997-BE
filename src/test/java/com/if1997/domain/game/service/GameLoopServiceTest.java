@@ -507,6 +507,28 @@ class GameLoopServiceTest {
 		assertThat(seenMdc).containsExactly(room.roomId() + ":" + gameId);
 	}
 
+	/**
+	 * onPlaybackTick이 턴 넘김(startTurn)이나 게임 종료(finish)를 거쳐 callListeners를 중첩 호출하면,
+	 * 예전에는 안쪽 callListeners의 finally가 MDC.clear()로 바깥 컨텍스트(이 테스트에선 "이미 있던" 값)까지
+	 * 지워 버렸다(PR 리뷰에서 지적됨). 호출 전 값으로 복원하도록 고친 뒤에는 바깥 값이 그대로 남아야 한다.
+	 */
+	@Test
+	void 턴_넘김이나_게임_종료로_리스너가_중첩_호출돼도_바깥_MDC를_지우지_않는다() {
+		Room room = f.multiRoom(2);
+		f.service.start(GameLoopFixture.host(), room.roomId());
+
+		org.slf4j.MDC.put("roomId", "이미-있던-roomId");
+		org.slf4j.MDC.put("gameId", "이미-있던-gameId");
+		try {
+			f.timer.advance(Duration.ofHours(1));
+
+			assertThat(org.slf4j.MDC.get("roomId")).isEqualTo("이미-있던-roomId");
+			assertThat(org.slf4j.MDC.get("gameId")).isEqualTo("이미-있던-gameId");
+		} finally {
+			org.slf4j.MDC.clear();
+		}
+	}
+
 	@Test
 	void 게임_끝_알림도_6_8_9_10a_순서로_불린다() {
 		f.startMulti(2);

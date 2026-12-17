@@ -378,6 +378,8 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 			if (!state.isExpectedWeek(week)) {
 				return;
 			}
+			String previousRoomId = MDC.get("roomId");
+			String previousGameId = MDC.get("gameId");
 			MDC.put("roomId", room.roomId());
 			MDC.put("gameId", game.gameId());
 			try {
@@ -412,7 +414,8 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 					finish(game);
 				}
 			} finally {
-				MDC.clear();
+				restoreMdc("roomId", previousRoomId);
+				restoreMdc("gameId", previousGameId);
 			}
 		});
 	}
@@ -475,6 +478,8 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	 * roomId·gameId를 MDC에 채워서, 이 호출로 리스너들이 남기는 로그가 전부 같은 판으로 묶여 보이게 한다(F15-4).
 	 */
 	private void callListeners(String event, String roomId, String gameId, Consumer<PhaseListener> call) {
+		String previousRoomId = MDC.get("roomId");
+		String previousGameId = MDC.get("gameId");
 		MDC.put("roomId", roomId);
 		MDC.put("gameId", gameId);
 		try {
@@ -486,7 +491,20 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 				}
 			}
 		} finally {
-			MDC.clear();
+			restoreMdc("roomId", previousRoomId);
+			restoreMdc("gameId", previousGameId);
+		}
+	}
+
+	/**
+	 * onPlaybackTick이 startTurn/finish를 거쳐 callListeners를 중첩 호출할 수 있어(F15-4), 안쪽 호출이
+	 * MDC.clear()로 바깥쪽 값까지 지우지 않도록 비우지 않고 호출 전 값으로 되돌린다(PR 리뷰에서 지적됨).
+	 */
+	private static void restoreMdc(String key, String previousValue) {
+		if (previousValue == null) {
+			MDC.remove(key);
+		} else {
+			MDC.put(key, previousValue);
 		}
 	}
 
