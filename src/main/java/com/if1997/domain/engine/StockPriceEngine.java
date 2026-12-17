@@ -27,7 +27,7 @@ import com.if1997.contract.model.Scenario;
  * 모듈 5 주가 엔진. seed 하나로 시나리오와 10년치(520주) 주가 경로를 결정론적으로 만든다
  * (F5-1, F5-2), 검증·재생성(F5-3)과 부도 판정(F5-4)도 한다.
  * Spring에 의존하지 않는 순수 알고리즘이라 서버 없이 단위 테스트로 검증할 수 있다.
- * 돌발 급등은 가격 반영까지만 하고, 그걸 알리는 이벤트·힌트(F6-7, 모듈 6)와 뉴스/소문
+ * 돌발 급등·급락은 가격 반영까지만 하고, 그걸 알리는 이벤트·힌트(F6-7, 모듈 6)와 뉴스/소문
  * 문구 매칭은 이 클래스의 범위가 아니다.
  *
  * 주가 식 내부 계산은 double을 쓰고 최종 가격만 long으로 반올림한다 — AGENTS.md의
@@ -46,20 +46,29 @@ public class StockPriceEngine implements GameScriptGenerator {
 	private static final int YEARS = 10;
 	private static final int WEEKS_PER_YEAR = 52;
 	private static final int TOTAL_WEEKS = YEARS * WEEKS_PER_YEAR;
-	private static final int NEWS_PER_YEAR = 2;
+	/** 이슈 #99에서 2→3으로 늘렸다. */
+	private static final int NEWS_PER_YEAR = 3;
 	/** 소문 전용 RNG를 시나리오·뉴스·캔들용 RNG와 분리하기 위한 고정 믹싱 상수 (골든비율 기반). */
 	private static final long RUMOR_STREAM_SALT = 0x9E3779B97F4A7C15L;
-	/** 돌발 급등 전용 RNG를 또 분리하기 위한 상수 (RUMOR_STREAM_SALT와 다른 골든비율 계열 값). */
+	/** 돌발 급등 전용 RNG를 또 분리하기 위한 상수 (RUMOR_STREAM_SALT와 다른 해시 믹싱 상수 계열). */
 	private static final long SURGE_STREAM_SALT = 0xBF58476D1CE4E5B9L;
+	/** 돌발 급락(신규, 이슈 #99) 전용 RNG 분리 상수. */
+	private static final long CRASH_STREAM_SALT = 0x94D049BB133111EBL;
+	/** 회사별 매 판 랜덤 변동성(신규, 이슈 #99) 추첨 전용 RNG 분리 상수. */
+	private static final long VOLATILITY_STREAM_SALT = 0xFF51AFD7ED558CCDL;
 	/** enum.values()는 호출마다 배열을 복제하므로, 핫 패스에서 반복 호출하지 않도록 한 번만 캐싱한다. */
 	private static final Company[] COMPANIES = Company.values();
 	private static final BoomSector[] BOOM_SECTORS = BoomSector.values();
 
-	/**
-	 * company.volatility()는 연 단위 변동성이라, 주 단위 표준편차로 쓰려면 √52로 나눠야 한다
-	 * (리뷰에서 지적됨 — 그대로 쓰면 연 환산 변동성이 58~159%가 돼 ±10% 캡에 21~65%가 걸렸다).
-	 */
 	private static final double WEEKLY_VOLATILITY_SCALE = 1.0 / StrictMath.sqrt(WEEKS_PER_YEAR);
+	/**
+	 * 회사별 변동성 σ_c는 이슈 #99부터 고정값이 아니다 — 이 범위 안에서 회사마다 독립적으로
+	 * 매 판 한 번씩 뽑히고, 그 판(10턴) 동안 유지된다({@link #generateOnce} 참고). 연 단위 값이라
+	 * {@link #weeklyVolatility}에서 주 단위로 환산해 쓴다.
+	 */
+	private static final double VOLATILITY_MIN = 0.25;
+	private static final double VOLATILITY_MAX = 0.45;
+	private static final double VOLATILITY_RANGE = VOLATILITY_MAX - VOLATILITY_MIN;
 
 	/**
 	 * 부도 기준선(기준가의 10%)은 이슈 #81(뉴스·소문 강화 + 돌발 급등 추가) 밸런스 패치에서
@@ -67,10 +76,10 @@ public class StockPriceEngine implements GameScriptGenerator {
 	 * 재조정해야 해서, 이번 패치에 포함된 Python 시뮬레이션으로 같이 정했다. 4인 기준 5,000판
 	 * 실측 결과 한 턴 등락률 5/95퍼센타일 -36.0%/+69.4%, 10년 뒤 6개 균등분산 보유 최종 배율
 	 * 중앙값 1.77배, 원금 미만 15.98%, 부도 1개 이상 3.40%, 생성 실패 0건으로 시뮬레이션
-	 * 목표치와 거의 일치했다(PR 설명 참고). 주당 변동폭 상한·하한(±30%)은 이번 패치에서도
-	 * 그대로 유지했다 — 교정된 변동성 기준 평소엔 거의 걸리지 않고, 충격이 여러 개 겹치는
-	 * 극단적인 주에만 작동하는 안전장치(S10)다. 둘 다 플레이테스트 후 다시 조정 가능한
-	 * placeholder다.
+	 * 목표치와 거의 일치했다(PR 설명 참고). 주당 변동폭 상한·하한(±30%)은 이슈 #99(2차 밸런스
+	 * 패치, 회사 9개·변동성 상승·돌발 급락 추가)에서도 그대로 유지했다 — 평소엔 거의 걸리지
+	 * 않고, 충격이 여러 개 겹치는 극단적인 주에만 작동하는 안전장치(S10)다. 둘 다 플레이테스트
+	 * 후 다시 조정 가능한 placeholder다.
 	 */
 	private static final double DEFAULT_FLOOR_RATIO = 0.10;
 	private static final double MAX_WEEKLY_SWING = 0.30;
@@ -80,8 +89,9 @@ public class StockPriceEngine implements GameScriptGenerator {
 	 * 검증 실패의 지배적 원인이던 "소문 방향 충돌" 규칙은 이슈 #81에서 삭제했다 —
 	 * {@link #drawRumors}가 충돌을 그 자리에서 해소해 구조적으로 위반이 생길 수 없기 때문이다.
 	 * 남은 검증 규칙(회복·부도개수)은 원래도 거의 걸리지 않아, 실측(seed 2,000개 기준) 평균
-	 * 재시도 횟수가 1.005회·최댓값 2회로 사실상 거의 항상 첫 시도에 통과한다. 100이면
-	 * 여전히 압도적으로 여유 있다.
+	 * 재시도 횟수가 1.005회·최댓값 2회로 사실상 거의 항상 첫 시도에 통과했다(이슈 #81 기준).
+	 * 이슈 #99(변동성 상승·돌발 급락 추가·부도 허용 2개)로 다시 실측(seed 5,000개 기준)한
+	 * 결과 평균 재시도 횟수 1.116회·최댓값 5회로, 여전히 100번 중 극히 일부만 쓴다.
 	 */
 	private static final int MAX_GENERATION_ATTEMPTS = 100;
 
@@ -111,17 +121,33 @@ public class StockPriceEngine implements GameScriptGenerator {
 	/** 부동소수 오차로 생기는 미세한 0 근처 값까지 "정확히 0"(동전 던지기 대상)으로 본다. */
 	private static final double DRIFT_ZERO_EPSILON = 1e-12;
 
-	/** 돌발 급등(신규, 이슈 #81) 충격을 나눠 반영하는 기간(주). */
-	private static final int SURGE_DURATION_WEEKS = 8;
-	private static final double SURGE_PROBABILITY_NORMAL = 0.02;
-	private static final double SURGE_PROBABILITY_BOOM = 0.05;
-	private static final double SURGE_MIN_LOG_RETURN = 0.35;
-	private static final double SURGE_MAX_LOG_RETURN = 0.80;
+	/** 돌발 급등·급락(이슈 #81/#99)의 반영 기간(주) — 고정 8주였던 걸 이슈 #99에서 매 발동마다 4~8주 랜덤으로 바꿨다. */
+	private static final int SPIKE_DURATION_MIN_WEEKS = 4;
+	private static final int SPIKE_DURATION_MAX_WEEKS = 8;
+	/** 이슈 #99에서 일반 2%→4%, 호황 5%→8%로 올렸다. */
+	private static final double SURGE_PROBABILITY_NORMAL = 0.04;
+	private static final double SURGE_PROBABILITY_BOOM = 0.08;
+	/** 이슈 #99에서 "+42~123%"(0.35~0.80)에서 "+50~150%"로 올렸다. */
+	private static final double SURGE_MIN_LOG_RETURN = StrictMath.log(1.5);
+	private static final double SURGE_MAX_LOG_RETURN = StrictMath.log(2.5);
 	private static final double SURGE_LOG_RETURN_RANGE = SURGE_MAX_LOG_RETURN - SURGE_MIN_LOG_RETURN;
 	private static final double SURGE_BUBBLE_PROBABILITY_BOOM = 0.4;
 	private static final double SURGE_BUBBLE_PROBABILITY_NORMAL = 0.7;
-	/** 거품이 꺼지는 속도 — 매주 gap의 이 비율만큼이 가격에서 빠지고 gap 자체도 그만큼 줄어든다. */
-	private static final double SURGE_DECAY_RATE = 1 - StrictMath.exp(-1.0 / 39.0);
+	/**
+	 * 돌발 급락(신규, 이슈 #99). 발동확률은 급등과 반대 방향 — 호황 기업이 더 안정적이라는
+	 * 의도로 호황 1%·일반 4%로 뒀다(급등은 호황이 더 잦았던 것과 거울 관계). 거품확률은 급등과
+	 * 같은 값({@link #SURGE_BUBBLE_PROBABILITY_BOOM}/{@link #SURGE_BUBBLE_PROBABILITY_NORMAL})을
+	 * 그대로 재사용한다 — "급등과 비슷하게"라는 요구를 그대로 따른 것이라, 다르게 두고 싶으면
+	 * 별도로 분리하면 된다.
+	 */
+	private static final double CRASH_PROBABILITY_NORMAL = 0.04;
+	private static final double CRASH_PROBABILITY_BOOM = 0.01;
+	/** "-25%~-55%"에 대응하는 로그수익률. 둘 다 음수이고 UPPER가 LOWER보다 0에 더 가깝다(하락폭이 더 작음). */
+	private static final double CRASH_LOWER_LOG_RETURN = StrictMath.log(0.45);
+	private static final double CRASH_UPPER_LOG_RETURN = StrictMath.log(0.75);
+	private static final double CRASH_LOG_RETURN_RANGE = CRASH_UPPER_LOG_RETURN - CRASH_LOWER_LOG_RETURN;
+	/** 거품이 꺼지는 속도 — 매주 gap의 이 비율만큼이 가격에서 빠지고 gap 자체도 그만큼 줄어든다. 급등·급락 공용. */
+	private static final double SPIKE_DECAY_RATE = 1 - StrictMath.exp(-1.0 / 39.0);
 
 	private final ScenarioConfig scenarioConfig;
 	private final ScenarioValidator scenarioValidator;
@@ -156,11 +182,11 @@ public class StockPriceEngine implements GameScriptGenerator {
 	}
 
 	private GameScript generateOnce(long seed, int seatCount) {
-		// 시나리오·뉴스·캔들은 marketRng 하나로, 소문은 별도 rumorRng로, 돌발 급등은 또 다른
-		// surgeRng로 뽑는다. 소문 추첨 횟수는 seatCount에 따라 달라지므로, 같은 스트림을
-		// 공유하면 인원수가 다를 때 그 뒤에 오는 뉴스와 가격까지 밀려서 달라진다. 스트림을
-		// 나누면 "같은 attemptSeed 하나"에 대해서는 시나리오·뉴스가 인원수와 무관하게 항상
-		// 같아진다(진짜 소문이 주는 가격 충격만큼은 인원수에 따라 여전히 달라질 수 있는데,
+		// 시나리오·뉴스·캔들은 marketRng 하나로, 소문은 별도 rumorRng로, 돌발 급등·급락·변동성
+		// 추첨은 각자 또 다른 전용 RNG로 뽑는다. 소문 추첨 횟수는 seatCount에 따라 달라지므로,
+		// 같은 스트림을 공유하면 인원수가 다를 때 그 뒤에 오는 뉴스와 가격까지 밀려서 달라진다.
+		// 스트림을 나누면 "같은 attemptSeed 하나"에 대해서는 시나리오·뉴스가 인원수와 무관하게
+		// 항상 같아진다(진짜 소문이 주는 가격 충격만큼은 인원수에 따라 여전히 달라질 수 있는데,
 		// 이건 의도된 설계다).
 		//
 		// 주의: generate()의 seed+1 재시도 때문에 이 보장은 generateOnce 한 번에 대해서만
@@ -172,6 +198,8 @@ public class StockPriceEngine implements GameScriptGenerator {
 		RandomGenerator marketRng = new Random(seed);
 		RandomGenerator rumorRng = new Random(seed ^ RUMOR_STREAM_SALT);
 		RandomGenerator surgeRng = new Random(seed ^ SURGE_STREAM_SALT);
+		RandomGenerator crashRng = new Random(seed ^ CRASH_STREAM_SALT);
+		RandomGenerator volatilityRng = new Random(seed ^ VOLATILITY_STREAM_SALT);
 
 		Scenario scenario = drawScenario(marketRng);
 		Map<Company, double[]> shocks = emptyShocks();
@@ -186,8 +214,11 @@ public class StockPriceEngine implements GameScriptGenerator {
 		Map<String, List<Candle>> candles = new LinkedHashMap<>();
 		Map<String, Integer> defaults = new LinkedHashMap<>();
 		for (Company company : COMPANIES) {
-			SurgeSchedule surge = drawSurges(surgeRng, scenario, company);
-			CandleResult result = generateCandles(marketRng, scenario, company, shocks.get(company), surge);
+			EventSchedule surge = drawSurges(surgeRng, scenario, company);
+			EventSchedule crash = drawCrashes(crashRng, scenario, company);
+			double volatility = drawVolatility(volatilityRng);
+			CandleResult result = generateCandles(marketRng, scenario, company, shocks.get(company), surge, crash,
+					volatility);
 			candles.put(company.code(), result.candles());
 			if (result.defaultWeek() != null) {
 				defaults.put(company.code(), result.defaultWeek());
@@ -247,7 +278,7 @@ public class StockPriceEngine implements GameScriptGenerator {
 	}
 
 	/**
-	 * target별로 영향받는 회사와 targetId (PRD "대상(시장, 업종 3개, 회사 6개)", "산업 상황:
+	 * target별로 영향받는 회사와 targetId (PRD "대상(시장, 업종 3개, 회사 9개)", "산업 상황:
 	 * 같은 업종의 기업(모두)"): MARKET은 전체 회사, SECTOR는 뜨는 업종(BoomSector)이 같은 회사
 	 * 전부(여러 개일 수 있음), COMPANY는 회사 1개만 영향을 받는다.
 	 */
@@ -255,9 +286,9 @@ public class StockPriceEngine implements GameScriptGenerator {
 	}
 
 	/**
-	 * 뉴스 2개를 뽑는다. {@code newsEffectFor}가 switch 식(expression)이라 NewsTarget에
-	 * 값이 추가되면 이 메서드가 컴파일되지 않는다 — switch 문(statement)과 달리 식은 전수
-	 * 커버를 컴파일 타임에 강제한다.
+	 * 뉴스 3개(이슈 #99에서 2→3)를 뽑는다. {@code newsEffectFor}가 switch 식(expression)이라
+	 * NewsTarget에 값이 추가되면 이 메서드가 컴파일되지 않는다 — switch 문(statement)과 달리
+	 * 식은 전수 커버를 컴파일 타임에 강제한다.
 	 */
 	List<NewsEvent> drawNews(RandomGenerator rng, Scenario scenario, int year, Map<Company, double[]> shocks) {
 		List<NewsEvent> yearNews = new ArrayList<>(NEWS_PER_YEAR);
@@ -419,11 +450,11 @@ public class StockPriceEngine implements GameScriptGenerator {
 	}
 
 	/**
-	 * 뉴스·소문·돌발 급등 충격을 "그 해 누적치"가 아니라 실제 영향이 미치는 주차 구간에 직접
-	 * 쪼개 더한다 — durationWeeks로 나눈 몫을 absoluteStartWeek부터 그만큼의 연속된 주에 균등하게
-	 * 반영한다(PRD "주가 식"의 e_{c,w}). 뉴스 1개가 여러 회사에 영향을 주면(affected가 여러 개),
-	 * 그 회사들 전부가 같은 시작 주·같은 크기를 받는다. 패키지 전용 — 테스트에서 구간 안/밖
-	 * 주차에 미치는 영향을 직접 확인한다.
+	 * 뉴스·소문·돌발 급등/급락 충격을 "그 해 누적치"가 아니라 실제 영향이 미치는 주차 구간에
+	 * 직접 쪼개 더한다 — durationWeeks로 나눈 몫을 absoluteStartWeek부터 그만큼의 연속된 주에
+	 * 균등하게 반영한다(PRD "주가 식"의 e_{c,w}). 뉴스 1개가 여러 회사에 영향을 주면(affected가
+	 * 여러 개), 그 회사들 전부가 같은 시작 주·같은 크기를 받는다. 패키지 전용 — 테스트에서 구간
+	 * 안/밖 주차에 미치는 영향을 직접 확인한다.
 	 */
 	void applyWeeklyShock(Map<Company, double[]> weeklyShocks, List<Company> affected,
 			double signedMagnitude, int absoluteStartWeek, int durationWeeks) {
@@ -440,6 +471,12 @@ public class StockPriceEngine implements GameScriptGenerator {
 		return COMPANIES[rng.nextInt(COMPANIES.length)];
 	}
 
+	/** 회사 1곳의 매 판 변동성 1개를 뽑는다(이슈 #99, VOLATILITY_MIN~MAX 범위). 패키지 전용 —
+	 * 테스트에서 범위·독립성을 직접 확인한다. */
+	double drawVolatility(RandomGenerator rng) {
+		return VOLATILITY_MIN + rng.nextDouble() * VOLATILITY_RANGE;
+	}
+
 	/** 뜨는 업종(BoomSector)이 같은 회사 전부. 패키지 전용 — 테스트에서 그룹 크기를 직접 확인한다. */
 	List<Company> companiesInBoomSector(BoomSector boomSector) {
 		List<Company> result = new ArrayList<>();
@@ -451,13 +488,15 @@ public class StockPriceEngine implements GameScriptGenerator {
 		return List.copyOf(result);
 	}
 
-	/** company.volatility()(연 단위)를 주 단위 표준편차로 환산한다. 패키지 전용 — 테스트에서 이 환산 자체를 직접 확인한다. */
-	double weeklyVolatility(Company company) {
-		return company.volatility() * WEEKLY_VOLATILITY_SCALE;
+	/** volatility(연 단위)를 주 단위 표준편차로 환산한다. 이슈 #99부터 회사 enum 고정값이 아니라
+	 * 매 판 랜덤으로 뽑힌 값을 받는다({@link #generateOnce} 참고). 패키지 전용 — 테스트에서 이
+	 * 환산 자체를 직접 확인한다. */
+	double weeklyVolatility(double volatility) {
+		return volatility * WEEKLY_VOLATILITY_SCALE;
 	}
 
 	/**
-	 * 부도 기준선. 최소 1원을 보장한다 — 기준가가 아주 낮으면(현재 6개 회사엔 없지만 placeholder라
+	 * 부도 기준선. 최소 1원을 보장한다 — 기준가가 아주 낮으면(현재 회사들엔 없지만 placeholder라
 	 * 나중에 바뀔 수 있음) {@code Math.round(basePrice * DEFAULT_FLOOR_RATIO)}가 0이 될 수 있는데,
 	 * 기준선이 0이면 가격이 양수인 한 변동폭 캡(±30%)에 걸려 부도 분기(cappedClose <= floor)에
 	 * 영원히 못 들어간다 — 그 회사는 구조적으로 절대 부도가 안 남는다
@@ -472,46 +511,71 @@ public class StockPriceEngine implements GameScriptGenerator {
 	}
 
 	/**
-	 * 회사 1곳의 돌발 급등 일정(신규, 이슈 #81). surgePortion은 그 주에 더할 급등분(있으면),
-	 * bubblePortion은 그중 "거품"인 급등분만(거품이 아니면 0) — 둘 다 길이 520. {@link
-	 * #generateCandles}가 매주 surgePortion은 그대로 더하고, bubblePortion만 gap 감쇠 계산에 쓴다.
+	 * 회사 1곳의 돌발 급등 또는 급락 일정(이슈 #81/#99). portion은 그 주에 더할 충격분(있으면,
+	 * 급등이면 양수·급락이면 음수), bubblePortion은 그중 "거품"인 충격분만(거품이 아니면 0) —
+	 * 둘 다 길이 520. {@link #generateCandles}가 급등·급락 두 스케줄의 값을 더해 매주 portion은
+	 * 그대로 더하고, bubblePortion만 gap 감쇠 계산에 쓴다 — 둘 다 선형이라 하나의 gap으로
+	 * 합산해도 각자 따로 계산한 것과 수학적으로 동일하다.
 	 */
-	record SurgeSchedule(double[] surgePortion, double[] bubblePortion) {
+	record EventSchedule(double[] portion, double[] bubblePortion) {
 	}
 
 	/**
-	 * 돌발 급등(신규, 이슈 #81). 회사마다 해마다 일정 확률로 터지고(뜨는 업종이면 더 자주),
-	 * 터지면 큰 폭의 상승(+42%~+123%)을 8주에 걸쳐 나눠 반영한다. 거품일 확률도 뜨는 업종이면
-	 * 더 낮다(뜨는 업종의 급등은 실체가 있어 안 꺼질 가능성이 높다는 의도) — 거품이면 {@link
-	 * #generateCandles}의 gap 감쇠로 시간이 지나며 서서히 되돌아가고, 아니면 영구히 남는다.
-	 * 가격 반영까지만 하고 SUDDEN_EVENT 전송이나 뉴스 힌트(F6-7, 모듈 6)는 이 메서드의 책임이
-	 * 아니다(아직 없음). 돌발 급락은 없다(상승만). 패키지 전용 — 테스트에서 발동확률·크기·
-	 * 거품확률 분포를 직접 확인한다.
+	 * 돌발 급등(이슈 #81, 이슈 #99에서 확률·크기·기간 재조정). 회사마다 해마다 일정 확률로
+	 * 터지고(뜨는 업종이면 더 자주), 터지면 큰 폭의 상승(+50%~+150%)을 4~8주(매 발동마다 랜덤)에
+	 * 걸쳐 나눠 반영한다. 거품일 확률도 뜨는 업종이면 더 낮다(뜨는 업종의 급등은 실체가 있어 안
+	 * 꺼질 가능성이 높다는 의도) — 거품이면 {@link #generateCandles}의 gap 감쇠로 시간이 지나며
+	 * 서서히 되돌아가고, 아니면 영구히 남는다. 가격 반영까지만 하고 SUDDEN_EVENT 전송이나 뉴스
+	 * 힌트(F6-7, 모듈 6)는 이 메서드의 책임이 아니다(아직 없음). 패키지 전용 — 테스트에서
+	 * 발동확률·크기·기간·거품확률 분포를 직접 확인한다.
 	 */
-	SurgeSchedule drawSurges(RandomGenerator rng, Scenario scenario, Company company) {
-		double[] surgePortion = new double[TOTAL_WEEKS];
-		double[] bubblePortion = new double[TOTAL_WEEKS];
+	EventSchedule drawSurges(RandomGenerator rng, Scenario scenario, Company company) {
 		boolean boomCompany = company.boomSector() == scenario.boomSector();
 		double activationProbability = boomCompany ? SURGE_PROBABILITY_BOOM : SURGE_PROBABILITY_NORMAL;
 		double bubbleProbability = boomCompany ? SURGE_BUBBLE_PROBABILITY_BOOM : SURGE_BUBBLE_PROBABILITY_NORMAL;
+		return drawSpikes(rng, activationProbability, SURGE_MIN_LOG_RETURN, SURGE_LOG_RETURN_RANGE,
+				bubbleProbability);
+	}
+
+	/**
+	 * 돌발 급락(신규, 이슈 #99). {@link #drawSurges}와 완전히 같은 메커니즘이고 부호·확률만
+	 * 반대다 — 발동확률은 호황 기업이 더 낮고(1%, 급등은 더 높았던 8%) 일반 기업이 더 높다(4%),
+	 * 크기는 -25%~-55%, 거품확률은 급등과 같은 값을 그대로 재사용한다. 돌발 급락은 상승이
+	 * 없다(급락만). 패키지 전용 — 테스트에서 발동확률·크기·기간·거품확률 분포를 직접 확인한다.
+	 */
+	EventSchedule drawCrashes(RandomGenerator rng, Scenario scenario, Company company) {
+		boolean boomCompany = company.boomSector() == scenario.boomSector();
+		double activationProbability = boomCompany ? CRASH_PROBABILITY_BOOM : CRASH_PROBABILITY_NORMAL;
+		double bubbleProbability = boomCompany ? SURGE_BUBBLE_PROBABILITY_BOOM : SURGE_BUBBLE_PROBABILITY_NORMAL;
+		return drawSpikes(rng, activationProbability, CRASH_LOWER_LOG_RETURN, CRASH_LOG_RETURN_RANGE,
+				bubbleProbability);
+	}
+
+	/** {@link #drawSurges}/{@link #drawCrashes}가 공유하는 뼈대 — 부호는 magnitudeBase/magnitudeRange에 이미 반영돼 있다. */
+	private EventSchedule drawSpikes(RandomGenerator rng, double activationProbability, double magnitudeBase,
+			double magnitudeRange, double bubbleProbability) {
+		double[] portion = new double[TOTAL_WEEKS];
+		double[] bubblePortion = new double[TOTAL_WEEKS];
 
 		for (int year = 1; year <= YEARS; year++) {
 			if (rng.nextDouble() >= activationProbability) {
 				continue;
 			}
-			double magnitude = SURGE_MIN_LOG_RETURN + rng.nextDouble() * SURGE_LOG_RETURN_RANGE;
-			int startWeek = drawStartWeek(rng, SURGE_DURATION_WEEKS);
+			double magnitude = magnitudeBase + rng.nextDouble() * magnitudeRange;
+			int duration = SPIKE_DURATION_MIN_WEEKS
+					+ rng.nextInt(SPIKE_DURATION_MAX_WEEKS - SPIKE_DURATION_MIN_WEEKS + 1);
+			int startWeek = drawStartWeek(rng, duration);
 			boolean bubble = rng.nextDouble() < bubbleProbability;
 			int absoluteStart = absoluteWeek(year, startWeek);
-			double perWeek = magnitude / SURGE_DURATION_WEEKS;
-			for (int week = absoluteStart; week < absoluteStart + SURGE_DURATION_WEEKS; week++) {
-				surgePortion[week - 1] += perWeek;
+			double perWeek = magnitude / duration;
+			for (int week = absoluteStart; week < absoluteStart + duration; week++) {
+				portion[week - 1] += perWeek;
 				if (bubble) {
 					bubblePortion[week - 1] += perWeek;
 				}
 			}
 		}
-		return new SurgeSchedule(surgePortion, bubblePortion);
+		return new EventSchedule(portion, bubblePortion);
 	}
 
 	/**
@@ -522,12 +586,12 @@ public class StockPriceEngine implements GameScriptGenerator {
 	 * 부도 이후에도 매주 {@code rng.nextGaussian()}은 계속 뽑고 버린다 — 회사마다 순서대로
 	 * 같은 RNG를 공유하므로, 부도 시점에 따라 뽑는 횟수가 달라지면 다음 회사의 스트림 위치가
 	 * 밀려 "A가 언제 부도났는지가 B의 결과에 영향을 주는" 우연한 결합이 생기기 때문이다.
-	 * 돌발 급등의 gap은 defaulted가 아닐 때만 갱신된다 — 부도 후엔 가격이 영원히 0이라 갱신이
-	 * 멈춰도 아무 영향이 없다. 패키지 전용 — 테스트에서 뉴스·소문·돌발 급등 충격이 정확한
-	 * 반영 구간에서만 적용되는지, 거품 급등이 gap 감쇠로 서서히 되돌아가는지 직접 확인한다.
+	 * 돌발 급등·급락의 gap은 defaulted가 아닐 때만 갱신된다 — 부도 후엔 가격이 영원히 0이라
+	 * 갱신이 멈춰도 아무 영향이 없다. 패키지 전용 — 테스트에서 뉴스·소문·돌발 급등/급락 충격이
+	 * 정확한 반영 구간에서만 적용되는지, 거품이 gap 감쇠로 서서히 되돌아가는지 직접 확인한다.
 	 */
 	CandleResult generateCandles(RandomGenerator rng, Scenario scenario, Company company, double[] shocks,
-			SurgeSchedule surge) {
+			EventSchedule surge, EventSchedule crash, double volatility) {
 		List<Candle> weeks = new ArrayList<>(TOTAL_WEEKS);
 		long price = company.basePrice();
 		long floor = defaultFloor(company.basePrice());
@@ -545,14 +609,14 @@ public class StockPriceEngine implements GameScriptGenerator {
 			} else {
 				int year = ((week - 1) / WEEKS_PER_YEAR) + 1;
 				double e = shocks[week - 1];
-				double surgeThisWeek = surge.surgePortion()[week - 1];
-				double bubbleThisWeek = surge.bubblePortion()[week - 1];
+				double spikeThisWeek = surge.portion()[week - 1] + crash.portion()[week - 1];
+				double bubbleThisWeek = surge.bubblePortion()[week - 1] + crash.bubblePortion()[week - 1];
 
 				double r = macroDrift(scenario, company, year) / WEEKS_PER_YEAR
 						+ e
-						+ (surgeThisWeek - gap * SURGE_DECAY_RATE)
-						+ weeklyVolatility(company) * epsilon;
-				gap = gap * (1 - SURGE_DECAY_RATE) + bubbleThisWeek;
+						+ (spikeThisWeek - gap * SPIKE_DECAY_RATE)
+						+ weeklyVolatility(volatility) * epsilon;
+				gap = gap * (1 - SPIKE_DECAY_RATE) + bubbleThisWeek;
 				double cappedR = Math.max(MIN_LOG_RETURN, Math.min(MAX_LOG_RETURN, r));
 
 				// StrictMath.exp는 JVM·플랫폼에 상관없이 같은 결과를 보장한다 (Math.exp는 최하위

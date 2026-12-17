@@ -22,19 +22,19 @@ class CompanyServiceTest {
 	}
 
 	@Test
-	void 정확히_6개_회사를_불러온다() {
+	void 정확히_9개_회사를_불러온다() {
 		List<Company> companies = defaultService().findAll();
 
-		assertThat(companies).hasSize(6);
+		assertThat(companies).hasSize(9);
 	}
 
 	@Test
-	void 업종_6개가_서로_다르다() {
+	void 업종_9개가_서로_다르다() {
 		List<Company> companies = defaultService().findAll();
 
 		Set<Sector> sectors = companies.stream().map(Company::sector).collect(Collectors.toSet());
 
-		assertThat(sectors).hasSize(6);
+		assertThat(sectors).hasSize(9);
 	}
 
 	@Test
@@ -70,7 +70,7 @@ class CompanyServiceTest {
 	}
 
 	@Test
-	void 회사가_6개가_아니면_서버가_뜨지_않는다() {
+	void 회사가_9개가_아니면_서버가_뜨지_않는다() {
 		assertThatThrownBy(() -> CompanyService.load(objectMapper, "companies-wrong-count.json"))
 				.isInstanceOf(IllegalStateException.class);
 	}

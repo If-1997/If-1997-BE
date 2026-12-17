@@ -135,7 +135,7 @@ class OrderControllerTest {
 
 		portfolio("game-1")
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.cash").value(10_000_000))
+				.andExpect(jsonPath("$.cash").value(50_000_000))
 				.andExpect(jsonPath("$.emergencySellsLeft").value(3));
 	}
 
@@ -151,7 +151,7 @@ class OrderControllerTest {
 		ledgerPhaseListener.onPlaybackTick(room, 1, 1);
 		marketView.setRevealedClose(TAESAN, 9_000L);
 
-		long cashAfterBuy = 10_000_000L - 10_000L * 10 - Math.ceilDiv(10_000L * 10, 1000L);
+		long cashAfterBuy = 50_000_000L - 10_000L * 10 - Math.ceilDiv(10_000L * 10, 1000L);
 		long feeOfSell = Math.ceilDiv(9_000L * 10, 1000L);
 		long expectedCashAfterEmergencySell = cashAfterBuy + 9_000L * 10 - feeOfSell;
 

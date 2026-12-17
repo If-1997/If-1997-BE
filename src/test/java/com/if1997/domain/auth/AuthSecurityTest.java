@@ -541,7 +541,7 @@ class AuthSecurityTest {
 				.andExpect(jsonPath("$.single.gameId").value(game))
 				.andExpect(jsonPath("$.mode").value("SINGLE"));
 		mockMvc.perform(get("/api/games/{gameId}/state", game).cookie(cookie))
-				.andExpect(status().isOk()).andExpect(jsonPath("$.ledger.cash").value(10000000));
+				.andExpect(status().isOk()).andExpect(jsonPath("$.ledger.cash").value(50000000));
 		abandon(solo, cookie).andExpect(status().isNoContent());
 		roomService.leave(host, lobby.roomId());
 	}

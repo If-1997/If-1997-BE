@@ -30,10 +30,14 @@ final class SavedGames {
 	}
 
 	UUID game(GameMode mode, String status, Instant finishedAt) {
+		return game(mode, status, finishedAt.minusSeconds(3600), finishedAt);
+	}
+
+	UUID game(GameMode mode, String status, Instant startedAt, Instant finishedAt) {
 		UUID gameId = UUID.randomUUID();
 		jdbcTemplate.update(
 				"INSERT INTO games (id, mode, status, started_at, finished_at) VALUES (?, ?, ?, ?, ?)",
-				gameId, mode.name(), status, finishedAt.minusSeconds(3600).atOffset(ZoneOffset.UTC),
+				gameId, mode.name(), status, startedAt.atOffset(ZoneOffset.UTC),
 				finishedAt.atOffset(ZoneOffset.UTC));
 		return gameId;
 	}
@@ -65,11 +69,11 @@ final class SavedGames {
 				outcomeOf(finalAsset), true);
 	}
 
-	/** F9-2 기준: 1,000만 원 이상 생존, 300만 원 이상 겨우 버팀, 그 아래 파산. */
+	/** F9-2 기준: 3,000만 원 이상 생존, 1,000만 원 이상 겨우 버팀, 그 아래 파산. */
 	private static String outcomeOf(long finalAsset) {
-		if (finalAsset >= 10_000_000L) {
+		if (finalAsset >= 30_000_000L) {
 			return "SURVIVED";
 		}
-		return finalAsset >= 3_000_000L ? "BARELY" : "BANKRUPT";
+		return finalAsset >= 10_000_000L ? "BARELY" : "BANKRUPT";
 	}
 }

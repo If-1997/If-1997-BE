@@ -35,7 +35,9 @@ class ScenarioValidator {
 	 * 거의 발동하지 않는 형식적 하한에 가깝다 — 다음 밸런스 조정 때 올릴지 팀 확인이 필요하다.
 	 */
 	private static final double MIN_RECOVERY_RATIO = 1.1;
-	private static final int MAX_DEFAULTS_PER_GAME = 1;
+	/** 이슈 #99(2차 밸런스 패치)에서 1→2로 올렸다 — 회사가 9개로 늘고 변동성·돌발 급등/급락이
+	 * 강화돼 부도 가능성 자체가 커진 것과 짝을 맞췄다. */
+	private static final int MAX_DEFAULTS_PER_GAME = 2;
 	private static final long MIN_NON_DEFAULT_PRICE = 1L;
 
 	List<String> validate(GameScript script) {
@@ -49,7 +51,7 @@ class ScenarioValidator {
 	/** 모든 회사가 같은 주차 수(520)를 갖는다고 가정한다 — {@link StockPriceEngine}이 항상 그렇게 만든다. */
 	private void checkRecovery(GameScript script, List<String> violations) {
 		if (script.candles().isEmpty()) {
-			return; // 회사가 없으면 검사할 대상이 없음 — 방어적 가드(StockPriceEngine은 항상 6개 회사를 채움)
+			return; // 회사가 없으면 검사할 대상이 없음 — 방어적 가드(StockPriceEngine은 항상 9개 회사를 채움)
 		}
 		int totalWeeks = script.candles().values().iterator().next().size();
 		int companyCount = script.candles().size();

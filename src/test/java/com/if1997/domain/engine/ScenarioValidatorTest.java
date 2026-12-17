@@ -73,17 +73,20 @@ class ScenarioValidatorTest {
 	}
 
 	@Test
-	void 부도가_0개나_1개면_위반이_아니다() {
+	void 부도가_0개_1개_2개면_위반이_아니다() {
+		// 이슈 #99에서 MAX_DEFAULTS_PER_GAME을 1→2로 올렸다(회사 9개로 늘고 변동성·돌발
+		// 급등/급락이 강해진 것과 짝을 맞춤).
 		Map<String, List<Candle>> candles = Map.of("A", recoveredCandles(520));
 
 		assertThat(validator.validate(script(candles, Map.of(), Map.of()))).isEmpty();
 		assertThat(validator.validate(script(candles, Map.of(), Map.of("A", 10)))).isEmpty();
+		assertThat(validator.validate(script(candles, Map.of(), Map.of("A", 10, "B", 20)))).isEmpty();
 	}
 
 	@Test
-	void 부도가_2개_이상이면_위반이다() {
+	void 부도가_3개_이상이면_위반이다() {
 		Map<String, List<Candle>> candles = Map.of("A", recoveredCandles(520));
-		Map<String, Integer> defaults = Map.of("A", 10, "B", 20);
+		Map<String, Integer> defaults = Map.of("A", 10, "B", 20, "C", 30);
 
 		List<String> violations = validator.validate(script(candles, Map.of(), defaults));
 

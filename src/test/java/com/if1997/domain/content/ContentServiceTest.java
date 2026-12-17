@@ -13,8 +13,8 @@ import com.if1997.contract.model.NewsTarget;
 
 class ContentServiceTest {
 
-	private static final List<String> COMPANY_CODES =
-			List.of("NEULBOM", "BYEOLBIT", "TAESAN", "DAON", "ONNURI", "PUREUN");
+	private static final List<String> COMPANY_CODES = List.of("NEULBOM", "BYEOLBIT", "TAESAN", "DAON", "ONNURI",
+			"PUREUN", "GEUMBYEOL", "HANBYEOL", "SAEBYEOL");
 
 	private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -116,18 +116,18 @@ class ContentServiceTest {
 	// ----- 실제 운영 데이터 (data/news-templates.json / data/rumor-templates.json) -----
 
 	@Test
-	void 실제_뉴스_문구_파일은_60개_조합_모두_충분하다() {
+	void 실제_뉴스_문구_파일은_78개_조합_모두_충분하다() {
 		List<NewsTemplate> templates = ContentService.loadNews(objectMapper, "data/news-templates.json", COMPANY_CODES, 3);
 
-		assertThat(templates).hasSizeGreaterThanOrEqualTo(180);
+		assertThat(templates).hasSizeGreaterThanOrEqualTo(234);
 		assertThat(ContentService.findDeficientNewsCombos(templates, COMPANY_CODES, 3)).isEmpty();
 	}
 
 	@Test
-	void 실제_소문_문구_파일은_12개_조합_모두_충분하다() {
+	void 실제_소문_문구_파일은_18개_조합_모두_충분하다() {
 		List<RumorTemplate> templates = ContentService.loadRumors(objectMapper, "data/rumor-templates.json", COMPANY_CODES, 3);
 
-		assertThat(templates).hasSizeGreaterThanOrEqualTo(36);
+		assertThat(templates).hasSizeGreaterThanOrEqualTo(54);
 		assertThat(ContentService.findDeficientRumorCombos(templates, COMPANY_CODES, 3)).isEmpty();
 	}
 

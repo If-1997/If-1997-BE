@@ -70,10 +70,10 @@ class RankingCalculatorTest {
 	@ParameterizedTest(name = "{0}원 → {1}")
 	@CsvSource({
 			"100000000, SURVIVED",
-			"10000000, SURVIVED",
-			"9999999, BARELY",
-			"3000000, BARELY",
-			"2999999, BANKRUPT",
+			"30000000, SURVIVED",
+			"29999999, BARELY",
+			"10000000, BARELY",
+			"9999999, BANKRUPT",
 			"0, BANKRUPT"
 	})
 	void 최종_자산으로_생존_겨우_버팀_파산을_정하고_경계값은_위쪽에_속한다(long asset, Outcome expected) {
