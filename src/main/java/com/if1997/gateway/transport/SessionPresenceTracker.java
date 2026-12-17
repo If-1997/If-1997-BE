@@ -19,6 +19,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.event.SessionPresenceListener;
 import com.if1997.contract.model.Principal;
 
@@ -61,13 +63,23 @@ public class SessionPresenceTracker {
 	/** 닫힘 이벤트가 연결 이벤트보다 먼저 온 세션과 그 시각. 넣은 순서대로 두어 오래된 것부터 지운다. */
 	private final Map<String, Instant> earlyClosedAtBySessionId = new LinkedHashMap<>();
 	private final Lock[] identityLockStripes = new Lock[LOCK_STRIPE_COUNT];
+	private final MeterRegistry registry;
 
-	public SessionPresenceTracker(ObjectProvider<SessionPresenceListener> listeners, Clock clock) {
+	public SessionPresenceTracker(ObjectProvider<SessionPresenceListener> listeners, Clock clock,
+			MeterRegistry registry) {
 		this.listeners = listeners;
 		this.clock = clock;
+		this.registry = registry;
 		for (int i = 0; i < identityLockStripes.length; i++) {
 			identityLockStripes[i] = new ReentrantLock();
 		}
+		// identityKeyBySessionId는 synchronized(this) 블록 안에서만 바뀌는 일반 HashMap이라,
+		// 샘플링 함수도 같은 모니터를 타야 임의의 스레드에서 호출돼도 안전하다 (F15-2).
+		registry.gauge("gateway.ws.sessions", this, tracker -> {
+			synchronized (tracker) {
+				return tracker.identityKeyBySessionId.size();
+			}
+		});
 	}
 
 	@EventListener
@@ -157,6 +169,8 @@ public class SessionPresenceTracker {
 			try {
 				call.accept(listener);
 			} catch (RuntimeException e) {
+				registry.counter("notification.send.failed", "source", "session_presence", "what", what,
+						"listener", listener.getClass().getSimpleName()).increment();
 				log.warn("접속 {} 알림 처리 실패: principal={}, listener={}", what, principal.identityKey(),
 						listener.getClass().getName(), e);
 			}

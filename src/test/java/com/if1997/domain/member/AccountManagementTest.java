@@ -42,6 +42,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -176,7 +178,7 @@ class AccountManagementTest {
 		var principal = members.find(GOOGLE, "legacy-nfd").orElseThrow();
 		var clock = new MutableClock(Instant.now());
 		var service = new JwtService(context.getBean(JwtEncoder.class), context.getBean(JwtDecoder.class),
-				context.getBean(AuthProperties.class), clock);
+				context.getBean(AuthProperties.class), clock, context.getBean(MeterRegistry.class));
 		var controller = context.getBean(AccountController.class);
 		var session = service.authenticate(service.issue(principal)).orElseThrow();
 		var auth = UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of());

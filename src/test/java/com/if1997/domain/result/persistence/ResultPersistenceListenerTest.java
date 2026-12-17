@@ -13,6 +13,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.transaction.CannotCreateTransactionException;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.model.BoomSector;
 import com.if1997.contract.model.CrisisSeverity;
 import com.if1997.contract.model.GameMode;
@@ -54,7 +56,8 @@ class ResultPersistenceListenerTest {
 	}
 
 	private ResultPersistenceListener newListener(GameRecordWriter writer) {
-		return new ResultPersistenceListener(gameResultView, marketView, ledgerView, writer, clock, DIRECT_EXECUTOR);
+		return new ResultPersistenceListener(gameResultView, marketView, ledgerView, writer, clock, DIRECT_EXECUTOR,
+				new SimpleMeterRegistry());
 	}
 
 	private PlayerResult player(int seat) {

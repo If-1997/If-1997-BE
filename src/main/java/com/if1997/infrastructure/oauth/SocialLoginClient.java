@@ -20,6 +20,9 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.auth.LoginProvider;
 import com.if1997.contract.auth.SocialIdentityClient;
 import com.if1997.global.exception.ApiException;
@@ -31,6 +34,7 @@ class SocialLoginClient implements SocialIdentityClient {
 	private final GoogleOAuthClient google;
 	private final NaverOAuthClient naver;
 	private final Map<LoginProvider, Registration> apps;
+	private final MeterRegistry registry;
 
 	private record Registration(String id, String secret, String redirect) {
 		@Override
@@ -40,18 +44,23 @@ class SocialLoginClient implements SocialIdentityClient {
 	}
 
 	@Autowired
-	SocialLoginClient(Environment env, Clock clock) {
+	SocialLoginClient(Environment env, Clock clock, MeterRegistry registry) {
 		this(env, clock, RestClient.builder().requestFactory(withTimeouts(new SimpleClientHttpRequestFactory())).build(),
-				GoogleOAuthClient.googleDecoder(new SimpleClientHttpRequestFactory()));
+				GoogleOAuthClient.googleDecoder(new SimpleClientHttpRequestFactory()), registry);
 	}
 
 	SocialLoginClient(Environment env, Clock clock, RestClient http, JwtDecoder google) {
+		this(env, clock, http, google, new SimpleMeterRegistry());
+	}
+
+	SocialLoginClient(Environment env, Clock clock, RestClient http, JwtDecoder google, MeterRegistry registry) {
 		this.http = http;
 		this.google = new GoogleOAuthClient(google, clock);
 		this.naver = new NaverOAuthClient(http);
 		this.apps = Map.of(
 				LoginProvider.NAVER, registration(env, "NAVER"),
 				LoginProvider.GOOGLE, registration(env, "GOOGLE"));
+		this.registry = registry;
 	}
 
 	static SimpleClientHttpRequestFactory withTimeouts(SimpleClientHttpRequestFactory factory) {
@@ -108,29 +117,40 @@ class SocialLoginClient implements SocialIdentityClient {
 					.contentType(MediaType.APPLICATION_FORM_URLENCODED)
 					.body(form).retrieve().body(Token.class);
 			if (token == null || token.error() != null) {
-				throw unauthorized();
+				throw unauthorized(provider);
 			}
 			String subject = switch (provider) {
 				case NAVER -> naver.subject(token.access_token());
 				case GOOGLE -> google.subject(token.id_token(), app.id(), nonce);
 			};
 			if (subject == null || subject.isBlank() || subject.length() > 255) {
-				throw unauthorized();
+				throw unauthorized(provider);
 			}
 			return subject;
 		} catch (HttpClientErrorException e) {
 			if (e.getStatusCode().value() == 429) {
-				throw new ApiException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
+				throw unavailable(provider);
 			}
-			throw unauthorized();
+			throw unauthorized(provider);
 		} catch (BadJwtException e) {
-			throw unauthorized();
+			throw unauthorized(provider);
 		} catch (RestClientException | JwtException e) {
-			throw new ApiException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
+			throw unavailable(provider);
 		}
 	}
 
-	private static ApiException unauthorized() {
+	/**
+	 * 소셜 로그인(네이버·구글) 실패율을 지표로 남긴다(F15-2, 이슈 #106). UNAUTHENTICATED는 로그인 안 된 모든
+	 * 요청에 범용으로 재사용되는 코드라, api.errors 카운터(#4)만으로는 "소셜 로그인 실패"를 구분할 수 없어
+	 * 전용 카운터를 둔다.
+	 */
+	private ApiException unauthorized(LoginProvider provider) {
+		registry.counter("social_login.failures", "provider", provider.name(), "reason", "unauthorized").increment();
 		return new ApiException(ErrorCode.UNAUTHENTICATED);
+	}
+
+	private ApiException unavailable(LoginProvider provider) {
+		registry.counter("social_login.failures", "provider", provider.name(), "reason", "unavailable").increment();
+		return new ApiException(ErrorCode.SOCIAL_LOGIN_UNAVAILABLE);
 	}
 }

@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
@@ -48,7 +50,7 @@ class StompRoomBroadcasterTest {
 		template = mock(SimpMessagingTemplate.class);
 		roomRegistry = new RoomRegistry();
 		clock = new MutableClock(START);
-		broadcaster = new StompRoomBroadcaster(template, roomRegistry, clock);
+		broadcaster = new StompRoomBroadcaster(template, roomRegistry, clock, new SimpleMeterRegistry());
 		roomRegistry.save(Room.create(ROOM_ID, "ABC234", GameMode.SINGLE, HOST, START));
 	}
 

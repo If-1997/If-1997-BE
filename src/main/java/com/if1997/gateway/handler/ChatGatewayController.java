@@ -10,6 +10,8 @@ import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.stereotype.Controller;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.domain.chat.service.ChatService;
 import com.if1997.gateway.dto.request.ChatMessageRequest;
 import com.if1997.gateway.transport.ErrorEventSender;
@@ -30,15 +32,18 @@ public class ChatGatewayController {
 
 	private final ChatService chatService;
 	private final ErrorEventSender errorEventSender;
+	private final MeterRegistry registry;
 
-	public ChatGatewayController(ChatService chatService, ErrorEventSender errorEventSender) {
+	public ChatGatewayController(ChatService chatService, ErrorEventSender errorEventSender, MeterRegistry registry) {
 		this.chatService = chatService;
 		this.errorEventSender = errorEventSender;
+		this.registry = registry;
 	}
 
 	@MessageMapping("/rooms/{roomId}/chat")
 	public void chat(@DestinationVariable String roomId, ChatMessageRequest request, Principal principal) {
 		if (!(principal instanceof GatewayUser user)) {
+			registry.counter("chat.unauthenticated").increment();
 			log.warn("인증되지 않은 연결에서 채팅이 왔습니다: roomId={}", roomId);
 			return;
 		}

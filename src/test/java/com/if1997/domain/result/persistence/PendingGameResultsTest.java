@@ -15,6 +15,8 @@ import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
@@ -32,7 +34,7 @@ class PendingGameResultsTest {
 		when(room.seats()).thenReturn(List.of(new Seat(0, user, user.nickname(), Instant.EPOCH),
 				new Seat(1, guest, guest.nickname(), Instant.EPOCH)));
 		return new ResultPersistenceListener(new StubGameResultView(), new StubMarketView(), new StubLedgerView(),
-				new RecordingGameRecordWriter(), Clock.systemUTC(), executor);
+				new RecordingGameRecordWriter(), Clock.systemUTC(), executor, new SimpleMeterRegistry());
 	}
 
 	@Test

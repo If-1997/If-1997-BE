@@ -27,6 +27,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.auth.LoginProvider;
 import com.if1997.contract.auth.SocialIdentityClient;
 import com.if1997.contract.member.MemberOperationGuard;
@@ -56,7 +58,7 @@ class SocialLoginTest {
 		when(client.authorize(any(), any(), any())).thenAnswer(call ->
 				URI.create("https://example.test/login?state=" + call.getArgument(1) + "&nonce=" + call.getArgument(2)));
 		when(client.accountId(any(), any(), any(), any())).thenReturn("750075");
-		flows = new LoginFlows(clock, new AuthProperties("", false, Duration.ofDays(1), 10, 10, 1));
+		flows = new LoginFlows(clock, new AuthProperties("", false, Duration.ofDays(1), 10, 10, 1), new SimpleMeterRegistry());
 		var service = new SocialLoginService(client, members, members, jwt, flows, new LoginRateLimiter(clock),
 				verification, guard);
 		mvc = MockMvcBuilders.standaloneSetup(new SocialLoginController(service)).build();

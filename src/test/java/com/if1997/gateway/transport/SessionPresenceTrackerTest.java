@@ -28,6 +28,8 @@ import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.event.SessionPresenceListener;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
@@ -57,7 +59,7 @@ class SessionPresenceTrackerTest {
 		};
 		ObjectProvider<SessionPresenceListener> provider = mock(ObjectProvider.class);
 		when(provider.orderedStream()).thenAnswer(invocation -> Stream.of(listener));
-		tracker = new SessionPresenceTracker(provider, clock);
+		tracker = new SessionPresenceTracker(provider, clock, new SimpleMeterRegistry());
 	}
 
 	@Test
@@ -192,7 +194,7 @@ class SessionPresenceTrackerTest {
 		};
 		ObjectProvider<SessionPresenceListener> provider = mock(ObjectProvider.class);
 		when(provider.orderedStream()).thenAnswer(invocation -> Stream.of(failing));
-		SessionPresenceTracker failingTracker = new SessionPresenceTracker(provider, clock);
+		SessionPresenceTracker failingTracker = new SessionPresenceTracker(provider, clock, new SimpleMeterRegistry());
 
 		failingTracker.onSessionConnected(connected("s1", ALICE));
 		failingTracker.onSessionDisconnect(disconnected("s1", ALICE));
@@ -227,7 +229,7 @@ class SessionPresenceTrackerTest {
 		};
 		ObjectProvider<SessionPresenceListener> provider = mock(ObjectProvider.class);
 		when(provider.orderedStream()).thenAnswer(invocation -> Stream.of(slowOnDisconnect));
-		SessionPresenceTracker raceTracker = new SessionPresenceTracker(provider, clock);
+		SessionPresenceTracker raceTracker = new SessionPresenceTracker(provider, clock, new SimpleMeterRegistry());
 		raceTracker.onSessionConnected(connected("s1", ALICE));
 		orderedCalls.clear(); // 위 첫 연결 자체의 알림은 경합과 무관하니 치운다.
 

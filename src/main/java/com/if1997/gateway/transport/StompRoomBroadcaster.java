@@ -14,6 +14,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.event.RoomSequence;
 import com.if1997.contract.room.RoomAccess;
@@ -47,11 +49,14 @@ public class StompRoomBroadcaster implements RoomBroadcaster, RoomSequence, Room
 	private final RoomAccess roomRegistry;
 	private final Clock clock;
 	private final ConcurrentMap<String, SequenceState> states = new ConcurrentHashMap<>();
+	private final MeterRegistry registry;
 
-	public StompRoomBroadcaster(SimpMessagingTemplate template, RoomAccess roomRegistry, Clock clock) {
+	public StompRoomBroadcaster(SimpMessagingTemplate template, RoomAccess roomRegistry, Clock clock,
+			MeterRegistry registry) {
 		this.template = template;
 		this.roomRegistry = roomRegistry;
 		this.clock = clock;
+		this.registry = registry;
 	}
 
 	@Override
@@ -69,6 +74,7 @@ public class StompRoomBroadcaster implements RoomBroadcaster, RoomSequence, Room
 	public void toSeat(String roomId, int seat, String type, Object payload) {
 		Optional<String> userName = userNameOf(roomId, seat);
 		if (userName.isEmpty()) {
+			registry.counter("stomp.seat_event.dropped", "type", type).increment();
 			log.warn("개인 이벤트를 받을 자리를 찾지 못했습니다: roomId={}, seat={}, type={}", roomId, seat, type);
 			return;
 		}
