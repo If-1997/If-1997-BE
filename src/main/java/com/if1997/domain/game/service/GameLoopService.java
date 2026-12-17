@@ -136,7 +136,8 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 			room.recordActivity(clock.instant());
 			gameRegistry.save(game);
 
-			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.GAME_STARTED, GameStartedPayload.of(game.gameId(), seats));
+			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.GAME_STARTED, GameStartedPayload.of(game.gameId(), seats),
+					registry);
 			startTurn(game, 1);
 			return game.gameId();
 		});
@@ -190,7 +191,8 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 				return false;
 			}
 			room.recordActivity(clock.instant());
-			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()));
+			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()),
+					registry);
 			advanceToPlaybackIfAllConnectedReady(game, state, room);
 			return true;
 		});
@@ -279,7 +281,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 				state.schedule(timer.schedule(end, () -> onPhaseTimer(game, version)));
 			}
 			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.SPEED_CHANGED,
-					new SpeedChangedPayload(speed, end == null ? null : end.toEpochMilli()));
+					new SpeedChangedPayload(speed, end == null ? null : end.toEpochMilli()), registry);
 			return true;
 		});
 	}
@@ -312,7 +314,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		long version = state.enter(turn, phase, now, endsAt);
 
 		notifyRoom(roomBroadcaster, room.roomId(), GameEvents.PHASE_CHANGED,
-				new PhaseChangedPayload(turn, phase, endsAt == null ? null : endsAt.toEpochMilli()));
+				new PhaseChangedPayload(turn, phase, endsAt == null ? null : endsAt.toEpochMilli()), registry);
 		callListeners("onPhaseStart", room.roomId(), game.gameId(), listener -> listener.onPhaseStart(room, turn, phase));
 
 		if (phase == Phase.PLAYBACK) {

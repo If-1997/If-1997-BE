@@ -60,7 +60,7 @@ public class RoomPresenceListener implements SessionPresenceListener {
 							.ifPresent(seat -> {
 								seat.markConnected(connected);
 								notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_CONNECTION,
-										PlayerConnectionPayload.from(seat));
+										PlayerConnectionPayload.from(seat), registry);
 							});
 					return null;
 				}));

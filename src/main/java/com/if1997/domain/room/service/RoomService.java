@@ -134,7 +134,7 @@ public class RoomService implements RoomLifecycle {
 				return new JoinResult(room.roomId(), existing.get().seat());
 			}
 			Seat seat = takeSeat(room, principal);
-			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_JOINED, PlayerEventPayload.from(seat));
+			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_JOINED, PlayerEventPayload.from(seat), registry);
 			return new JoinResult(room.roomId(), seat.seat());
 		});
 	}
@@ -202,9 +202,9 @@ public class RoomService implements RoomLifecycle {
 				closeRoom(room);
 			}
 
-			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat));
+			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat), registry);
 			newHostSeat.ifPresent(hostSeat -> notifyRoom(roomBroadcaster,
-					room.roomId(), RoomEvents.HOST_CHANGED, new HostChangedPayload(hostSeat)));
+					room.roomId(), RoomEvents.HOST_CHANGED, new HostChangedPayload(hostSeat), registry));
 			return null;
 		});
 	}
@@ -233,7 +233,7 @@ public class RoomService implements RoomLifecycle {
 				return null;
 			}
 			closeRoom(room);
-			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.abandoned());
+			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.abandoned(), registry);
 			return null;
 		});
 	}
@@ -276,7 +276,7 @@ public class RoomService implements RoomLifecycle {
 						return false;
 					}
 					closeRoom(room);
-					notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.idle());
+					notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.idle(), registry);
 					return true;
 				});
 				if (closedNow) {
@@ -296,7 +296,7 @@ public class RoomService implements RoomLifecycle {
 		Room room = registeredRoom(context);
 		closeRoom(room);
 		notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED,
-				new RoomClosedPayload(RoomClosedPayload.Reason.PLAYBACK_FAILED));
+				new RoomClosedPayload(RoomClosedPayload.Reason.PLAYBACK_FAILED), registry);
 	}
 
 	/**

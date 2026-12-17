@@ -86,7 +86,7 @@ public class ChatService implements SnapshotPart, RoomCloseListener {
 			}
 			ChatPayload message = new ChatPayload(seat.seat(), seat.nickname(), stripped, now.toEpochMilli());
 			buffer.append(senderKey, message, now);
-			notifyRoom(roomBroadcaster, roomId, ChatEvents.CHAT, message);
+			notifyRoom(roomBroadcaster, roomId, ChatEvents.CHAT, message, registry);
 			return message;
 		});
 	}

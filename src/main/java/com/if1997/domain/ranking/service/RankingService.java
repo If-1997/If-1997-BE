@@ -109,7 +109,8 @@ public class RankingService implements PhaseListener, SnapshotPart {
 		room.withLock(() -> {
 			Ranking ranking = rankAt(room, turn);
 			state.latest = ranking;
-			notifyRoom(roomBroadcaster, room.roomId(), RankingEvents.RANKING_UPDATED, RankingUpdatedPayload.from(ranking));
+			notifyRoom(roomBroadcaster, room.roomId(), RankingEvents.RANKING_UPDATED, RankingUpdatedPayload.from(ranking),
+					registry);
 			return null;
 		});
 	}
@@ -130,7 +131,8 @@ public class RankingService implements PhaseListener, SnapshotPart {
 				GameResult result = finalResult(room, state.gameId, rankAt(room, FINAL_TURN));
 				// 결과를 먼저 남긴 뒤에 알린다. GAME_FINISHED를 받은 클라이언트가 바로 /result를 불러도 결과가 있게 하려는 것이다.
 				gameResultStore.save(result);
-				notifyRoom(roomBroadcaster, room.roomId(), RankingEvents.GAME_FINISHED, new GameFinishedPayload(state.gameId));
+				notifyRoom(roomBroadcaster, room.roomId(), RankingEvents.GAME_FINISHED, new GameFinishedPayload(state.gameId),
+						registry);
 				return null;
 			});
 		} finally {

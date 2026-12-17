@@ -156,7 +156,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 		// 잘못 걸릴 수 있다(리뷰에서 지적됨).
 		var candle = candlePayload(state.script(), turn, week);
 		state.markRevealed(turn, week);
-		notifyRoom(roomBroadcaster, room.roomId(), MarketEvents.CANDLE, candle);
+		notifyRoom(roomBroadcaster, room.roomId(), MarketEvents.CANDLE, candle, registry);
 		notifyJustDefaulted(room.roomId(), state.script(), turn, week);
 	}
 
@@ -263,7 +263,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 		for (Map.Entry<String, Integer> entry : script.defaults().entrySet()) {
 			if (entry.getValue() == globalWeek) {
 				notifyRoom(roomBroadcaster, roomId, MarketEvents.COMPANY_DEFAULTED,
-						new CompanyDefaultedPayload(entry.getKey(), turn, week));
+						new CompanyDefaultedPayload(entry.getKey(), turn, week), registry);
 			}
 		}
 	}
@@ -278,7 +278,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 		Map<String, Long> startPrices = turnStartPrices(state, turn); // 미공개 주차 가드 포함 — tradePrice와 같은 값
 		List<NewsItem> items = newsItemsOf(state, turn);
 		notifyRoom(roomBroadcaster, roomId, MarketEvents.NEWS_PUBLISHED,
-				new NewsPublishedPayload(turn, items, startPrices));
+				new NewsPublishedPayload(turn, items, startPrices), registry);
 	}
 
 	/**
