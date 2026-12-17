@@ -10,6 +10,8 @@ import java.util.concurrent.ConcurrentMap;
 
 import org.springframework.stereotype.Service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.game.SnapshotPart;
 import com.if1997.contract.model.GameMode;
@@ -44,11 +46,13 @@ public class ChatService implements SnapshotPart, RoomCloseListener {
 	private final RoomBroadcaster roomBroadcaster;
 	private final Clock clock;
 	private final ConcurrentMap<String, ChatBuffer> buffersByRoomId = new ConcurrentHashMap<>();
+	private final MeterRegistry registry;
 
-	public ChatService(RoomAccess roomRegistry, RoomBroadcaster roomBroadcaster, Clock clock) {
+	public ChatService(RoomAccess roomRegistry, RoomBroadcaster roomBroadcaster, Clock clock, MeterRegistry registry) {
 		this.roomRegistry = roomRegistry;
 		this.roomBroadcaster = roomBroadcaster;
 		this.clock = clock;
+		this.registry = registry;
 	}
 
 	/**

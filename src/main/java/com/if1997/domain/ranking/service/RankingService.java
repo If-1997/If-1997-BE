@@ -15,6 +15,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.game.PhaseListener;
 import com.if1997.contract.game.PhaseListenerOrder;
@@ -62,13 +64,20 @@ public class RankingService implements PhaseListener, SnapshotPart {
 	private final RoomBroadcaster roomBroadcaster;
 	private final GameResultStore gameResultStore;
 	private final ConcurrentMap<String, RankingState> statesByRoomId = new ConcurrentHashMap<>();
+	private final MeterRegistry registry;
 
 	public RankingService(MarketView marketView, LedgerView ledgerView, RoomBroadcaster roomBroadcaster,
-			GameResultStore gameResultStore) {
+			GameResultStore gameResultStore, MeterRegistry registry) {
 		this.marketView = marketView;
 		this.ledgerView = ledgerView;
 		this.roomBroadcaster = roomBroadcaster;
 		this.gameResultStore = gameResultStore;
+		this.registry = registry;
+	}
+
+	/** 게임이 이미 끝났거나 시작 전인데 요청이 온 경우를 listener·event 태그로 모은다(F15-2, 이슈 #106). */
+	private void orphanedRequest(String event) {
+		registry.counter("game.request.orphaned", "listener", "RankingService", "event", event).increment();
 	}
 
 	@Override
@@ -93,6 +102,7 @@ public class RankingService implements PhaseListener, SnapshotPart {
 		}
 		RankingState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
+			orphanedRequest("playbackTick");
 			log.warn("시작하지 않은 게임의 순위 요청: roomId={}, turn={}", room.roomId(), turn);
 			return;
 		}
@@ -108,6 +118,7 @@ public class RankingService implements PhaseListener, SnapshotPart {
 	public void onGameEnd(RoomContext room, boolean aborted) {
 		RankingState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
+			orphanedRequest("gameEnd");
 			log.warn("시작하지 않은 게임의 종료 요청: roomId={}, aborted={}", room.roomId(), aborted);
 			return;
 		}

@@ -14,6 +14,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.game.GameRoomLookup;
 import com.if1997.contract.game.PhaseListener;
@@ -73,14 +75,21 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	private final Clock clock;
 	private final RoomBroadcaster broadcaster;
 	private final ConcurrentMap<String, LedgerState> statesByRoomId = new ConcurrentHashMap<>();
+	private final MeterRegistry registry;
 
 	public LedgerPhaseListener(MarketView marketView, CompanyCatalog companyCatalog, GameRoomLookup gameRoomLookup,
-			Clock clock, RoomBroadcaster broadcaster) {
+			Clock clock, RoomBroadcaster broadcaster, MeterRegistry registry) {
 		this.marketView = marketView;
 		this.companyCatalog = companyCatalog;
 		this.gameRoomLookup = gameRoomLookup;
 		this.clock = clock;
 		this.broadcaster = broadcaster;
+		this.registry = registry;
+	}
+
+	/** 게임이 이미 끝났거나 시작 전인데 요청이 온 경우를 listener·event 태그로 모은다(F15-2, 이슈 #106). */
+	private void orphanedRequest(String event) {
+		registry.counter("game.request.orphaned", "listener", "LedgerPhaseListener", "event", event).increment();
 	}
 
 	@Override
@@ -101,6 +110,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	public void onPhaseStart(RoomContext room, int turn, Phase phase) {
 		LedgerState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
+			orphanedRequest("phaseStart");
 			log.warn("시작하지 않은 게임의 단계 전환: roomId={}, turn={}, phase={}", room.roomId(), turn, phase);
 			return;
 		}
@@ -111,6 +121,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	public void onPlaybackTick(RoomContext room, int turn, int week) {
 		LedgerState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
+			orphanedRequest("playbackTick");
 			log.warn("시작하지 않은 게임의 지켜보기 틱: roomId={}, turn={}, week={}", room.roomId(), turn, week);
 			return;
 		}
@@ -139,6 +150,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 	public void onGameEnd(RoomContext room, boolean aborted) {
 		LedgerState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
+			orphanedRequest("gameEnd");
 			log.warn("시작하지 않은 게임의 종료 요청: roomId={}, aborted={}", room.roomId(), aborted);
 			return;
 		}

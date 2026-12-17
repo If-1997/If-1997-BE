@@ -18,6 +18,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.engine.ScenarioProvider;
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.game.GameScriptGenerator;
@@ -93,14 +95,21 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 	private final ConcurrentMap<String, MarketState> statesByRoomId = new ConcurrentHashMap<>();
 	/** 부도난 회사의 뉴스를 시장 전체로 바꿀 때 그 해 실제 거시 성장률을 다시 구하는 데만 쓴다 (asMarketNews 참고). */
 	private final ScenarioProvider scenarioConfig;
+	private final MeterRegistry registry;
 
 	public MarketPhaseListener(
 			GameScriptGenerator gameScriptGenerator, MarketContent contentService, RoomBroadcaster roomBroadcaster,
-			ScenarioProvider scenarioConfig) {
+			ScenarioProvider scenarioConfig, MeterRegistry registry) {
 		this.scenarioConfig = scenarioConfig;
 		this.gameScriptGenerator = gameScriptGenerator;
 		this.contentService = contentService;
 		this.roomBroadcaster = roomBroadcaster;
+		this.registry = registry;
+	}
+
+	/** 게임이 이미 끝났거나 시작 전인데 요청이 온 경우를 listener·event 태그로 모은다(F15-2, 이슈 #106). */
+	private void orphanedRequest(String event) {
+		registry.counter("game.request.orphaned", "listener", "MarketPhaseListener", "event", event).increment();
 	}
 
 	@Override
@@ -121,6 +130,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 	public void onPhaseStart(RoomContext room, int turn, Phase phase) {
 		MarketState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
+			orphanedRequest("phaseStart");
 			log.warn("시작하지 않은 게임의 단계 전환: roomId={}, turn={}, phase={}", room.roomId(), turn, phase);
 			return;
 		}
@@ -154,6 +164,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 	public void onGameEnd(RoomContext room, boolean aborted) {
 		MarketState state = statesByRoomId.get(room.roomId());
 		if (state == null) {
+			orphanedRequest("gameEnd");
 			log.warn("시작하지 않은 게임의 종료 요청: roomId={}, aborted={}", room.roomId(), aborted);
 			return;
 		}
@@ -521,6 +532,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 		try {
 			roomBroadcaster.toSeat(roomId, seat, type, payload);
 		} catch (RuntimeException e) {
+			registry.counter("notification.send.failed", "source", "market_seat").increment();
 			log.warn("자리 알림 전송 실패: roomId={}, seat={}, type={}", roomId, seat, type, e);
 		}
 	}

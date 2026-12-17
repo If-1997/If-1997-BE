@@ -15,6 +15,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.fake.FixedRoomContext;
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.fake.RecordingRoomBroadcaster.Sent;
@@ -54,7 +56,7 @@ class MarketPhaseListenerTest {
 	private MarketPhaseListener listenerWithSeed(long seed) {
 		StockPriceEngine engine = new StockPriceEngine();
 		GameScriptGenerator fixedSeedGenerator = (ignoredSeed, seatCount) -> engine.generate(seed, seatCount);
-		return new MarketPhaseListener(fixedSeedGenerator, contentService, broadcaster, new ScenarioConfig());
+		return new MarketPhaseListener(fixedSeedGenerator, contentService, broadcaster, new ScenarioConfig(), new SimpleMeterRegistry());
 	}
 
 	private MarketPhaseListener listener() {
@@ -324,7 +326,7 @@ class MarketPhaseListenerTest {
 				candles, Map.of(), rumors,
 				Map.of("TAESAN", 1)); // 1턴 1주차에 바로 부도
 		MarketPhaseListener listener =
-				new MarketPhaseListener((ignoredSeed, seatCount) -> script, contentService, broadcaster, new ScenarioConfig());
+				new MarketPhaseListener((ignoredSeed, seatCount) -> script, contentService, broadcaster, new ScenarioConfig(), new SimpleMeterRegistry());
 		FixedRoomContext room = FixedRoomContext.twoPlayers();
 		listener.onGameStart(room, "game-1");
 		listener.onGameEnd(room, false);

@@ -21,6 +21,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.ObjectMapper;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Principal;
@@ -41,7 +43,7 @@ class OrderControllerTest {
 	private final Map<String, RoomContext> rooms = new HashMap<>();
 	private final LedgerPhaseListener ledgerPhaseListener = new LedgerPhaseListener(marketView,
 			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)),
-			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), broadcaster);
+			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), broadcaster, new SimpleMeterRegistry());
 	private MockMvc mockMvc;
 	/** 지금 요청을 보낸 사람. */
 	private Principal current = TestRoom.principal(0);

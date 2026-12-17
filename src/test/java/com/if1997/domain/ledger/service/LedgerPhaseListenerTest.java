@@ -14,6 +14,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Portfolio;
@@ -38,7 +40,7 @@ class LedgerPhaseListenerTest {
 	private final Map<String, RoomContext> rooms = new HashMap<>();
 	private final LedgerPhaseListener listener = new LedgerPhaseListener(marketView,
 			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)),
-			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), broadcaster);
+			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), broadcaster, new SimpleMeterRegistry());
 
 	private TestRoom startTrading(int turn, int... seatNumbers) {
 		TestRoom room = TestRoom.withSeats(seatNumbers);
@@ -116,7 +118,7 @@ class LedgerPhaseListenerTest {
 			}
 		};
 		var ledger = new LedgerPhaseListener(marketView, new CompanyService(new ObjectMapper()),
-				gameId -> Optional.ofNullable(rooms.get(gameId)), Clock.systemUTC(), delivery);
+				gameId -> Optional.ofNullable(rooms.get(gameId)), Clock.systemUTC(), delivery, new SimpleMeterRegistry());
 		TestRoom room = TestRoom.withSeats(0, 1, 2, 3);
 		rooms.put("game-1", room);
 		ledger.onGameStart(room, "game-1");

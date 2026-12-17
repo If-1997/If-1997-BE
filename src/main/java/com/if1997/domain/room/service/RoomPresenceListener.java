@@ -5,6 +5,8 @@ import static com.if1997.global.notification.RoomNotifications.notifyRoom;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.event.SessionPresenceListener;
 import com.if1997.contract.event.SessionPresenceOrder;
@@ -23,10 +25,12 @@ public class RoomPresenceListener implements SessionPresenceListener {
 
 	private final RoomRegistry roomRegistry;
 	private final RoomBroadcaster roomBroadcaster;
+	private final MeterRegistry registry;
 
-	public RoomPresenceListener(RoomRegistry roomRegistry, RoomBroadcaster roomBroadcaster) {
+	public RoomPresenceListener(RoomRegistry roomRegistry, RoomBroadcaster roomBroadcaster, MeterRegistry registry) {
 		this.roomRegistry = roomRegistry;
 		this.roomBroadcaster = roomBroadcaster;
+		this.registry = registry;
 	}
 
 	@Override

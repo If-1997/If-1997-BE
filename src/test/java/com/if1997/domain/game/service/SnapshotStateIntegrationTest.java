@@ -12,6 +12,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.fake.ZeroRoomSequence;
 import com.if1997.contract.game.GameScriptGenerator;
@@ -68,13 +70,15 @@ class SnapshotStateIntegrationTest {
 	private final GameScriptGenerator fixedSeedGenerator =
 			(ignoredSeed, seatCount) -> new StockPriceEngine().generate(FIXED_SEED, seatCount);
 	private final MarketPhaseListener marketPhaseListener =
-			new MarketPhaseListener(fixedSeedGenerator, contentService, broadcaster, new ScenarioConfig());
+			new MarketPhaseListener(fixedSeedGenerator, contentService, broadcaster, new ScenarioConfig(),
+					new SimpleMeterRegistry());
 	private final LedgerPhaseListener ledgerPhaseListener =
-			new LedgerPhaseListener(marketPhaseListener, new CompanyService(new ObjectMapper()), gameRegistry, clock, broadcaster);
+			new LedgerPhaseListener(marketPhaseListener, new CompanyService(new ObjectMapper()), gameRegistry, clock,
+					broadcaster, new SimpleMeterRegistry());
 	private final GameResultStore results = new GameResultStore();
 	private final RankingService rankingService =
-			new RankingService(marketPhaseListener, ledgerPhaseListener, broadcaster, results);
-	private final ChatService chatService = new ChatService(roomRegistry, broadcaster, clock);
+			new RankingService(marketPhaseListener, ledgerPhaseListener, broadcaster, results, new SimpleMeterRegistry());
+	private final ChatService chatService = new ChatService(roomRegistry, broadcaster, clock, new SimpleMeterRegistry());
 	private final RoomSnapshotPart roomSnapshotPart = new RoomSnapshotPart(roomRegistry);
 
 	private final GameLoopService gameLoopService = new GameLoopService(roomRegistry, roomService, gameRegistry,
