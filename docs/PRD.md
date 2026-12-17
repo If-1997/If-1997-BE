@@ -24,7 +24,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 인증 | 손님 토큰, 소셜 OAuth, JWT 발급·검증, Spring Security 설정, users 테이블 | 없음 | OAuth 2.0, JWT, Spring Security | P0 (손님), P1 (소셜 로그인) | 1 |
 | 2 | WebSocket 게이트웨이 | STOMP 설정, 핸드셰이크 인증, 구독 권한 검사, `RoomBroadcaster`, seq 부여, 하트비트 | 인증의 Principal 형식 | WebSocket, STOMP, 메시지 순서 보장 | P0 | 1 |
-| 3 | 방·대기실 | 방 생성, 초대 코드, 입장(4명 제한 경쟁), 퇴장, 방장 이어받기, 방 정리, 방 락 | 게이트웨이 (`RoomBroadcaster`) | 동시성 제어, 인메모리 상태 관리 | P0 | 2 |
+| 3 | 방·대기실 | 방 생성, 초대 코드, 입장(방별 정원 제한 경쟁), 퇴장, 방장 이어받기, 방 정리, 방 락 | 게이트웨이 (`RoomBroadcaster`) | 동시성 제어, 인메모리 상태 관리 | P0 | 2 |
 | 4 | 게임 루프 | 턴 상태 머신, 서버 타이머, 준비 완료, phaseVersion, `PhaseListener` 호출 | 방 (`RoomContext`), 리스너 | 상태 머신, 스케줄러, 경쟁 조건 해결 | P0 | 2 |
 | 5 | 주가 엔진 | seed로 GameScript 생성, 시나리오 추첨, 검증과 다시 뽑기, 부도 판정 | 없음 (순수 Java) | 결정적 시뮬레이션, 도메인 모델링 | P0 | 3 |
 | 6 | 시장 공개 | 회사 정보, 뉴스·소문 배포, 주봉 스트리밍, 부도 알림, `MarketView`, 결과 공개 | 엔진 출력, 게임 루프 (`PhaseListener`) | 이벤트 기반 설계, 정보 노출 제어 | P0 | 3 |
@@ -52,11 +52,11 @@
 | F2-2 | 2 게이트웨이 | 이벤트 전송과 seq | P0 | 방 전체 이벤트는 seq가 1씩 늘고, 개인 이벤트는 따로 셈 |
 | F2-3 | 2 게이트웨이 | 하트비트와 끊김 감지 | P0 | 10초 하트비트. 세션이 끊기면 12에 알림 |
 | F3-1 | 3 방·대기실 | 방 만들기와 초대 링크 | P0 | 방을 만들면 6자리 초대 코드가 나옴. 코드는 영문 대문자와 숫자로, 헷갈리는 문자(0, O, 1, I, L)를 빼고 만듦. 링크는 FE가 초대 코드로 만듦 |
-| F3-2 | 3 방·대기실 | 입장과 퇴장 | P0 | 방장을 포함해 한 방은 최대 4명. 다섯 명이 동시에 들어와도 4명만 들어가고, 2초 안에 모두의 화면에 보임 |
+| F3-2 | 3 방·대기실 | 입장과 퇴장 | P0 | 방장 포함 2~10명으로 정원을 선택. 동시 입장도 정원을 넘지 않고, 2초 안에 모두의 화면에 보임 |
 | F3-3 | 3 방·대기실 | 방장 이어받기 | P0 | 방장이 나가면 가장 먼저 들어온 사람이 방장이 됨 |
 | F3-4 | 3 방·대기실 | 방 정리 | P0 | 모두 나가면 방이 사라지고, 혼자 하기는 24시간 동안 입력이 없거나 플레이어가 포기하면 정리됨 |
 | F3-5 | 3 방·대기실 | 방 락 제공 | P0 | `withLock` 안의 작업은 같은 방에서 한 번에 하나만 실행됨 |
-| F4-1 | 4 게임 루프 | 게임 시작 | P0 | 방장만 누를 수 있고, 같이 하기는 2명 이상, 혼자 하기는 바로 시작 |
+| F4-1 | 4 게임 루프 | 게임 시작 | P0 | 방장만 누를 수 있고, 같이 하기는 2명 이상 전원 준비 후, 혼자 하기는 바로 시작 |
 | F4-2 | 4 게임 루프 | 턴 진행 | P0 | 함께 하기는 10턴 × (읽기 15초, 사고팔기 최대 50초, 지켜보기 25초)가 모든 화면에서 1초 이내 차이로 진행됨. 혼자 하기는 뉴스 공개 직후 매매를 시작하고 지켜보기는 배속에 따라 25초 또는 12.5초 |
 | F4-3 | 4 게임 루프 | 준비 완료 | P0 | 접속 중인 사람이 모두 누르면 사고팔기가 바로 끝남. 타이머와 동시에 와도 턴이 한 번만 넘어감 |
 | F4-4 | 4 게임 루프 | 단계 알림 | P0 | 단계가 바뀔 때 `PhaseListener`를 정해진 순서(6 → 8 → 9 → 10a)로 부름 |
@@ -78,12 +78,15 @@
 | REST | POST /auth/account/confirm | 회원 | JSON confirmation, operation. 검증한 작업만 확정 | 1 |
 | REST | POST /auth/logout | 회원, 손님 | 이 로그인 세션의 JWT 일괄 무효화, 소켓 종료, 쿠키 삭제 | 1 |
 | REST | GET /me | 회원, 손님 | 내 정보(type, id, nickname)와 모드별 single, multi. 각각 미배정이면 null, 배정되면 {roomId, gameId, mode}. 대기실이면 gameId만 null. 호환용 최상위 roomId, gameId, mode는 multi 우선, 없으면 single, 둘 다 없으면 모두 null | 1 |
-| REST | POST /rooms | MULTI는 회원 | 손님의 MULTI 생성은 이미 방에 있어도 403 LOGIN_REQUIRED, 회원의 같은 모드 중복 생성은 409 ALREADY_IN_ROOM. 방 생성. body: mode. 응답: roomId, inviteCode | 3 |
+| REST | POST /rooms | MULTI는 회원 | 손님의 MULTI 생성은 이미 방에 있어도 403 LOGIN_REQUIRED, 회원의 같은 모드 중복 생성은 409 ALREADY_IN_ROOM. 방 생성. body: mode, maxPlayers(MULTI 필수). 응답: roomId, inviteCode | 3 |
 | REST | GET /rooms/by-code/{inviteCode} | 누구나 | 초대 링크 미리보기. 응답: hostNickname, playerCount, maxPlayers, status | 3 |
-| REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected, guest}\], hostSeat, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
+| REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected, guest, ready}\], hostSeat, maxPlayers, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
 | REST | POST /rooms/by-code/{inviteCode}/join | 회원, 손님 | 자리 배정. 응답: roomId, seat. 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER\_JOINED는 다시 보내지 않음 | 3 |
 | REST | POST /rooms/{roomId}/leave | 방 참가자 | 나가기. 응답: 204 No Content. 대기실에서만 자리를 비우고, 게임 중에는 자리를 그대로 둠 | 3 |
 | REST | POST /rooms/{roomId}/abandon | 방 참가자 | 혼자 하기 방 포기. 응답: 204 No Content. 대기실이든 게임 중이든 방을 정리하고 ROOM\_CLOSED(reason=ABANDONED)를 보냄. 그 판은 기록하지 않음. 같이 하기 방이면 INVALID\_REQUEST. 끝난 방이면 아무것도 바꾸지 않고 204 | 3 |
+| REST | POST /rooms/{roomId}/capacity | 방장 | 대기실 정원 변경. maxPlayers, 성공 204 | 3 |
+| REST | POST /rooms/{roomId}/ready | 방 참가자 | 대기실 준비 변경. requestId, ready, 성공 204 | 3 |
+| WS 받기 | LOBBY_CHANGED | 방 전체 | 정원·준비 상태 변경 시 방 재조회 | 3 |
 | REST | POST /rooms/{roomId}/start | 방장 | 게임 시작. 응답: gameId | 4 |
 | REST | POST /games/{gameId}/ready | 참가자 | body: requestId, turn, ready(true, false). 응답: 204 No Content. 같은 자리의 같은 requestId는 한 번만 반영하고 다시 와도 204. 사고팔기가 아니거나 turn이 지금 턴이 아니면 PHASE\_CLOSED | 4 |
 | REST | POST /games/{gameId}/speed | 혼자 하기 참가자 | requestId(1~64자), speed(정수 1 또는 2). 성공 204. 동일 판의 같은 requestId는 한 번만 처리 | 4 |
@@ -548,7 +551,7 @@ POST /api/games/{gameId}/orders
 | INVALID\_REQUEST | 400 | 요청 값이 없거나 형식이 잘못됨 |
 | ALREADY\_IN\_ROOM | 409 | 같은 모드의 다른 방에 이미 배정된 상태에서 방 생성 또는 참가를 요청함 |
 | ROOM\_NOT\_FOUND | 404 | 초대 코드나 방이 없음 |
-| ROOM\_FULL | 409 | 이미 4명 |
+| ROOM\_FULL | 409 | 방장이 지정한 정원에 도달 |
 | NOT\_IN\_ROOM | 409 | 방 참가자가 아닌데 나가기나 포기를 요청함 |
 | GAME\_ALREADY\_STARTED | 409 | 시작한 방에 새로 들어오려 함 |
 | NOT\_HOST | 403 | 방장이 아닌데 시작을 누름 |
@@ -801,3 +804,12 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 - [ ]  뉴스·소문 템플릿 형식 (5 엔진의 사건 형식과 맞춤)
 - [ ]  각자 맡은 인터페이스의 가짜 구현 커밋
 - [ ]  브랜치 규칙과 매일 합치는 시각
+
+### 함께 하기 정원과 대기실 준비 (F3-2, F4-1)
+
+- `POST /api/rooms`에서 MULTI 회원은 `{mode:"MULTI", maxPlayers:5}`처럼 방장 포함 2~10명 중 정수 정원을 반드시 선택합니다. 기본값은 없습니다. SINGLE은 기존대로 mode만 보내며 정원은 1명입니다.
+- `POST /api/rooms/{roomId}/capacity`에 `{maxPlayers:6}`을 보냅니다. 함께 하기 대기실의 방장만 현재 인원 이상으로 변경할 수 있습니다. 정원을 줄여도 좌석 번호(0~9)는 유지됩니다. 만석이면 신규 입장만 ROOM_FULL로 거절합니다.
+- `POST /api/rooms/{roomId}/ready`에 `{requestId, ready}`를 보냅니다. 함께 하기 대기실에서 본인의 준비 완료(true) 또는 취소(false)를 지정합니다. 요청 ID는 1~64자이며 같은 참가자의 동일 요청은 한 번만 반영합니다. 새 참가자는 미준비로 시작하고 연결이 끊기면 준비를 해제합니다. 게임 중 거래 종료와 별개입니다.
+- 두 변경은 성공 시 204입니다. 잘못된 값·혼자 하기는 INVALID_REQUEST(400), 비방장의 정원 변경은 NOT_HOST(403), 게임 시작 후 변경은 GAME_ALREADY_STARTED(409)입니다. 변경 시 방에 LOBBY_CHANGED를 보내고 참가자는 방 정보를 다시 조회합니다.
+- 방 조회와 게임 상태의 room에 maxPlayers, 각 참가자에 ready를 추가합니다. 초대 미리보기에도 방별 maxPlayers를 반환합니다.
+- `POST /api/rooms/{roomId}/start`는 방장 전용입니다. 함께 하기는 2명 이상이며 방장 포함 현재 참가자 전원이 연결되고 준비된 경우에만 시작합니다. 미준비 시 PLAYERS_NOT_READY(409)로 거절합니다. 빈자리는 무관하며 전원이 준비해도 자동으로 시작하지 않습니다.
