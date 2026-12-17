@@ -9,7 +9,11 @@ import java.util.Map;
 import java.util.Random;
 import java.util.random.RandomGenerator;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import com.if1997.contract.game.GameScriptGenerator;
 import com.if1997.contract.model.BoomSector;
@@ -151,20 +155,36 @@ public class StockPriceEngine implements GameScriptGenerator {
 
 	private final ScenarioConfig scenarioConfig;
 	private final ScenarioValidator scenarioValidator;
+	private final MeterRegistry registry;
 
+	/** 테스트에서 지표 없이 바로 쓸 때. */
 	public StockPriceEngine() {
-		this(new ScenarioConfig(), new ScenarioValidator());
+		this(new ScenarioConfig(), new ScenarioValidator(), new SimpleMeterRegistry());
+	}
+
+	@Autowired
+	public StockPriceEngine(MeterRegistry registry) {
+		this(new ScenarioConfig(), new ScenarioValidator(), registry);
 	}
 
 	StockPriceEngine(ScenarioConfig scenarioConfig) {
-		this(scenarioConfig, new ScenarioValidator());
+		this(scenarioConfig, new ScenarioValidator(), new SimpleMeterRegistry());
 	}
 
 	StockPriceEngine(ScenarioConfig scenarioConfig, ScenarioValidator scenarioValidator) {
-		this.scenarioConfig = scenarioConfig;
-		this.scenarioValidator = scenarioValidator;
+		this(scenarioConfig, scenarioValidator, new SimpleMeterRegistry());
 	}
 
+	StockPriceEngine(ScenarioConfig scenarioConfig, ScenarioValidator scenarioValidator, MeterRegistry registry) {
+		this.scenarioConfig = scenarioConfig;
+		this.scenarioValidator = scenarioValidator;
+		this.registry = registry;
+	}
+
+	/**
+	 * 재시도 횟수·완전 실패를 지표로 남긴다(모듈 15, 이슈 #106) — 밸런스 패치가 재시도율을 얼마나
+	 * 올리는지 운영 중에 바로 보려는 것. 실측 결과는 위 MAX_GENERATION_ATTEMPTS 주석 참고.
+	 */
 	@Override
 	public GameScript generate(long seed, int seatCount) {
 		List<String> lastViolations = List.of();
@@ -172,10 +192,12 @@ public class StockPriceEngine implements GameScriptGenerator {
 			GameScript candidate = generateOnce(seed + attempt, seatCount);
 			List<String> violations = scenarioValidator.validate(candidate);
 			if (violations.isEmpty()) {
+				registry.summary("stock_engine.generation.attempts").record(attempt + 1);
 				return candidate;
 			}
 			lastViolations = violations;
 		}
+		registry.counter("stock_engine.generation.exhausted").increment();
 		throw new IllegalStateException(
 				"seed %d~%d 범위에서 %d번 재시도해도 유효한 시나리오를 만들지 못했습니다. 마지막 시도 위반 항목: %s"
 						.formatted(seed, seed + MAX_GENERATION_ATTEMPTS - 1, MAX_GENERATION_ATTEMPTS, lastViolations));

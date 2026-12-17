@@ -18,6 +18,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.game.PhaseListener;
 import com.if1997.contract.game.SnapshotPart;
@@ -69,19 +72,27 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	private final GameTimer timer;
 	private final Clock clock;
 	private final GameLoopProperties properties;
+	private final MeterRegistry registry;
 
 	@Autowired
 	public GameLoopService(RoomAccess roomRegistry, RoomLifecycle roomService, GameRegistry gameRegistry,
 			RoomBroadcaster roomBroadcaster, ObjectProvider<PhaseListener> listeners, GameTimer timer, Clock clock,
-			GameLoopProperties properties) {
+			GameLoopProperties properties, MeterRegistry registry) {
 		this(roomRegistry, roomService, gameRegistry, roomBroadcaster, listeners.stream().toList(), timer, clock,
-				properties);
+				properties, registry);
 	}
 
-	/** listeners는 순서와 상관없이 넘겨도 @Order(PhaseListenerOrder)로 정렬해 쓴다. */
+	/** listeners는 순서와 상관없이 넘겨도 @Order(PhaseListenerOrder)로 정렬해 쓴다. 테스트에서 지표 없이 바로 쓸 때. */
 	GameLoopService(RoomAccess roomRegistry, RoomLifecycle roomService, GameRegistry gameRegistry,
 			RoomBroadcaster roomBroadcaster, List<PhaseListener> listeners, GameTimer timer, Clock clock,
 			GameLoopProperties properties) {
+		this(roomRegistry, roomService, gameRegistry, roomBroadcaster, listeners, timer, clock, properties,
+				new SimpleMeterRegistry());
+	}
+
+	GameLoopService(RoomAccess roomRegistry, RoomLifecycle roomService, GameRegistry gameRegistry,
+			RoomBroadcaster roomBroadcaster, List<PhaseListener> listeners, GameTimer timer, Clock clock,
+			GameLoopProperties properties, MeterRegistry registry) {
 		this.roomRegistry = roomRegistry;
 		this.roomService = roomService;
 		this.gameRegistry = gameRegistry;
@@ -90,6 +101,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		this.timer = timer;
 		this.clock = clock;
 		this.properties = properties;
+		this.registry = registry;
 	}
 
 	/**
@@ -319,10 +331,16 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		};
 	}
 
-	/** NEWS·TRADING 타이머. 늦게 울린 타이머(지나간 단계)는 무시한다. */
+	/**
+	 * NEWS·TRADING 타이머. 늦게 울린 타이머(지나간 단계)는 무시한다.
+	 * 예정 시각(phaseEndsAt) 대비 실제 실행 시각 차이를 지표로 남긴다(F15-2, 이슈 #106). room.withLock 안,
+	 * enterPhase가 phaseEndsAt을 덮어쓰기 전에 읽어야 changeSpeed와의 레이스를 피한다.
+	 */
 	private void onPhaseTimer(ActiveGame game, long version) {
 		runTimer(game, version, () -> {
 			GameLoopState state = game.state();
+			Instant expectedEndsAt = state.phaseEndsAt();
+			registry.timer("game.phase.transition.lag").record(Duration.between(expectedEndsAt, clock.instant()));
 			Phase next = state.phase() == Phase.NEWS ? Phase.TRADING : Phase.PLAYBACK;
 			enterPhase(game, state.turn(), next);
 		});
@@ -362,7 +380,10 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 					int attempt = state.retryTick(clock.instant());
 					log.error("주차 처리 실패: gameId={}, turn={}, week={}, listener={}, attempt={}",
 							game.gameId(), turn, week, listener.getClass().getName(), attempt, failure);
-					if (attempt > 3) {
+					boolean aborted = attempt > 3;
+					registry.counter("game.playback.tick.retry", "outcome", aborted ? "aborted" : "retried")
+							.increment();
+					if (aborted) {
 						roomService.abortPlayback(room);
 					} else {
 						scheduleTick(game, version, week);

@@ -1,16 +1,37 @@
 package com.if1997.global.exception;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+	private final MeterRegistry registry;
+
+	/** 테스트에서 지표 없이 바로 쓸 때. */
+	public GlobalExceptionHandler() {
+		this(new SimpleMeterRegistry());
+	}
+
+	@Autowired
+	public GlobalExceptionHandler(MeterRegistry registry) {
+		this.registry = registry;
+	}
+
+	/**
+	 * API 에러 수를 errorCode 태그로 하나의 카운터에 모은다 (F15-2) — 주문 실패(INSUFFICIENT_CASH 등),
+	 * SPEED_LIMIT, LOGIN_CAPACITY를 포함해 ApiException으로 던져지는 모든 ErrorCode가 여기 한 곳에서 잡힌다.
+	 */
 	@ExceptionHandler(ApiException.class)
 	public ResponseEntity<ErrorResponse> handleApiException(ApiException e) {
 		ErrorCode errorCode = e.errorCode();
+		registry.counter("api.errors", "errorCode", errorCode.name()).increment();
 		return ResponseEntity.status(errorCode.status())
 				.body(ErrorResponse.of(errorCode, e.getMessage()));
 	}

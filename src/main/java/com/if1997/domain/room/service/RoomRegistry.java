@@ -5,7 +5,11 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.room.RoomAccess;
@@ -22,6 +26,16 @@ public class RoomRegistry implements RoomAccess {
 	private record Assignment(String memberKey, GameMode mode) {}
 
 	private final ConcurrentMap<Assignment, String> roomIdsByMember = new ConcurrentHashMap<>();
+
+	/** 테스트에서 지표 없이 바로 쓸 때. */
+	public RoomRegistry() {
+		this(new SimpleMeterRegistry());
+	}
+
+	@Autowired
+	public RoomRegistry(MeterRegistry registry) {
+		registry.gauge("game.rooms.active", roomsById, ConcurrentMap::size);
+	}
 
 	public void save(Room room) {
 		roomsById.put(room.roomId(), room);

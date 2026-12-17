@@ -7,6 +7,8 @@ import java.time.Instant;
 
 import org.springframework.context.ApplicationContext;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.game.PhaseListener;
 import com.if1997.contract.model.GameMode;
@@ -26,7 +28,8 @@ public final class QueuedResultGame {
 		var timer = new ManualGameTimer(clock);
 		var service = new GameLoopService(context.getBean(RoomRegistry.class), rooms,
 				context.getBean(GameRegistry.class), context.getBean(RoomBroadcaster.class),
-				context.getBeanProvider(PhaseListener.class), timer, clock, context.getBean(GameLoopProperties.class));
+				context.getBeanProvider(PhaseListener.class), timer, clock, context.getBean(GameLoopProperties.class),
+				context.getBean(MeterRegistry.class));
 		var room = rooms.createRoom(host, GameMode.MULTI);
 		rooms.joinByInviteCode(guest, room.inviteCode());
 		service.start(host, room.roomId());
