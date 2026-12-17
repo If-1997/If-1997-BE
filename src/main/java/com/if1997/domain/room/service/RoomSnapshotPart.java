@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 import com.if1997.contract.game.SnapshotPart;
+import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.domain.room.dto.response.RoomSnapshot;
 import com.if1997.domain.room.dto.response.RoomSnapshot.Participant;
@@ -29,16 +30,18 @@ public class RoomSnapshotPart implements SnapshotPart {
 		return SNAPSHOT_KEY;
 	}
 
-	/** 모든 참가자가 같은 것을 본다 — seat은 쓰지 않는다. */
+	/** 준비 명령용 ID는 요청자의 대기실 좌석에만 내려준다. */
 	@Override
 	public Object snapshotFor(String roomId, int seat) {
 		Room room = roomRegistry.findById(roomId).orElse(null);
 		if (room == null) {
 			return null;
 		}
+		boolean lobby = room.isLobby() && room.mode() == GameMode.MULTI;
 		List<Participant> participants = room.seats().stream()
-				.map(s -> new Participant(s.seat(), s.nickname(), s.connected(), s.principal().type() == PrincipalType.GUEST))
+				.map(s -> new Participant(s.seat(), s.nickname(), s.connected(), s.principal().type() == PrincipalType.GUEST,
+						lobby && s.lobbyReady(), lobby && s.seat() == seat ? s.readyRequestId() : null))
 				.toList();
-		return new RoomSnapshot(participants, room.hostSeat(), room.status(), room.mode(), room.inviteCode());
+		return new RoomSnapshot(participants, room.hostSeat(), room.status(), room.mode(), room.inviteCode(), room.maxPlayers());
 	}
 }

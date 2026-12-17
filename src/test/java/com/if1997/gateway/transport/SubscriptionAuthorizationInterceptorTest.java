@@ -35,7 +35,7 @@ class SubscriptionAuthorizationInterceptorTest {
 		roomRegistry = new RoomRegistry();
 		interceptor = new SubscriptionAuthorizationInterceptor(roomRegistry);
 		host = new Principal(PrincipalType.GUEST, UUID.randomUUID().toString(), "방장");
-		room = Room.create(UUID.randomUUID().toString(), null, GameMode.SINGLE, host, Instant.now());
+		room = Room.create(UUID.randomUUID().toString(), null, GameMode.SINGLE, host, Instant.now(), 1);
 		roomRegistry.save(room);
 	}
 
@@ -124,7 +124,7 @@ class SubscriptionAuthorizationInterceptorTest {
 
 	@Test
 	void 두_방_모두_본인_자리여도_현재_연결과_다른_방을_구독할_수_없다() {
-		var other = Room.create("other", "ABC234", GameMode.MULTI, host, Instant.now());
+		var other = Room.create("other", "ABC234", GameMode.MULTI, host, Instant.now(), 4);
 		roomRegistry.save(other);
 		assertThat(roomRegistry.canSubscribe(other.roomId(), host)).isTrue();
 		assertThatThrownBy(() -> interceptor.preSend(subscribe(host, "/topic/rooms/other"), null))

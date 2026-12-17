@@ -110,7 +110,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 
 	/**
 	 * 게임을 시작하고 gameId를 돌려준다 (F4-1).
-	 * 방장만 시작할 수 있고(NOT_HOST), 같이 하기는 2명 이상이어야 한다(NOT_ENOUGH_PLAYERS). 혼자 하기는 바로 시작한다.
+	 * 방장만 시작할 수 있고(NOT_HOST), 같이 하기는 2명 이상 모두 연결되어 준비해야 한다. 혼자 하기는 바로 시작한다.
 	 * 확인과 시작을 하나의 락으로 묶어, 동시에 두 번 눌러도 게임은 하나만 생긴다(나중 요청은 GAME_ALREADY_STARTED).
 	 */
 	public String start(Principal principal, String roomId) {
@@ -131,6 +131,10 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 			List<Seat> seats = room.seats();
 			if (room.mode() == GameMode.MULTI && seats.size() < MIN_MULTI_PLAYERS) {
 				throw new ApiException(ErrorCode.NOT_ENOUGH_PLAYERS);
+			}
+
+			if (room.mode() == GameMode.MULTI && seats.stream().anyMatch(s -> !s.connected() || !s.lobbyReady())) {
+				throw new ApiException(ErrorCode.PLAYERS_NOT_READY);
 			}
 
 			ActiveGame game = new ActiveGame(room, new GameLoopState(UUID.randomUUID().toString()));

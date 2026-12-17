@@ -20,7 +20,7 @@ class RoomTest {
 	private static final Instant CREATED_AT = Instant.parse("2026-12-11T06:00:00Z");
 	private static final Instant LATER = CREATED_AT.plusSeconds(5);
 
-	private final Room room = Room.create("room-1", "ABC234", GameMode.MULTI, guest("host", "방장"), CREATED_AT);
+	private final Room room = Room.create("room-1", "ABC234", GameMode.MULTI, guest("host", "방장"), CREATED_AT, 4);
 
 	private static Principal guest(String id, String nickname) {
 		return new Principal(PrincipalType.GUEST, id, nickname);
@@ -55,7 +55,7 @@ class RoomTest {
 		assertThat(seat.principal()).isEqualTo(joiner);
 		assertThat(seat.nickname()).isEqualTo("손님");
 		assertThat(seat.joinedAt()).isEqualTo(LATER);
-		assertThat(seat.connected()).isTrue();
+		assertThat(seat.connected()).isFalse();
 		assertThat(room.lastActivityAt()).isEqualTo(LATER);
 		assertThat(room.seats()).extracting(Seat::seat).containsExactly(0, 1);
 	}
@@ -70,7 +70,7 @@ class RoomTest {
 				.isInstanceOf(ApiException.class)
 				.extracting(RoomTest::errorCodeOf)
 				.isEqualTo(ErrorCode.ROOM_FULL);
-		assertThat(room.seats()).hasSize(Room.MAX_SEATS);
+		assertThat(room.seats()).hasSize(room.maxPlayers());
 	}
 
 	@Test

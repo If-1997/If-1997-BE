@@ -30,8 +30,9 @@ public final class QueuedResultGame {
 				context.getBean(GameRegistry.class), context.getBean(RoomBroadcaster.class),
 				context.getBeanProvider(PhaseListener.class), timer, clock, context.getBean(GameLoopProperties.class),
 				context.getBean(MeterRegistry.class));
-		var room = rooms.createRoom(host, GameMode.MULTI);
+		var room = rooms.createRoom(host, GameMode.MULTI, 4);
 		rooms.joinByInviteCode(guest, room.inviteCode());
+		GameLoopFixture.readyAll(room);
 		service.start(host, room.roomId());
 		timer.advance(Duration.ofHours(1));
 		assertThat(room.status()).isEqualTo(RoomStatus.FINISHED);

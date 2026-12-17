@@ -6,9 +6,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
@@ -101,9 +103,14 @@ public class RoomService implements RoomLifecycle {
 	 * 한 사람은 모드마다 방 하나에만 있을 수 있으므로, 이미 방에 있으면 ALREADY_IN_ROOM.
 	 */
 	public Room createRoom(Principal creator, GameMode mode) {
+		return createRoom(creator, mode, null);
+	}
+
+	public Room createRoom(Principal creator, GameMode mode, Integer maxPlayers) {
 		if (mode == GameMode.MULTI && creator.type() != PrincipalType.USER) {
 			throw new ApiException(ErrorCode.LOGIN_REQUIRED);
 		}
+		int capacity = mode == GameMode.MULTI ? Room.checkedCapacity(maxPlayers) : 1;
 		String roomId = UUID.randomUUID().toString();
 		String memberKey = creator.identityKey();
 		if (!roomRegistry.assignMember(memberKey, mode, roomId)) {
@@ -111,7 +118,7 @@ public class RoomService implements RoomLifecycle {
 		}
 		try {
 			String inviteCode = mode == GameMode.MULTI ? reserveInviteCode(roomId) : null;
-			Room room = Room.create(roomId, inviteCode, mode, creator, clock.instant());
+			Room room = Room.create(roomId, inviteCode, mode, creator, clock.instant(), capacity);
 			roomRegistry.save(room);
 			return room;
 		} catch (RuntimeException e) {
@@ -124,7 +131,7 @@ public class RoomService implements RoomLifecycle {
 	 * 초대 코드로 방에 들어가 자리를 받는다 (F3-2). 코드는 대소문자를 바꾸지 않고 그대로 비교한다.
 	 * 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER_JOINED는 다시 보내지 않는다.
 	 *
-	 * 4명 제한과 "한 사람은 방 하나" 확인을 모두 방 락 안에서 한다. 그래서 같은 사람이 같은 방에
+	 * 정원 제한과 "한 사람은 방 하나" 확인을 모두 방 락 안에서 한다. 그래서 같은 사람이 같은 방에
 	 * 동시에 들어와도 먼저 락을 잡은 요청이 자리를 만든 뒤에 나머지가 그 자리를 찾는다.
 	 * PLAYER_JOINED도 락 안에서 보내, 이벤트 순서가 자리가 바뀐 순서와 같게 한다.
 	 */
@@ -143,6 +150,43 @@ public class RoomService implements RoomLifecycle {
 		});
 	}
 
+	public void changeCapacity(Principal principal, String roomId, int capacity) {
+		updateLobby(principal, roomId, (room, seat) -> {
+			if (room.hostSeat() != seat.seat()) {
+				throw new ApiException(ErrorCode.NOT_HOST);
+			}
+			return room.resize(capacity);
+		});
+	}
+
+	public void setReady(Principal principal, String roomId, String requestId, boolean ready) {
+		updateLobby(principal, roomId, (room, seat) -> {
+			if (!seat.connected()) {
+				throw new ApiException(ErrorCode.PLAYERS_NOT_READY);
+			}
+			return seat.setLobbyReady(requestId, ready);
+		});
+	}
+
+	private void updateLobby(Principal principal, String roomId, BiPredicate<Room, Seat> change) {
+		Room room = roomRegistry.findById(roomId)
+				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
+		room.withLock(() -> {
+			requireOpen(room);
+			Seat seat = room.seatOf(principal).orElseThrow(() -> new ApiException(ErrorCode.NOT_IN_ROOM));
+			if (room.mode() != GameMode.MULTI) {
+				throw new ApiException(ErrorCode.INVALID_REQUEST);
+			}
+			if (!room.isLobby()) {
+				throw new ApiException(ErrorCode.GAME_ALREADY_STARTED);
+			}
+			if (change.test(room, seat)) {
+				notifyRoom(roomBroadcaster, roomId, RoomEvents.LOBBY_CHANGED, Map.of(), registry);
+			}
+			return null;
+		});
+	}
+
 	/** 초대 링크 미리보기: 방장 닉네임, 인원, 최대 인원, 상태. 코드는 대소문자를 바꾸지 않고 비교한다. */
 	public RoomPreviewResponse preview(String inviteCode) {
 		Room room = roomRegistry.findByInviteCode(inviteCode)
@@ -154,7 +198,7 @@ public class RoomService implements RoomLifecycle {
 					.map(Seat::nickname)
 					.findFirst()
 					.orElse(null);
-			return new RoomPreviewResponse(hostNickname, room.seats().size(), Room.MAX_SEATS, room.status());
+			return new RoomPreviewResponse(hostNickname, room.seats().size(), room.maxPlayers(), room.status());
 		});
 	}
 
@@ -358,8 +402,8 @@ public class RoomService implements RoomLifecycle {
 				"초대 코드를 " + MAX_INVITE_CODE_ATTEMPTS + "번 연속으로 겹치지 않게 만들지 못했습니다.");
 	}
 
-	public CreateRoomResponse create(Principal creator, GameMode mode) {
-		var room = createRoom(creator, mode);
+	public CreateRoomResponse create(Principal creator, GameMode mode, Integer maxPlayers) {
+		var room = createRoom(creator, mode, maxPlayers);
 		return new CreateRoomResponse(room.roomId(), room.inviteCode());
 	}
 

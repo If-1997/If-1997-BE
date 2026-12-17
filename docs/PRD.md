@@ -24,7 +24,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 인증 | 손님 토큰, 소셜 OAuth, JWT 발급·검증, Spring Security 설정, users 테이블 | 없음 | OAuth 2.0, JWT, Spring Security | P0 (손님), P1 (소셜 로그인) | 1 |
 | 2 | WebSocket 게이트웨이 | STOMP 설정, 핸드셰이크 인증, 구독 권한 검사, `RoomBroadcaster`, seq 부여, 하트비트 | 인증의 Principal 형식 | WebSocket, STOMP, 메시지 순서 보장 | P0 | 1 |
-| 3 | 방·대기실 | 방 생성, 초대 코드, 입장(4명 제한 경쟁), 퇴장, 방장 이어받기, 방 정리, 방 락 | 게이트웨이 (`RoomBroadcaster`) | 동시성 제어, 인메모리 상태 관리 | P0 | 2 |
+| 3 | 방·대기실 | 방 생성, 초대 코드, 입장(방별 정원 제한 경쟁), 퇴장, 방장 이어받기, 방 정리, 방 락 | 게이트웨이 (`RoomBroadcaster`) | 동시성 제어, 인메모리 상태 관리 | P0 | 2 |
 | 4 | 게임 루프 | 턴 상태 머신, 서버 타이머, 준비 완료, phaseVersion, `PhaseListener` 호출 | 방 (`RoomContext`), 리스너 | 상태 머신, 스케줄러, 경쟁 조건 해결 | P0 | 2 |
 | 5 | 주가 엔진 | seed로 GameScript 생성, 시나리오 추첨, 검증과 다시 뽑기, 부도 판정 | 없음 (순수 Java) | 결정적 시뮬레이션, 도메인 모델링 | P0 | 3 |
 | 6 | 시장 공개 | 회사 정보, 뉴스·소문 배포, 주봉 스트리밍, 부도 알림, `MarketView`, 결과 공개 | 엔진 출력, 게임 루프 (`PhaseListener`) | 이벤트 기반 설계, 정보 노출 제어 | P0 | 3 |
@@ -52,11 +52,11 @@
 | F2-2 | 2 게이트웨이 | 이벤트 전송과 seq | P0 | 방 전체 이벤트는 seq가 1씩 늘고, 개인 이벤트는 따로 셈 |
 | F2-3 | 2 게이트웨이 | 하트비트와 끊김 감지 | P0 | 10초 하트비트. 세션이 끊기면 12에 알림 |
 | F3-1 | 3 방·대기실 | 방 만들기와 초대 링크 | P0 | 방을 만들면 6자리 초대 코드가 나옴. 코드는 영문 대문자와 숫자로, 헷갈리는 문자(0, O, 1, I, L)를 빼고 만듦. 링크는 FE가 초대 코드로 만듦 |
-| F3-2 | 3 방·대기실 | 입장과 퇴장 | P0 | 방장을 포함해 한 방은 최대 4명. 다섯 명이 동시에 들어와도 4명만 들어가고, 2초 안에 모두의 화면에 보임 |
+| F3-2 | 3 방·대기실 | 입장과 퇴장 | P0 | 방장 포함 2~10명으로 정원을 선택. 동시 입장도 정원을 넘지 않고, 2초 안에 모두의 화면에 보임 |
 | F3-3 | 3 방·대기실 | 방장 이어받기 | P0 | 방장이 나가면 가장 먼저 들어온 사람이 방장이 됨 |
 | F3-4 | 3 방·대기실 | 방 정리 | P0 | 모두 나가면 방이 사라지고, 혼자 하기는 24시간 동안 입력이 없거나 플레이어가 포기하면 정리됨 |
 | F3-5 | 3 방·대기실 | 방 락 제공 | P0 | `withLock` 안의 작업은 같은 방에서 한 번에 하나만 실행됨 |
-| F4-1 | 4 게임 루프 | 게임 시작 | P0 | 방장만 누를 수 있고, 같이 하기는 2명 이상, 혼자 하기는 바로 시작 |
+| F4-1 | 4 게임 루프 | 게임 시작 | P0 | 방장만 누를 수 있고, 같이 하기는 2명 이상 전원 준비 후, 혼자 하기는 바로 시작 |
 | F4-2 | 4 게임 루프 | 턴 진행 | P0 | 함께 하기는 10턴 × (읽기 15초, 사고팔기 최대 50초, 지켜보기 25초)가 모든 화면에서 1초 이내 차이로 진행됨. 혼자 하기는 뉴스 공개 직후 매매를 시작하고 지켜보기는 배속에 따라 25초 또는 12.5초 |
 | F4-3 | 4 게임 루프 | 준비 완료 | P0 | 접속 중인 사람이 모두 누르면 사고팔기가 바로 끝남. 타이머와 동시에 와도 턴이 한 번만 넘어감 |
 | F4-4 | 4 게임 루프 | 단계 알림 | P0 | 단계가 바뀔 때 `PhaseListener`를 정해진 순서(6 → 8 → 9 → 10a)로 부름 |
@@ -78,12 +78,15 @@
 | REST | POST /auth/account/confirm | 회원 | JSON confirmation, operation. 검증한 작업만 확정 | 1 |
 | REST | POST /auth/logout | 회원, 손님 | 이 로그인 세션의 JWT 일괄 무효화, 소켓 종료, 쿠키 삭제 | 1 |
 | REST | GET /me | 회원, 손님 | 내 정보(type, id, nickname)와 모드별 single, multi. 각각 미배정이면 null, 배정되면 {roomId, gameId, mode}. 대기실이면 gameId만 null. 호환용 최상위 roomId, gameId, mode는 multi 우선, 없으면 single, 둘 다 없으면 모두 null | 1 |
-| REST | POST /rooms | MULTI는 회원 | 손님의 MULTI 생성은 이미 방에 있어도 403 LOGIN_REQUIRED, 회원의 같은 모드 중복 생성은 409 ALREADY_IN_ROOM. 방 생성. body: mode. 응답: roomId, inviteCode | 3 |
+| REST | POST /rooms | MULTI는 회원 | 손님의 MULTI 생성은 이미 방에 있어도 403 LOGIN_REQUIRED, 회원의 같은 모드 중복 생성은 409 ALREADY_IN_ROOM. 방 생성. body: mode, maxPlayers(MULTI 필수). 응답: roomId, inviteCode | 3 |
 | REST | GET /rooms/by-code/{inviteCode} | 누구나 | 초대 링크 미리보기. 응답: hostNickname, playerCount, maxPlayers, status | 3 |
-| REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected, guest}\], hostSeat, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
+| REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected, guest, ready, readyRequestId}\], hostSeat, maxPlayers, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
 | REST | POST /rooms/by-code/{inviteCode}/join | 회원, 손님 | 자리 배정. 응답: roomId, seat. 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER\_JOINED는 다시 보내지 않음 | 3 |
 | REST | POST /rooms/{roomId}/leave | 방 참가자 | 나가기. 응답: 204 No Content. 대기실에서만 자리를 비우고, 게임 중에는 자리를 그대로 둠 | 3 |
 | REST | POST /rooms/{roomId}/abandon | 방 참가자 | 혼자 하기 방 포기. 응답: 204 No Content. 대기실이든 게임 중이든 방을 정리하고 ROOM\_CLOSED(reason=ABANDONED)를 보냄. 그 판은 기록하지 않음. 같이 하기 방이면 INVALID\_REQUEST. 끝난 방이면 아무것도 바꾸지 않고 204 | 3 |
+| REST | POST /rooms/{roomId}/capacity | 방장 | 대기실 정원 변경. maxPlayers, 성공 204 | 3 |
+| REST | POST /rooms/{roomId}/ready | 방 참가자 | 대기실 준비 변경. requestId, ready, 성공 204 | 3 |
+| WS 받기 | LOBBY_CHANGED | 방 전체 | 정원·준비 상태 변경 시 방 재조회 | 3 |
 | REST | POST /rooms/{roomId}/start | 방장 | 게임 시작. 응답: gameId | 4 |
 | REST | POST /games/{gameId}/ready | 참가자 | body: requestId, turn, ready(true, false). 응답: 204 No Content. 같은 자리의 같은 requestId는 한 번만 반영하고 다시 와도 204. 사고팔기가 아니거나 turn이 지금 턴이 아니면 PHASE\_CLOSED | 4 |
 | REST | POST /games/{gameId}/speed | 혼자 하기 참가자 | requestId(1~64자), speed(정수 1 또는 2). 성공 204. 동일 판의 같은 requestId는 한 번만 처리 | 4 |
@@ -193,6 +196,15 @@ LIMIT :limit;
 ```
 
 통합된 원래 회원 한 명당 후보가 최대 한 줄 빠진다. 같은 조회 시점에 candidateLimit을 limit + 통합된 원래 회원 수로 잡고, 원래 회원별 최고 기록을 인덱스 순서로 먼저 추린 뒤 대표 회원별로 한 줄만 남긴다. 금액과 종료 시각이 같을 때 정렬 기준은 경기 당시 회원 번호다. 회원 행이 없는 과거 기록은 그 판에서 쓴 이름을 표시한다.
+
+### 혼자 하기 명예의 전당 (F10b-2)
+
+기존 GET `/api/leaderboard`에 아래 두 조회 옵션을 추가합니다. view가 없으면 기존 mode·limit 목록 응답을 유지합니다.
+
+- `?mode=SINGLE&view=hall&period=MONTH&month=2026-12` — 누구나 조회합니다. period는 MONTH(기본), YEAR, ALL입니다. month는 한국 시간 기준 YYYY-MM이며 생략하면 현재 월입니다. YEAR는 해당 연도, ALL은 현 밸런스 전체입니다. 미래 월은 거절합니다.
+- 응답은 `{period, month, currentMonth, participants, entries, mine, topPercent, member}`입니다. 기간 내 회원별 최종 자산 최고 기록을 50명까지 내려주며 화면에 10명씩 표시합니다. 각 행은 `{rank, nickname, bestAsset, returnRate, achievedAt}`입니다. 동점이면 먼저 달성한 순서, 같은 시각이면 원래 회원 번호 순서입니다. 달성일은 종료 시각(epoch 밀리초)입니다. 회원 본인의 mine은 50위 밖도 포함하고 topPercent는 순위 / 참여 회원 수 × 100을 소수 한 자리로 반올림합니다. 본인 기록이 없으면 둘 다 null입니다.
+- `?mode=SINGLE&view=result&gameId=...` — 회원 본인의 완료 판만 조회합니다. 응답은 `{month, monthly, yearly, allTime, monthlyRise, personalBest}`입니다. 각 순위는 종료 당시 기간별 개인 최고 기록 기준 `{rank, participants}`입니다. 이번 판을 빼고 비교했을 때 월간 순위가 오른 만큼만 표시하며 처음 진입하면 0입니다. 기존 역대 최고 금액을 초과한 경우에만 경신으로 판정합니다. 저장 대기 중이거나 조회 가능한 본인 기록이 없으면 204입니다.
+- 두 조회 모두 현 밸런스에서 시작해 완료한 혼자 하기 회원 기록만 사용합니다. 통합된 계정은 하나로 합치며 손님 기록은 포함하지 않습니다. 사용자별 응답은 캐시하지 않습니다.
 
 ### 운영 (14, 15, 16)
 
@@ -393,7 +405,7 @@ V5와 같은 경로의 SQL 마이그레이션 `src/main/resources/db/migration/V
 | seat | smallint | 방 안의 자리 번호 (0\~3) |
 | user\_id | bigint, null 가능 | users.id를 가리키지만 DB에 FK 제약은 걸지 않음(아래 참고). 손님이면 null |
 | guest\_id | uuid, null 가능 | 손님 식별자 |
-| nickname | varchar(14) | 그 판에서 쓴 이름(방 안에서 겹쳐 "#2"~"#4"가 붙은 표시용 이름까지 담느라 원래 닉네임 제한(12자)보다 넓음) |
+| nickname | varchar(15) | 그 판에서 쓴 이름(방 안에서 겹쳐 "#2"~"#10"가 붙은 표시용 이름까지 담느라 원래 닉네임 제한(12자)보다 넓음) |
 | mode | SINGLE, MULTI | 순위표 조회용으로 games에서 복사 |
 | final\_cash, final\_asset | bigint | 최종 현금, 최종 자산 |
 | rank | smallint | 그 판의 순위 |
@@ -539,7 +551,7 @@ POST /api/games/{gameId}/orders
 | INVALID\_REQUEST | 400 | 요청 값이 없거나 형식이 잘못됨 |
 | ALREADY\_IN\_ROOM | 409 | 같은 모드의 다른 방에 이미 배정된 상태에서 방 생성 또는 참가를 요청함 |
 | ROOM\_NOT\_FOUND | 404 | 초대 코드나 방이 없음 |
-| ROOM\_FULL | 409 | 이미 4명 |
+| ROOM\_FULL | 409 | 방장이 지정한 정원에 도달 |
 | NOT\_IN\_ROOM | 409 | 방 참가자가 아닌데 나가기나 포기를 요청함 |
 | GAME\_ALREADY\_STARTED | 409 | 시작한 방에 새로 들어오려 함 |
 | NOT\_HOST | 403 | 방장이 아닌데 시작을 누름 |
@@ -792,3 +804,13 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 - [ ]  뉴스·소문 템플릿 형식 (5 엔진의 사건 형식과 맞춤)
 - [ ]  각자 맡은 인터페이스의 가짜 구현 커밋
 - [ ]  브랜치 규칙과 매일 합치는 시각
+
+### 함께 하기 정원과 대기실 준비 (F3-2, F4-1)
+
+- `POST /api/rooms`에서 MULTI 회원은 `{mode:"MULTI", maxPlayers:5}`처럼 방장 포함 2~10명 중 정수 정원을 반드시 선택합니다. 기본값은 없습니다. SINGLE은 기존대로 mode만 보내며 정원은 1명입니다.
+- `POST /api/rooms/{roomId}/capacity`에 `{maxPlayers:6}`을 보냅니다. 함께 하기 대기실의 방장만 현재 인원 이상으로 변경할 수 있습니다. 정원을 줄여도 좌석 번호(0~9)는 유지됩니다. 만석이면 신규 입장만 ROOM_FULL로 거절합니다.
+- `POST /api/rooms/{roomId}/ready`에 `{requestId, ready}`를 보냅니다. 함께 하기 대기실에서 본인의 준비 완료(true) 또는 취소(false)를 지정합니다. requestId는 방 조회에서 내 좌석에 발급한 readyRequestId(1~64자)입니다. 처리와 연결 해제 시 새 ID를 발급하고, 이전 ID는 재전송해도 상태를 바꾸지 않습니다. 새 참가자는 WebSocket 연결 후에만 준비할 수 있고 연결이 끊기면 준비를 해제합니다. 게임 중 거래 종료와 별개입니다.
+- 중복 닉네임 표시용 `game_players.nickname`은 원래 12자와 `#10`을 모두 저장하도록 varchar(15)로 넓힙니다. 회원 닉네임 제한은 그대로입니다.
+- 두 변경은 성공 시 204입니다. 잘못된 값·혼자 하기는 INVALID_REQUEST(400), 비방장의 정원 변경은 NOT_HOST(403), 게임 시작 후 변경은 GAME_ALREADY_STARTED(409)입니다. 변경 시 방에 LOBBY_CHANGED를 보내고 참가자는 방 정보를 다시 조회합니다.
+- 방 조회와 게임 상태의 room에 maxPlayers, 각 참가자에 ready와 readyRequestId를 추가합니다. 초대 미리보기에도 방별 maxPlayers를 반환합니다.
+- `POST /api/rooms/{roomId}/start`는 방장 전용입니다. 함께 하기는 2명 이상이며 방장 포함 현재 참가자 전원이 연결되고 준비된 경우에만 시작합니다. 미준비 시 PLAYERS_NOT_READY(409)로 거절합니다. 빈자리는 무관하며 전원이 준비해도 자동으로 시작하지 않습니다.

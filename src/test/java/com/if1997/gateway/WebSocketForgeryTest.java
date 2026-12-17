@@ -85,7 +85,7 @@ class WebSocketForgeryTest {
 	@DisplayName("참가자가 방 토픽으로 직접 발행해도 구독자는 받지 못한다")
 	void send_isNotDelivered_whenParticipantPublishesToRoomTopic() throws Exception {
 		Principal host = new Principal(PrincipalType.USER, "78040", "방장");
-		Room room = roomService.createRoom(host, GameMode.MULTI);
+		Room room = roomService.createRoom(host, GameMode.MULTI, 4);
 		WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
 		client.setMessageConverter(new RawTextConverter());
 		WebSocketHttpHeaders headers = new WebSocketHttpHeaders();

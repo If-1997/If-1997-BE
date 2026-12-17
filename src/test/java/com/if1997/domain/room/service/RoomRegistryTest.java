@@ -16,7 +16,7 @@ class RoomRegistryTest {
 	private final RoomRegistry registry = new RoomRegistry();
 
 	private static Room room(String roomId, String inviteCode, GameMode mode) {
-		return Room.create(roomId, inviteCode, mode, new Principal(PrincipalType.GUEST, "a", "손님"), Instant.EPOCH);
+		return Room.create(roomId, inviteCode, mode, new Principal(PrincipalType.GUEST, "a", "손님"), Instant.EPOCH, mode == GameMode.SINGLE ? 1 : 4);
 	}
 
 	private void saveWithCode(Room room) {

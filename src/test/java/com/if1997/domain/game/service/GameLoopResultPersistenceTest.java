@@ -19,6 +19,8 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.game.PhaseListener;
 import com.if1997.contract.model.GameMode;
@@ -33,6 +35,7 @@ import com.if1997.domain.result.persistence.ResultPersistenceListener;
 import com.if1997.domain.room.dto.event.RoomClosedPayload;
 import com.if1997.domain.room.service.Room;
 import com.if1997.domain.room.service.RoomRegistry;
+import com.if1997.domain.room.service.RoomPresenceListener;
 import com.if1997.domain.room.service.RoomService;
 import com.if1997.domain.room.service.RoomStatus;
 import com.if1997.global.exception.ApiException;
@@ -85,7 +88,7 @@ class GameLoopResultPersistenceTest {
 	}
 
 	@Test
-	@DisplayName("리스너 4개로 함께 하기 10턴을 마치면 게임과 참가자 기록을 저장한다")
+	@DisplayName("리스너 4개로 함께 하기 10명 10턴을 마치면 게임과 참가자 기록을 저장한다")
 	void persistsMultiplayerGameAfterTenTurns() {
 		MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
 		ManualGameTimer timer = new ManualGameTimer(clock);
@@ -96,9 +99,18 @@ class GameLoopResultPersistenceTest {
 
 		jdbcTemplate.update("INSERT INTO users (id, nickname, nickname_key, created_at) VALUES (?, ?, ?, ?)",
 				750078L, "p0", "p0", clock.instant().atOffset(ZoneOffset.UTC));
-		Principal host = new Principal(PrincipalType.USER, "750078", "p0");
-		Room room = roomService.createRoom(host, GameMode.MULTI);
-		roomService.joinByInviteCode(guest("p1"), room.inviteCode());
+		String nickname = "가나다라마바사아자차카타";
+		Principal host = new Principal(PrincipalType.USER, "750078", nickname);
+		var presence = new RoomPresenceListener(roomRegistry, roomBroadcaster, new SimpleMeterRegistry());
+		Room room = roomService.createRoom(host, GameMode.MULTI, 10);
+		presence.onConnected(host, room.roomId());
+		roomService.setReady(host, room.roomId(), room.seatOf(host).orElseThrow().readyRequestId(), true);
+		for (int i = 1; i < 10; i++) {
+			Principal player = guest(nickname);
+			roomService.joinByInviteCode(player, room.inviteCode());
+			presence.onConnected(player, room.roomId());
+			roomService.setReady(player, room.roomId(), room.seatOf(player).orElseThrow().readyRequestId(), true);
+		}
 		String gameId = service.start(host, room.roomId());
 
 		timer.advance(Duration.ofHours(1));
@@ -115,7 +127,9 @@ class GameLoopResultPersistenceTest {
 
 		Integer playerCount = jdbcTemplate.queryForObject(
 				"SELECT COUNT(*) FROM game_players WHERE game_id = ?", Integer.class, id);
-		assertThat(playerCount).isEqualTo(2);
+		assertThat(playerCount).isEqualTo(10);
+		assertThat(jdbcTemplate.queryForObject("SELECT nickname FROM game_players WHERE game_id = ? AND seat = 9",
+				String.class, id)).isEqualTo(nickname + "#10");
 
 		// 이 테스트는 주문(8)을 호출하지 않으므로 거래는 없다 — 거래가 0건이어도 games/game_players는 남아야 한다.
 		Integer tradeCount =
@@ -139,8 +153,9 @@ class GameLoopResultPersistenceTest {
 				fixture.timer, fixture.clock, properties);
 		fixture.closeListeners.set(0, loop);
 		Principal host = new Principal(PrincipalType.USER, "1", "방장");
-		Room room = fixture.roomService.createRoom(host, GameMode.MULTI);
+		Room room = fixture.roomService.createRoom(host, GameMode.MULTI, 4);
 		fixture.roomService.joinByInviteCode(guest("참가자"), room.inviteCode());
+		GameLoopFixture.readyAll(room);
 		String gameId = loop.start(host, room.roomId());
 		fixture.timer.advance(Duration.ofMinutes(2));
 
