@@ -80,7 +80,7 @@
 | REST | GET /me | 회원, 손님 | 내 정보(type, id, nickname)와 모드별 single, multi. 각각 미배정이면 null, 배정되면 {roomId, gameId, mode}. 대기실이면 gameId만 null. 호환용 최상위 roomId, gameId, mode는 multi 우선, 없으면 single, 둘 다 없으면 모두 null | 1 |
 | REST | POST /rooms | MULTI는 회원 | 손님의 MULTI 생성은 이미 방에 있어도 403 LOGIN_REQUIRED, 회원의 같은 모드 중복 생성은 409 ALREADY_IN_ROOM. 방 생성. body: mode, maxPlayers(MULTI 필수). 응답: roomId, inviteCode | 3 |
 | REST | GET /rooms/by-code/{inviteCode} | 누구나 | 초대 링크 미리보기. 응답: hostNickname, playerCount, maxPlayers, status | 3 |
-| REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected, guest, ready}\], hostSeat, maxPlayers, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
+| REST | GET /rooms/{roomId} | 방 참가자 | 로비 새로고침 복구. 응답: participants\[{seat, nickname, connected, guest, ready, readyRequestId}\], hostSeat, maxPlayers, status, mode, inviteCode(혼자 하기면 null). 모르는 방이면 ROOM\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_ROOM | 3 |
 | REST | POST /rooms/by-code/{inviteCode}/join | 회원, 손님 | 자리 배정. 응답: roomId, seat. 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER\_JOINED는 다시 보내지 않음 | 3 |
 | REST | POST /rooms/{roomId}/leave | 방 참가자 | 나가기. 응답: 204 No Content. 대기실에서만 자리를 비우고, 게임 중에는 자리를 그대로 둠 | 3 |
 | REST | POST /rooms/{roomId}/abandon | 방 참가자 | 혼자 하기 방 포기. 응답: 204 No Content. 대기실이든 게임 중이든 방을 정리하고 ROOM\_CLOSED(reason=ABANDONED)를 보냄. 그 판은 기록하지 않음. 같이 하기 방이면 INVALID\_REQUEST. 끝난 방이면 아무것도 바꾸지 않고 204 | 3 |
@@ -405,7 +405,7 @@ V5와 같은 경로의 SQL 마이그레이션 `src/main/resources/db/migration/V
 | seat | smallint | 방 안의 자리 번호 (0\~3) |
 | user\_id | bigint, null 가능 | users.id를 가리키지만 DB에 FK 제약은 걸지 않음(아래 참고). 손님이면 null |
 | guest\_id | uuid, null 가능 | 손님 식별자 |
-| nickname | varchar(14) | 그 판에서 쓴 이름(방 안에서 겹쳐 "#2"~"#4"가 붙은 표시용 이름까지 담느라 원래 닉네임 제한(12자)보다 넓음) |
+| nickname | varchar(15) | 그 판에서 쓴 이름(방 안에서 겹쳐 "#2"~"#10"가 붙은 표시용 이름까지 담느라 원래 닉네임 제한(12자)보다 넓음) |
 | mode | SINGLE, MULTI | 순위표 조회용으로 games에서 복사 |
 | final\_cash, final\_asset | bigint | 최종 현금, 최종 자산 |
 | rank | smallint | 그 판의 순위 |
@@ -809,7 +809,8 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 
 - `POST /api/rooms`에서 MULTI 회원은 `{mode:"MULTI", maxPlayers:5}`처럼 방장 포함 2~10명 중 정수 정원을 반드시 선택합니다. 기본값은 없습니다. SINGLE은 기존대로 mode만 보내며 정원은 1명입니다.
 - `POST /api/rooms/{roomId}/capacity`에 `{maxPlayers:6}`을 보냅니다. 함께 하기 대기실의 방장만 현재 인원 이상으로 변경할 수 있습니다. 정원을 줄여도 좌석 번호(0~9)는 유지됩니다. 만석이면 신규 입장만 ROOM_FULL로 거절합니다.
-- `POST /api/rooms/{roomId}/ready`에 `{requestId, ready}`를 보냅니다. 함께 하기 대기실에서 본인의 준비 완료(true) 또는 취소(false)를 지정합니다. 요청 ID는 1~64자이며 같은 참가자의 동일 요청은 한 번만 반영합니다. 새 참가자는 미준비로 시작하고 연결이 끊기면 준비를 해제합니다. 게임 중 거래 종료와 별개입니다.
+- `POST /api/rooms/{roomId}/ready`에 `{requestId, ready}`를 보냅니다. 함께 하기 대기실에서 본인의 준비 완료(true) 또는 취소(false)를 지정합니다. requestId는 방 조회에서 내 좌석에 발급한 readyRequestId(1~64자)입니다. 처리와 연결 해제 시 새 ID를 발급하고, 이전 ID는 재전송해도 상태를 바꾸지 않습니다. 새 참가자는 WebSocket 연결 후에만 준비할 수 있고 연결이 끊기면 준비를 해제합니다. 게임 중 거래 종료와 별개입니다.
+- 중복 닉네임 표시용 `game_players.nickname`은 원래 12자와 `#10`을 모두 저장하도록 varchar(15)로 넓힙니다. 회원 닉네임 제한은 그대로입니다.
 - 두 변경은 성공 시 204입니다. 잘못된 값·혼자 하기는 INVALID_REQUEST(400), 비방장의 정원 변경은 NOT_HOST(403), 게임 시작 후 변경은 GAME_ALREADY_STARTED(409)입니다. 변경 시 방에 LOBBY_CHANGED를 보내고 참가자는 방 정보를 다시 조회합니다.
-- 방 조회와 게임 상태의 room에 maxPlayers, 각 참가자에 ready를 추가합니다. 초대 미리보기에도 방별 maxPlayers를 반환합니다.
+- 방 조회와 게임 상태의 room에 maxPlayers, 각 참가자에 ready와 readyRequestId를 추가합니다. 초대 미리보기에도 방별 maxPlayers를 반환합니다.
 - `POST /api/rooms/{roomId}/start`는 방장 전용입니다. 함께 하기는 2명 이상이며 방장 포함 현재 참가자 전원이 연결되고 준비된 경우에만 시작합니다. 미준비 시 PLAYERS_NOT_READY(409)로 거절합니다. 빈자리는 무관하며 전원이 준비해도 자동으로 시작하지 않습니다.
