@@ -17,19 +17,19 @@ import com.if1997.contract.model.Outcome;
 /**
  * 10b 기록 조회·순위표의 읽기 전용 쿼리. 10a(result 패키지)가 쓴 games·game_players를 읽기만 한다.
  * 집계와 인덱스에 맞춘 쿼리가 필요해서 엔티티를 거치지 않고 SQL을 직접 쓴다.
- * 세 쿼리 모두 끝까지 마친 판(status = FINISHED)만 본다.
+ * V8 이후 시작해 끝까지 마친 판만 조회한다. 최고 기록의 비교 대상에도 같은 조건을 적용한다.
  */
 @Repository
 public class StatsQueryRepository {
 
 	private static final String FINISHED_GAMES_OF_MEMBER = """
-			FROM game_players gp JOIN games g ON g.id = gp.game_id
+			FROM game_players gp JOIN current_balance_games g ON g.id = gp.game_id
 			JOIN (
 			    SELECT CAST(:userId AS BIGINT) AS id
 			    UNION ALL
 			    SELECT id FROM users WHERE merged_into = :userId
 			) ids ON ids.id = gp.user_id
-			WHERE gp.mode = :mode AND g.status = 'FINISHED'
+			WHERE gp.mode = :mode
 			""";
 
 	private final JdbcClient jdbcClient;
@@ -78,11 +78,11 @@ public class StatsQueryRepository {
 		return jdbcClient.sql("""
 				WITH candidates AS (
 				    SELECT gp.user_id, gp.nickname, gp.final_asset, g.finished_at
-				    FROM game_players gp JOIN games g ON g.id = gp.game_id
-				    WHERE gp.mode = :mode AND gp.user_id IS NOT NULL AND g.status = 'FINISHED'
+				    FROM game_players gp JOIN current_balance_games g ON g.id = gp.game_id
+				    WHERE gp.mode = :mode AND gp.user_id IS NOT NULL
 				      AND NOT EXISTS (
-				          SELECT 1 FROM game_players better JOIN games bg ON bg.id = better.game_id
-				          WHERE better.user_id = gp.user_id AND better.mode = gp.mode AND bg.status = 'FINISHED'
+				          SELECT 1 FROM game_players better JOIN current_balance_games bg ON bg.id = better.game_id
+				          WHERE better.user_id = gp.user_id AND better.mode = gp.mode
 				            AND (better.final_asset > gp.final_asset
 				                 OR (better.final_asset = gp.final_asset AND bg.finished_at < g.finished_at)
 				                 OR (better.final_asset = gp.final_asset AND bg.finished_at = g.finished_at

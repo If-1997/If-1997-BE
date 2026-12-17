@@ -9,10 +9,10 @@ import com.if1997.contract.model.Outcome;
 /** 순위와 최종 결과 판정 (F9-1, F9-2). 금액은 모두 원 단위 long이다. */
 final class RankingCalculator {
 
-	/** 이 금액 이상이면 생존 (기획 의도 6장). 게임 규칙이라 설정값으로 빼지 않는다. */
-	static final long SURVIVED_MIN_ASSET = 10_000_000L;
+	/** 이 금액 이상이면 생존. 게임 규칙이라 설정값으로 빼지 않는다. */
+	static final long SURVIVED_MIN_ASSET = 30_000_000L;
 	/** 이 금액 이상이면 겨우 버팀, 미만이면 파산. */
-	static final long BARELY_MIN_ASSET = 3_000_000L;
+	static final long BARELY_MIN_ASSET = 10_000_000L;
 
 	private RankingCalculator() {
 	}
@@ -38,7 +38,7 @@ final class RankingCalculator {
 		return List.copyOf(ranked);
 	}
 
-	/** 1,000만 원 이상 생존, 300만 원 이상 겨우 버팀, 300만 원 미만 파산. 경계값은 위쪽 결과에 속한다. */
+	/** 3,000만 원 이상 생존, 1,000만 원 이상 겨우 버팀, 1,000만 원 미만 파산. 경계값은 위쪽 결과에 속한다. */
 	static Outcome outcomeOf(long asset) {
 		if (asset >= SURVIVED_MIN_ASSET) {
 			return Outcome.SURVIVED;
