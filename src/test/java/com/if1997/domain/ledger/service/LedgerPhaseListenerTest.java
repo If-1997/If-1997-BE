@@ -117,8 +117,9 @@ class LedgerPhaseListenerTest {
 				super.toSeat(roomId, seat, type, payload);
 			}
 		};
+		var registry = new SimpleMeterRegistry();
 		var ledger = new LedgerPhaseListener(marketView, new CompanyService(new ObjectMapper()),
-				gameId -> Optional.ofNullable(rooms.get(gameId)), Clock.systemUTC(), delivery, new SimpleMeterRegistry());
+				gameId -> Optional.ofNullable(rooms.get(gameId)), Clock.systemUTC(), delivery, registry);
 		TestRoom room = TestRoom.withSeats(0, 1, 2, 3);
 		rooms.put("game-1", room);
 		ledger.onGameStart(room, "game-1");
@@ -144,6 +145,10 @@ class LedgerPhaseListenerTest {
 			}
 			delivery.clear();
 		}
+		// 모니터링(F15-2 #10, 이슈 #106): 자리 알림 전송 실패도 지표로 남아야 운영 중 추적할 수 있다.
+		// 실패는 (seat=1, week=1) 한 번뿐이었다.
+		assertThat(registry.get("notification.send.failed").tag("source", "ledger_seat").counter().count())
+				.isEqualTo(1.0);
 	}
 
 	@Test

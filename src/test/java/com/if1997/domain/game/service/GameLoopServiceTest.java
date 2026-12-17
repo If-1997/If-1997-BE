@@ -471,6 +471,42 @@ class GameLoopServiceTest {
 				"6:tick:1:1", "8:tick:1:1", "9:tick:1:1", "10a:tick:1:1");
 	}
 
+	/**
+	 * onPlaybackTick은 재시도 때문에 callListeners가 아니라 따로 MDC를 채운다(F15-4) — 한 판에서 제일
+	 * 자주 도는 경로(턴당 52회)라 빠뜨리면 로그 추적이 제일 아쉬운 지점이 빠진다(AI 리뷰에서 지적됨).
+	 */
+	@Test
+	void 지켜보기_틱_처리에도_roomId_gameId_MDC를_채운다() {
+		List<String> seenMdc = new java.util.ArrayList<>();
+		com.if1997.contract.game.PhaseListener probe = new com.if1997.contract.game.PhaseListener() {
+			@Override
+			public void onGameStart(com.if1997.contract.room.RoomContext room, String gameId) {
+			}
+
+			@Override
+			public void onPhaseStart(com.if1997.contract.room.RoomContext room, int turn, Phase phase) {
+			}
+
+			@Override
+			public void onPlaybackTick(com.if1997.contract.room.RoomContext room, int turn, int week) {
+				seenMdc.add(org.slf4j.MDC.get("roomId") + ":" + org.slf4j.MDC.get("gameId"));
+			}
+
+			@Override
+			public void onGameEnd(com.if1997.contract.room.RoomContext room, boolean aborted) {
+			}
+		};
+		GameLoopFixture fx = new GameLoopFixture();
+		GameLoopService service = new GameLoopService(fx.roomRegistry, fx.roomService, fx.gameRegistry, fx.broadcaster,
+				List.of(probe), fx.timer, fx.clock, GameLoopFixture.PROPERTIES);
+		Room room = fx.multiRoom(2);
+
+		String gameId = service.start(GameLoopFixture.host(), room.roomId());
+		fx.timer.advance(NEWS.plus(TRADING).plus(PLAYBACK.dividedBy(52)));
+
+		assertThat(seenMdc).containsExactly(room.roomId() + ":" + gameId);
+	}
+
 	@Test
 	void 게임_끝_알림도_6_8_9_10a_순서로_불린다() {
 		f.startMulti(2);

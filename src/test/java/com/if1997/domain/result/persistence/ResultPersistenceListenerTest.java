@@ -43,6 +43,7 @@ class ResultPersistenceListenerTest {
 	private StubLedgerView ledgerView;
 	private RecordingGameRecordWriter writer;
 	private MutableClock clock;
+	private SimpleMeterRegistry registry;
 	private ResultPersistenceListener listener;
 
 	@BeforeEach
@@ -52,12 +53,13 @@ class ResultPersistenceListenerTest {
 		ledgerView = new StubLedgerView();
 		writer = new RecordingGameRecordWriter();
 		clock = new MutableClock(STARTED_AT);
+		registry = new SimpleMeterRegistry();
 		listener = newListener(writer);
 	}
 
 	private ResultPersistenceListener newListener(GameRecordWriter writer) {
 		return new ResultPersistenceListener(gameResultView, marketView, ledgerView, writer, clock, DIRECT_EXECUTOR,
-				new SimpleMeterRegistry());
+				registry);
 	}
 
 	private PlayerResult player(int seat) {
@@ -150,6 +152,10 @@ class ResultPersistenceListenerTest {
 
 		assertThat(writer.finishedCalls()).isEmpty();
 		assertThat(writer.abortedCalls()).isEmpty();
+		// 모니터링(F15-2 #16, 이슈 #106): 놓친 요청도 지표로 남아야 운영 중 추적할 수 있다.
+		assertThat(registry.get("game.request.orphaned")
+				.tag("listener", "ResultPersistenceListener").tag("event", "gameEnd")
+				.counter().count()).isEqualTo(2.0);
 	}
 
 	@Test
