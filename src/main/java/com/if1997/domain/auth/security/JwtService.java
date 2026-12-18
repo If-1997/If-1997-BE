@@ -65,11 +65,15 @@ public class JwtService implements SessionAccess, MemberSessionManager {
 		registry.gauge("auth.session_slots.available", Tags.of("type", "member"), memberSlots, Semaphore::availablePermits);
 	}
 
-	public String issue(Principal principal) {
-		return start(principal, false).getValue();
+	/** 새로 만든 세션과 그 쿠키를 함께 돌려준다 — 호출부가 그 세션의 id로 다른 세션을 정리할 수 있게 한다(이슈 #119). */
+	public record Started(LoginSession session, ResponseCookie cookie) {
 	}
 
-	public ResponseCookie start(Principal principal, boolean remember) {
+	public String issue(Principal principal) {
+		return start(principal, false).cookie().getValue();
+	}
+
+	public Started start(Principal principal, boolean remember) {
 		Instant now = clock.instant();
 		boolean persistent = principal.type() == PrincipalType.GUEST || remember;
 		Instant expires = now.plus(persistent ? ttl : MEMBER_IDLE);
@@ -81,7 +85,7 @@ public class JwtService implements SessionAccess, MemberSessionManager {
 		try {
 			ResponseCookie cookie = sign(session, now, expires);
 			sessions.put(session.id(), session);
-			return cookie;
+			return new Started(session, cookie);
 		} catch (RuntimeException e) {
 			slots.release();
 			throw e;

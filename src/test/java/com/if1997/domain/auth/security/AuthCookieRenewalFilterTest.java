@@ -222,7 +222,7 @@ class AuthCookieRenewalFilterTest {
 		Instant now = Instant.now();
 		Principal member = new Principal(PrincipalType.USER, "75008", "시간검증");
 		clock.set(now);
-		String token = jwtService.start(member, false).getValue();
+		String token = jwtService.start(member, false).cookie().getValue();
 		loginWith(token);
 		var session = jwtService.authenticate(token).orElseThrow();
 		var closes = new java.util.concurrent.atomic.AtomicInteger();
@@ -270,7 +270,7 @@ class AuthCookieRenewalFilterTest {
 		Instant now = Instant.now();
 		clock.set(now);
 		var member = new Principal(PrincipalType.USER, "750080", "검증회원");
-		String token = jwtService.start(member, false).getValue();
+		String token = jwtService.start(member, false).cookie().getValue();
 		clock.set(now.plusSeconds(1798));
 		loginWith(token);
 		var response = run("POST", "/api/games/play/ready", (request, result) -> {

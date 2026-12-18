@@ -197,7 +197,43 @@ class SocialLoginTest {
 		assertThat(jwt.parse(other)).contains(member);
 	}
 
+	@Test
+	@DisplayName("다른 기기로 로그인하면 기존 기기의 세션이 끊긴다")
+	void loginElsewhereRevokesOtherDeviceSession() throws Exception {
+		var member = members.findOrCreate(LoginProvider.NAVER, "750077", "회원다섯");
+		var device1 = jwt.authenticate(jwt.issue(member)).orElseThrow();
+		var count = new AtomicInteger();
+		assertThat(jwt.attach(device1, "device1-socket", count::incrementAndGet)).isTrue();
+		when(client.accountId(any(), any(), any(), any())).thenReturn("750077");
 
+		var flow = login("naver");
+		var response = mvc.perform(get("/api/auth/naver/callback").cookie(flow.browser())
+						.param("state", flow.state()).param("code", "test-code"))
+				.andExpect(redirectedUrl("/enter")).andReturn().getResponse();
+
+		assertThat(count.get()).isEqualTo(1);
+		assertThat(jwt.renew(device1)).isEmpty();
+		var newCookie = response.getCookie(AuthCookie.NAME);
+		assertThat(jwt.parse(newCookie.getValue())).contains(member);
+	}
+
+	@Test
+	@DisplayName("다른 회원의 로그인은 내 세션에 영향을 주지 않는다")
+	void loginByAnotherMemberDoesNotTouchMySession() throws Exception {
+		var me = members.findOrCreate(LoginProvider.NAVER, "750078", "회원넷");
+		var myToken = jwt.issue(me);
+		// 이미 가입된 계정으로 만들어야 callback()이 바로 complete()(revokeOtherSessions 포함)를 타지,
+		// 안 그러면 가입 화면으로만 빠져 이번에 바뀐 경로를 전혀 거치지 않는다(재검토에서 지적됨).
+		members.findOrCreate(LoginProvider.GOOGLE, "750079", "회원여섯");
+		when(client.accountId(any(), any(), any(), any())).thenReturn("750079");
+
+		var flow = login("google");
+		mvc.perform(get("/api/auth/google/callback").cookie(flow.browser())
+						.param("state", flow.state()).param("code", "test-code"))
+				.andExpect(redirectedUrl("/enter"));
+
+		assertThat(jwt.parse(myToken)).contains(me);
+	}
 
 
 }

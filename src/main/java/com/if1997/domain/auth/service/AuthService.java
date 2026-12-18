@@ -76,7 +76,7 @@ public class AuthService {
 		limiter.guest(http.getRemoteAddr());
 		Principal guest = new Principal(PrincipalType.GUEST, UUID.randomUUID().toString(),
 				members.validNickname(request == null ? null : request.nickname()));
-		ResponseCookie cookie = jwtService.start(guest, false);
+		ResponseCookie cookie = jwtService.start(guest, false).cookie();
 		return ResponseEntity.ok()
 				.header(HttpHeaders.SET_COOKIE, cookie.toString())
 				.body(meOf(guest));

@@ -97,4 +97,31 @@ class JwtServiceTest {
 		assertThat(AuthCookie.session("test", true).toString()).contains("HttpOnly", "Secure", "SameSite=Lax", "Path=/;")
 				.doesNotContain("Max-Age=");
 	}
+
+	@Test
+	@DisplayName("다른 세션은 끊고 남기려는 세션만 유지한다")
+	void revokesOtherSessionsButKeepsTheChosenOne() {
+		JwtService service = serviceWith(SECRET, Clock.systemUTC());
+		Principal member = new Principal(PrincipalType.USER, "42", "회원");
+		String tokenA = service.issue(member);
+		String tokenB = service.issue(member);
+		String keepId = service.authenticate(tokenB).orElseThrow().id();
+
+		service.revokeOtherSessions(member.id(), keepId);
+
+		assertThat(service.parse(tokenA)).isEmpty();
+		assertThat(service.parse(tokenB)).contains(member);
+	}
+
+	@Test
+	@DisplayName("손님 세션은 끊지 않는다")
+	void doesNotTouchGuestSessions() {
+		JwtService service = serviceWith(SECRET, Clock.systemUTC());
+		Principal member = new Principal(PrincipalType.USER, "42", "회원");
+		String guestToken = service.issue(GUEST);
+
+		service.revokeOtherSessions(member.id(), null);
+
+		assertThat(service.parse(guestToken)).contains(GUEST);
+	}
 }

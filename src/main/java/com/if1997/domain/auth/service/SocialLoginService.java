@@ -8,7 +8,6 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -149,18 +148,27 @@ public class SocialLoginService {
 		return AuthService.failure("LOGIN_UNAVAILABLE");
 	}
 
+	/**
+	 * 로그인에 성공하면 같은 회원의 다른 세션(다른 기기·브라우저)은 모두 끊는다 — 싱글 세션 (이슈 #119).
+	 * 끊기(revokeOtherSessions)는 guard.acquire 블록 안에서, 새 세션을 막 만든 직후 호출한다 — 밖에서 부르면
+	 * 같은 회원이 거의 동시에 두 기기에서 로그인할 때 서로 방금 만든 세션을 지워 둘 다 로그아웃된 채로 끝날
+	 * 수 있는 레이스가 생긴다. guard.acquire는 이미 AccountLinkService.apply가 같은 안에서 세션을 정리하는
+	 * 선례가 있어 새로운 위험이 아니다. previous로 받은 세션(같은 브라우저, 예: 손님→회원 승격)은
+	 * revokeOtherSessions가 타입 체크 때문에 못 건드리므로 원래대로 락 밖에서 따로 정리한다.
+	 */
 	private ResponseEntity<Void> complete(Principal member, LoginFlows.Options options, Authentication previous,
 			String key) {
-		ResponseCookie cookie;
+		JwtService.Started started;
 		try (var ignored = guard.acquire(member.id())) {
 			var current = members.find(options.provider(), key);
 			if (current.isEmpty() || !current.get().id().equals(member.id())) return AuthService.failure("ACCOUNT_CONFLICT");
-			cookie = jwt.start(current.get(), options.remember());
+			started = jwt.start(current.get(), options.remember());
+			jwt.revokeOtherSessions(member.id(), started.session().id());
 		}
 		if (previous != null && previous.getDetails() instanceof LoginSession old) {
 			jwt.logout(old);
 		}
 		return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create(options.returnTo()))
-				.header(HttpHeaders.SET_COOKIE, cookie.toString(), flows.clearCookie()).build();
+				.header(HttpHeaders.SET_COOKIE, started.cookie().toString(), flows.clearCookie()).build();
 	}
 }
