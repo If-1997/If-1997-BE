@@ -28,7 +28,7 @@ public interface RoomAccess {
 
 	default boolean canSubscribe(String roomId, Principal principal) {
 		return findById(roomId).map(room -> room.withLock(() ->
-				!room.isClosed() && room.seatOf(principal).isPresent())).orElse(false);
+				!room.isClosed() && !room.isFinished() && room.seatOf(principal).isPresent())).orElse(false);
 	}
 
 	default Optional<String> recipient(String roomId, int seat) {
