@@ -6,5 +6,7 @@ global:
 scrape_configs:
   - job_name: if1997-be
     metrics_path: /actuator/prometheus
+    # Prometheus 3의 기본 Accept(escaping 옵션이 붙은 새 형식)를 앱이 406으로 거절해, 예전 텍스트 형식만 요청한다.
+    scrape_protocols: [PrometheusText0.0.4]
     static_configs:
       - targets: ["app:8080"]
