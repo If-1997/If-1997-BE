@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -21,6 +22,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
@@ -40,7 +43,8 @@ class RoomCleanupTest {
 	private static final Instant NOW = Instant.parse("2026-12-11T06:00:00Z");
 	private static final Duration ONE_SECOND = Duration.ofSeconds(1);
 
-	private final RoomRegistry registry = new RoomRegistry();
+	private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+	private final RoomRegistry registry = new RoomRegistry(meters);
 	private final MutableClock clock = new MutableClock(NOW);
 	private final RecordingRoomBroadcaster broadcaster = new RecordingRoomBroadcaster();
 	private final RoomService service = new RoomService(
@@ -414,6 +418,73 @@ class RoomCleanupTest {
 	}
 
 	// ---- 혼자 하기 포기 ----
+
+	@Test
+	void finishExpiresInviteButKeepsResultSeats() {
+		var host = member("host");
+		var player = guest("player");
+		var room = service.createRoom(host, GameMode.MULTI, 4);
+		String code = room.inviteCode();
+		var joined = service.joinByInviteCode(player, code);
+		markPlaying(room);
+		assertThat(service.joinByInviteCode(player, code)).isEqualTo(joined);
+		assertThat(registry.canSubscribe(room.roomId(), player)).isTrue();
+
+		finish(room);
+
+		assertThat(registry.findByInviteCode(code)).isEmpty();
+		assertThatThrownBy(() -> service.preview(code))
+				.extracting(RoomCleanupTest::errorCodeOf).isEqualTo(ErrorCode.ROOM_NOT_FOUND);
+		for (var principal : List.of(host, player, guest("other"))) {
+			assertThatThrownBy(() -> service.joinByInviteCode(principal, code))
+					.extracting(RoomCleanupTest::errorCodeOf).isEqualTo(ErrorCode.ROOM_NOT_FOUND);
+			assertThat(registry.canSubscribe(room.roomId(), principal)).isFalse();
+		}
+		int resultSeat = service.withMemberLock(player, room.roomId(), seat -> seat);
+		assertThat(resultSeat).isEqualTo(joined.seat());
+		var next = service.createRoom(host, GameMode.MULTI, 4);
+		assertThat(service.joinByInviteCode(player, next.inviteCode()).roomId()).isEqualTo(next.roomId());
+	}
+
+	@Test
+	void finishBetweenInviteLookupAndLockRejectsStaleRoom() {
+		// 조회가 끝난 직후 다른 요청이 방 락을 먼저 획득해 게임을 끝낸 경우를 재현한다.
+		for (boolean preview : List.of(true, false)) {
+			var registry = new RoomRegistry() {
+				@Override
+				public Optional<Room> findByInviteCode(String code) {
+					Room found = super.findByInviteCode(code).orElseThrow();
+					found.withLock(() -> {
+						found.markFinished();
+						return null;
+					});
+					return Optional.of(found);
+				}
+			};
+			var rooms = new RoomService(registry, codesInOrder("ABC234"), broadcaster, clock);
+			var host = member("host");
+			var room = rooms.createRoom(host, GameMode.MULTI, 4);
+			markPlaying(room);
+			assertThatThrownBy(() -> {
+				if (preview) rooms.preview(room.inviteCode());
+				else rooms.joinByInviteCode(host, room.inviteCode());
+			}).extracting(RoomCleanupTest::errorCodeOf).isEqualTo(ErrorCode.ROOM_NOT_FOUND);
+		}
+	}
+
+	@Test
+	void activeRoomsExcludeFinishedAndAbandonedGames() {
+		var gauge = meters.get("game.rooms.active").gauge();
+		var first = service.createRoom(guest("first"), GameMode.SINGLE);
+		var second = service.createRoom(guest("second"), GameMode.SINGLE);
+		markPlaying(first);
+		assertThat(gauge.value()).isEqualTo(2);
+		finish(first);
+		assertThat(gauge.value()).isEqualTo(1);
+		service.abandon(guest("second"), second.roomId());
+		assertThat(gauge.value()).isZero();
+		assertThat(registry.findById(first.roomId())).containsSame(first);
+	}
 
 	private void finish(Room room) {
 		room.withLock(() -> {

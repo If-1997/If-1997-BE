@@ -139,7 +139,7 @@ public class RoomService implements RoomLifecycle {
 		Room room = roomRegistry.findByInviteCode(inviteCode)
 				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
 		return room.withLock(() -> {
-			requireOpen(room);
+			requireActiveInvite(room);
 			Optional<Seat> existing = room.seatOf(principal);
 			if (existing.isPresent()) {
 				return new JoinResult(room.roomId(), existing.get().seat());
@@ -192,7 +192,7 @@ public class RoomService implements RoomLifecycle {
 		Room room = roomRegistry.findByInviteCode(inviteCode)
 				.orElseThrow(() -> new ApiException(ErrorCode.ROOM_NOT_FOUND));
 		return room.withLock(() -> {
-			requireOpen(room);
+			requireActiveInvite(room);
 			String hostNickname = room.seats().stream()
 					.filter(seat -> seat.seat() == room.hostSeat())
 					.map(Seat::nickname)
@@ -302,6 +302,7 @@ public class RoomService implements RoomLifecycle {
 	public void finishGame(RoomContext context) {
 		Room room = registeredRoom(context);
 		room.markFinished();
+		roomRegistry.deactivate(room);
 		for (Seat seat : room.seats()) {
 			roomRegistry.releaseMember(seat.principal().identityKey(), room.mode(), room.roomId());
 		}
@@ -367,6 +368,14 @@ public class RoomService implements RoomLifecycle {
 				registry.counter("notification.send.failed", "source", "room_close_listener").increment();
 				log.warn("방 정리 알림 처리 실패: roomId={}, listener={}", room.roomId(), listener.getClass().getName(), e);
 			}
+		}
+	}
+
+	/** 코드를 찾은 뒤 락을 기다리는 사이 게임이 끝났다면 결과 조회용 자리를 돌려주지 않는다. */
+	private static void requireActiveInvite(Room room) {
+		requireOpen(room);
+		if (room.isFinished()) {
+			throw new ApiException(ErrorCode.ROOM_NOT_FOUND);
 		}
 	}
 
