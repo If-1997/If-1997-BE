@@ -36,6 +36,15 @@ fi
 cp "$file" "$file.old"
 cp "$file" "$file.new"
 monitoring_files=()
+# 위의 umask 077 때문에 monitoring/ 아래는 ubuntu만 읽을 수 있게 만들어진다. prometheus(nobody)와
+# grafana(uid 472) 컨테이너는 다른 사용자로 돌아서, 그대로 두면 바인드 마운트한 설정을 못 읽는다
+# (prometheus는 permission denied로 재시작만 반복하고, grafana는 프로비저닝이 비어 있게 된다).
+# 이 폴더에는 비밀값이 없으므로 읽기 권한만 연다. .env와 백업은 그대로 077이다.
+open_monitoring() {
+    if [ -d monitoring ]; then
+        chmod -R a+rX monitoring
+    fi
+}
 if [ "$service" = be ]; then
     curl -fsSL --retry 3 "https://raw.githubusercontent.com/If-1997/If-1997-BE/$tag/$file" -o "$file.new"
     docker compose -f "$file.new" config -q
@@ -62,6 +71,7 @@ if [ "$service" = be ]; then
         curl -fsSL --retry 3 "https://raw.githubusercontent.com/If-1997/If-1997-BE/$tag/$f" -o "$f.new"
         mv "$f.new" "$f"
     done
+    open_monitoring
 fi
 docker image inspect "$image:$tag" > /dev/null 2>&1 || docker pull -q "$image:$tag"
 
@@ -91,6 +101,7 @@ if ! start "$tag"; then
             rm -f "$f"
         fi
     done
+    open_monitoring
     if start "$old"; then
         echo "deploy: 되돌렸습니다. 원인은 서버에서 새 버전의 이미지를 실행해 확인하세요."
     else
