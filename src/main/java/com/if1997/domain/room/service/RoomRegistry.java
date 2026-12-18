@@ -2,6 +2,7 @@ package com.if1997.domain.room.service;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -21,6 +22,8 @@ import com.if1997.contract.room.RoomAccess;
 @Component
 public class RoomRegistry implements RoomAccess {
 
+	// 결과 조회용으로 남아 있는 방을 제외하고, 수집할 때마다 방 전체를 잠그지 않는다.
+	private final Set<String> activeRoomIds = ConcurrentHashMap.newKeySet();
 	private final ConcurrentMap<String, Room> roomsById = new ConcurrentHashMap<>();
 	private final ConcurrentMap<String, String> roomIdsByInviteCode = new ConcurrentHashMap<>();
 	private record Assignment(String memberKey, GameMode mode) {}
@@ -34,10 +37,11 @@ public class RoomRegistry implements RoomAccess {
 
 	@Autowired
 	public RoomRegistry(MeterRegistry registry) {
-		registry.gauge("game.rooms.active", roomsById, ConcurrentMap::size);
+		registry.gauge("game.rooms.active", activeRoomIds, Set::size);
 	}
 
 	public void save(Room room) {
+		activeRoomIds.add(room.roomId());
 		roomsById.put(room.roomId(), room);
 	}
 
@@ -63,6 +67,12 @@ public class RoomRegistry implements RoomAccess {
 		if (!roomsById.remove(room.roomId(), room)) {
 			return;
 		}
+		deactivate(room);
+	}
+
+	/** 정상 종료와 방 삭제 양쪽에서 호출한다. 종료된 방의 결과 조회는 roomId로 유지한다. */
+	void deactivate(Room room) {
+		activeRoomIds.remove(room.roomId());
 		if (room.inviteCode() != null) {
 			roomIdsByInviteCode.remove(room.inviteCode(), room.roomId());
 		}
