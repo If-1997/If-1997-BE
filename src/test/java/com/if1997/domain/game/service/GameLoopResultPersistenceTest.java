@@ -19,6 +19,8 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.game.PhaseListener;
 import com.if1997.contract.model.GameMode;
@@ -99,7 +101,7 @@ class GameLoopResultPersistenceTest {
 				750078L, "p0", "p0", clock.instant().atOffset(ZoneOffset.UTC));
 		String nickname = "가나다라마바사아자차카타";
 		Principal host = new Principal(PrincipalType.USER, "750078", nickname);
-		var presence = new RoomPresenceListener(roomRegistry, roomBroadcaster);
+		var presence = new RoomPresenceListener(roomRegistry, roomBroadcaster, new SimpleMeterRegistry());
 		Room room = roomService.createRoom(host, GameMode.MULTI, 10);
 		presence.onConnected(host, room.roomId());
 		roomService.setReady(host, room.roomId(), room.seatOf(host).orElseThrow().readyRequestId(), true);

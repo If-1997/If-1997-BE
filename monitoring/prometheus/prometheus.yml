@@ -1,0 +1,10 @@
+# 모듈 15(모니터링·로깅, 이슈 #106). app 컨테이너 하나만 긁는다.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+  - job_name: if1997-be
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["app:8080"]

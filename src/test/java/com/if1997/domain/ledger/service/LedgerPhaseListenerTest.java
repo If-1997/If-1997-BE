@@ -14,6 +14,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Portfolio;
@@ -38,7 +40,7 @@ class LedgerPhaseListenerTest {
 	private final Map<String, RoomContext> rooms = new HashMap<>();
 	private final LedgerPhaseListener listener = new LedgerPhaseListener(marketView,
 			new CompanyService(new ObjectMapper()), gameId -> Optional.ofNullable(rooms.get(gameId)),
-			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), broadcaster);
+			Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), broadcaster, new SimpleMeterRegistry());
 
 	private TestRoom startTrading(int turn, int... seatNumbers) {
 		TestRoom room = TestRoom.withSeats(seatNumbers);
@@ -115,8 +117,9 @@ class LedgerPhaseListenerTest {
 				super.toSeat(roomId, seat, type, payload);
 			}
 		};
+		var registry = new SimpleMeterRegistry();
 		var ledger = new LedgerPhaseListener(marketView, new CompanyService(new ObjectMapper()),
-				gameId -> Optional.ofNullable(rooms.get(gameId)), Clock.systemUTC(), delivery);
+				gameId -> Optional.ofNullable(rooms.get(gameId)), Clock.systemUTC(), delivery, registry);
 		TestRoom room = TestRoom.withSeats(0, 1, 2, 3);
 		rooms.put("game-1", room);
 		ledger.onGameStart(room, "game-1");
@@ -142,6 +145,10 @@ class LedgerPhaseListenerTest {
 			}
 			delivery.clear();
 		}
+		// 모니터링(F15-2 #10, 이슈 #106): 자리 알림 전송 실패도 지표로 남아야 운영 중 추적할 수 있다.
+		// 실패는 (seat=1, week=1) 한 번뿐이었다.
+		assertThat(registry.get("notification.send.failed").tag("source", "ledger_seat").counter().count())
+				.isEqualTo(1.0);
 	}
 
 	@Test

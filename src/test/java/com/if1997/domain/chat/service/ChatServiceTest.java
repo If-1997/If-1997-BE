@@ -20,6 +20,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.fake.RecordingRoomBroadcaster;
 import com.if1997.contract.fake.RecordingRoomBroadcaster.Sent;
 import com.if1997.contract.model.GameMode;
@@ -47,7 +49,7 @@ class ChatServiceTest {
 	private final List<RoomCloseListener> closeListeners = new ArrayList<>();
 	private final RoomService roomService = new RoomService(roomRegistry, new RandomInviteCodeGenerator(),
 			broadcaster, clock, () -> List.copyOf(closeListeners));
-	private final ChatService chatService = new ChatService(roomRegistry, broadcaster, clock);
+	private final ChatService chatService = new ChatService(roomRegistry, broadcaster, clock, new SimpleMeterRegistry());
 	private ExecutorService executor;
 
 	ChatServiceTest() {

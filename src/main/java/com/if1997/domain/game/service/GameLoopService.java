@@ -13,9 +13,13 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.game.PhaseListener;
@@ -68,19 +72,27 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	private final GameTimer timer;
 	private final Clock clock;
 	private final GameLoopProperties properties;
+	private final MeterRegistry registry;
 
 	@Autowired
 	public GameLoopService(RoomAccess roomRegistry, RoomLifecycle roomService, GameRegistry gameRegistry,
 			RoomBroadcaster roomBroadcaster, ObjectProvider<PhaseListener> listeners, GameTimer timer, Clock clock,
-			GameLoopProperties properties) {
+			GameLoopProperties properties, MeterRegistry registry) {
 		this(roomRegistry, roomService, gameRegistry, roomBroadcaster, listeners.stream().toList(), timer, clock,
-				properties);
+				properties, registry);
 	}
 
-	/** listeners는 순서와 상관없이 넘겨도 @Order(PhaseListenerOrder)로 정렬해 쓴다. */
+	/** listeners는 순서와 상관없이 넘겨도 @Order(PhaseListenerOrder)로 정렬해 쓴다. 테스트에서 지표 없이 바로 쓸 때. */
 	GameLoopService(RoomAccess roomRegistry, RoomLifecycle roomService, GameRegistry gameRegistry,
 			RoomBroadcaster roomBroadcaster, List<PhaseListener> listeners, GameTimer timer, Clock clock,
 			GameLoopProperties properties) {
+		this(roomRegistry, roomService, gameRegistry, roomBroadcaster, listeners, timer, clock, properties,
+				new SimpleMeterRegistry());
+	}
+
+	GameLoopService(RoomAccess roomRegistry, RoomLifecycle roomService, GameRegistry gameRegistry,
+			RoomBroadcaster roomBroadcaster, List<PhaseListener> listeners, GameTimer timer, Clock clock,
+			GameLoopProperties properties, MeterRegistry registry) {
 		this.roomRegistry = roomRegistry;
 		this.roomService = roomService;
 		this.gameRegistry = gameRegistry;
@@ -89,6 +101,11 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		this.timer = timer;
 		this.clock = clock;
 		this.properties = properties;
+		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		registry.counter("game.playback.tick.retry", "outcome", "retried");
+		registry.counter("game.playback.tick.retry", "outcome", "aborted");
+		registry.counter("notification.send.failed", "source", "room_notification");
 	}
 
 	/**
@@ -127,7 +144,8 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 			room.recordActivity(clock.instant());
 			gameRegistry.save(game);
 
-			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.GAME_STARTED, GameStartedPayload.of(game.gameId(), seats));
+			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.GAME_STARTED, GameStartedPayload.of(game.gameId(), seats),
+					registry);
 			startTurn(game, 1);
 			return game.gameId();
 		});
@@ -181,7 +199,8 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 				return false;
 			}
 			room.recordActivity(clock.instant());
-			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()));
+			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.READY_UPDATED, new ReadyUpdatedPayload(state.readySeats()),
+					registry);
 			advanceToPlaybackIfAllConnectedReady(game, state, room);
 			return true;
 		});
@@ -270,7 +289,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 				state.schedule(timer.schedule(end, () -> onPhaseTimer(game, version)));
 			}
 			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.SPEED_CHANGED,
-					new SpeedChangedPayload(speed, end == null ? null : end.toEpochMilli()));
+					new SpeedChangedPayload(speed, end == null ? null : end.toEpochMilli()), registry);
 			return true;
 		});
 	}
@@ -303,8 +322,8 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		long version = state.enter(turn, phase, now, endsAt);
 
 		notifyRoom(roomBroadcaster, room.roomId(), GameEvents.PHASE_CHANGED,
-				new PhaseChangedPayload(turn, phase, endsAt == null ? null : endsAt.toEpochMilli()));
-		callListeners("onPhaseStart", listener -> listener.onPhaseStart(room, turn, phase));
+				new PhaseChangedPayload(turn, phase, endsAt == null ? null : endsAt.toEpochMilli()), registry);
+		callListeners("onPhaseStart", room.roomId(), game.gameId(), listener -> listener.onPhaseStart(room, turn, phase));
 
 		if (phase == Phase.PLAYBACK) {
 			scheduleTick(game, version, 1);
@@ -322,10 +341,16 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		};
 	}
 
-	/** NEWS·TRADING 타이머. 늦게 울린 타이머(지나간 단계)는 무시한다. */
+	/**
+	 * NEWS·TRADING 타이머. 늦게 울린 타이머(지나간 단계)는 무시한다.
+	 * 예정 시각(phaseEndsAt) 대비 실제 실행 시각 차이를 지표로 남긴다(F15-2, 이슈 #106). room.withLock 안,
+	 * enterPhase가 phaseEndsAt을 덮어쓰기 전에 읽어야 changeSpeed와의 레이스를 피한다.
+	 */
 	private void onPhaseTimer(ActiveGame game, long version) {
 		runTimer(game, version, () -> {
 			GameLoopState state = game.state();
+			Instant expectedEndsAt = state.phaseEndsAt();
+			registry.timer("game.phase.transition.lag").record(Duration.between(expectedEndsAt, clock.instant()));
 			Phase next = state.phase() == Phase.NEWS ? Phase.TRADING : Phase.PLAYBACK;
 			enterPhase(game, state.turn(), next);
 		});
@@ -346,6 +371,9 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	/**
 	 * 주봉 하나를 알리고 다음 주를 예약한다. 52번째 주를 알린 뒤에 지켜보기를 끝낸다.
 	 * 순위(9)는 52번째 틱에서 그 해 순위를 계산하므로, 다음 단계나 게임 끝보다 먼저 불러야 한다.
+	 * 리스너를 재시도 때문에 callListeners가 아니라 직접(state.tickListener() 인덱스로) 부르므로,
+	 * roomId·gameId MDC도 여기서 따로 채운다(F15-4) — 한 판에서 제일 자주 도는 경로(턴당 52회)라
+	 * 빠뜨리면 로그 추적이 제일 아쉬운 지점이 빠진다(AI 리뷰에서 지적됨).
 	 */
 	private void onPlaybackTick(ActiveGame game, long version, int week) {
 		runTimer(game, version, () -> {
@@ -354,32 +382,44 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 			if (!state.isExpectedWeek(week)) {
 				return;
 			}
-			int turn = state.turn();
-			// 이미 끝난 리스너(특히 시세 공개)를 다시 부르지 않는다. 배속 변경 때도 이 위치를 보존한다.
-			while (state.tickListener() < listeners.size()) {
-				PhaseListener listener = listeners.get(state.tickListener());
-				try {
-					listener.onPlaybackTick(room, turn, week);
-					state.listenerCompleted();
-				} catch (RuntimeException failure) {
-					int attempt = state.retryTick(clock.instant());
-					log.error("주차 처리 실패: gameId={}, turn={}, week={}, listener={}, attempt={}",
-							game.gameId(), turn, week, listener.getClass().getName(), attempt, failure);
-					if (attempt > 3) {
-						roomService.abortPlayback(room);
-					} else {
-						scheduleTick(game, version, week);
+			String previousRoomId = MDC.get("roomId");
+			String previousGameId = MDC.get("gameId");
+			MDC.put("roomId", room.roomId());
+			MDC.put("gameId", game.gameId());
+			try {
+				int turn = state.turn();
+				// 이미 끝난 리스너(특히 시세 공개)를 다시 부르지 않는다. 배속 변경 때도 이 위치를 보존한다.
+				while (state.tickListener() < listeners.size()) {
+					PhaseListener listener = listeners.get(state.tickListener());
+					try {
+						listener.onPlaybackTick(room, turn, week);
+						state.listenerCompleted();
+					} catch (RuntimeException failure) {
+						int attempt = state.retryTick(clock.instant());
+						log.error("주차 처리 실패: gameId={}, turn={}, week={}, listener={}, attempt={}",
+								game.gameId(), turn, week, listener.getClass().getName(), attempt, failure);
+						boolean aborted = attempt > 3;
+						registry.counter("game.playback.tick.retry", "outcome", aborted ? "aborted" : "retried")
+								.increment();
+						if (aborted) {
+							roomService.abortPlayback(room);
+						} else {
+							scheduleTick(game, version, week);
+						}
+						return;
 					}
-					return;
 				}
-			}
-			state.completeWeek(week);
-			if (week < GameRules.WEEKS_PER_TURN) {
-				scheduleTick(game, version, week + 1);
-			} else if (turn < GameRules.TURNS) {
-				startTurn(game, turn + 1);
-			} else {
-				finish(game);
+				state.completeWeek(week);
+				if (week < GameRules.WEEKS_PER_TURN) {
+					scheduleTick(game, version, week + 1);
+				} else if (turn < GameRules.TURNS) {
+					startTurn(game, turn + 1);
+				} else {
+					finish(game);
+				}
+			} finally {
+				restoreMdc("roomId", previousRoomId);
+				restoreMdc("gameId", previousGameId);
 			}
 		});
 	}
@@ -399,7 +439,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 				return;
 			}
 			state.finish();
-			callListeners("onGameEnd", listener -> listener.onGameEnd(room, true));
+			callListeners("onGameEnd", room.roomId(), game.gameId(), listener -> listener.onGameEnd(room, true));
 		});
 	}
 
@@ -408,7 +448,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		RoomAccess.View room = game.room();
 		game.state().finish();
 		roomService.finishGame(room);
-		callListeners("onGameEnd", listener -> listener.onGameEnd(room, false));
+		callListeners("onGameEnd", room.roomId(), game.gameId(), listener -> listener.onGameEnd(room, false));
 	}
 
 	/**
@@ -439,14 +479,36 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	/**
 	 * 리스너를 6 → 8 → 9 → 10a 순서로 부른다 (F4-4).
 	 * 한 리스너가 실패해도 로그만 남기고 다음 리스너를 부른다.
+	 * roomId·gameId를 MDC에 채워서, 이 호출로 리스너들이 남기는 로그가 전부 같은 판으로 묶여 보이게 한다(F15-4).
 	 */
-	private void callListeners(String event, Consumer<PhaseListener> call) {
-		for (PhaseListener listener : listeners) {
-			try {
-				call.accept(listener);
-			} catch (RuntimeException e) {
-				log.error("PhaseListener 실패: listener={}, event={}", listener.getClass().getName(), event, e);
+	private void callListeners(String event, String roomId, String gameId, Consumer<PhaseListener> call) {
+		String previousRoomId = MDC.get("roomId");
+		String previousGameId = MDC.get("gameId");
+		MDC.put("roomId", roomId);
+		MDC.put("gameId", gameId);
+		try {
+			for (PhaseListener listener : listeners) {
+				try {
+					call.accept(listener);
+				} catch (RuntimeException e) {
+					log.error("PhaseListener 실패: listener={}, event={}", listener.getClass().getName(), event, e);
+				}
 			}
+		} finally {
+			restoreMdc("roomId", previousRoomId);
+			restoreMdc("gameId", previousGameId);
+		}
+	}
+
+	/**
+	 * onPlaybackTick이 startTurn/finish를 거쳐 callListeners를 중첩 호출할 수 있어(F15-4), 안쪽 호출이
+	 * MDC.clear()로 바깥쪽 값까지 지우지 않도록 비우지 않고 호출 전 값으로 되돌린다(PR 리뷰에서 지적됨).
+	 */
+	private static void restoreMdc(String key, String previousValue) {
+		if (previousValue == null) {
+			MDC.remove(key);
+		} else {
+			MDC.put(key, previousValue);
 		}
 	}
 

@@ -1,0 +1,13 @@
+# 모듈 15(모니터링·로깅, 이슈 #106). /etc/grafana/dashboards에 둔 JSON을 그대로 불러온다.
+apiVersion: 1
+
+providers:
+  - name: if1997
+    orgId: 1
+    folder: ""
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/dashboards

@@ -20,6 +20,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
@@ -57,27 +60,41 @@ public class RoomService implements RoomLifecycle {
 	private final Clock clock;
 	/** 방을 정리할 때 부를 대상. 게임 루프가 RoomService에 기대므로, 빈을 만들 때가 아니라 부를 때 찾는다. */
 	private final Supplier<List<RoomCloseListener>> closeListeners;
+	private final MeterRegistry registry;
 
-	/** 방 정리를 받을 대상이 없는 구성. 방 모듈만 따로 테스트할 때 쓴다. */
+	/** 방 정리를 받을 대상이 없는 구성. 방 모듈만 따로 테스트할 때 쓴다. 지표도 없이 쓴다. */
 	public RoomService(RoomRegistry roomRegistry, InviteCodeGenerator inviteCodeGenerator,
 			RoomBroadcaster roomBroadcaster, Clock clock) {
-		this(roomRegistry, inviteCodeGenerator, roomBroadcaster, clock, List::of);
+		this(roomRegistry, inviteCodeGenerator, roomBroadcaster, clock, List::of, new SimpleMeterRegistry());
 	}
 
 	@Autowired
 	public RoomService(RoomRegistry roomRegistry, InviteCodeGenerator inviteCodeGenerator,
-			RoomBroadcaster roomBroadcaster, Clock clock, ObjectProvider<RoomCloseListener> closeListeners) {
+			RoomBroadcaster roomBroadcaster, Clock clock, ObjectProvider<RoomCloseListener> closeListeners,
+			MeterRegistry registry) {
 		this(roomRegistry, inviteCodeGenerator, roomBroadcaster, clock,
-				() -> closeListeners.orderedStream().toList());
+				() -> closeListeners.orderedStream().toList(), registry);
 	}
 
+	/** 테스트에서 지표 없이 바로 쓸 때. */
 	public RoomService(RoomRegistry roomRegistry, InviteCodeGenerator inviteCodeGenerator,
 			RoomBroadcaster roomBroadcaster, Clock clock, Supplier<List<RoomCloseListener>> closeListeners) {
+		this(roomRegistry, inviteCodeGenerator, roomBroadcaster, clock, closeListeners, new SimpleMeterRegistry());
+	}
+
+	RoomService(RoomRegistry roomRegistry, InviteCodeGenerator inviteCodeGenerator,
+			RoomBroadcaster roomBroadcaster, Clock clock, Supplier<List<RoomCloseListener>> closeListeners,
+			MeterRegistry registry) {
 		this.roomRegistry = roomRegistry;
 		this.inviteCodeGenerator = inviteCodeGenerator;
 		this.roomBroadcaster = roomBroadcaster;
 		this.clock = clock;
 		this.closeListeners = closeListeners;
+		this.registry = registry;
+		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
+		registry.counter("room.cleanup.failed");
+		registry.counter("notification.send.failed", "source", "room_close_listener");
+		registry.counter("notification.send.failed", "source", "room_notification");
 	}
 
 	/**
@@ -128,7 +145,7 @@ public class RoomService implements RoomLifecycle {
 				return new JoinResult(room.roomId(), existing.get().seat());
 			}
 			Seat seat = takeSeat(room, principal);
-			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_JOINED, PlayerEventPayload.from(seat));
+			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_JOINED, PlayerEventPayload.from(seat), registry);
 			return new JoinResult(room.roomId(), seat.seat());
 		});
 	}
@@ -164,7 +181,7 @@ public class RoomService implements RoomLifecycle {
 				throw new ApiException(ErrorCode.GAME_ALREADY_STARTED);
 			}
 			if (change.test(room, seat)) {
-				notifyRoom(roomBroadcaster, roomId, RoomEvents.LOBBY_CHANGED, Map.of());
+				notifyRoom(roomBroadcaster, roomId, RoomEvents.LOBBY_CHANGED, Map.of(), registry);
 			}
 			return null;
 		});
@@ -233,9 +250,9 @@ public class RoomService implements RoomLifecycle {
 				closeRoom(room);
 			}
 
-			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat));
+			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.PLAYER_LEFT, PlayerEventPayload.from(seat), registry);
 			newHostSeat.ifPresent(hostSeat -> notifyRoom(roomBroadcaster,
-					room.roomId(), RoomEvents.HOST_CHANGED, new HostChangedPayload(hostSeat)));
+					room.roomId(), RoomEvents.HOST_CHANGED, new HostChangedPayload(hostSeat), registry));
 			return null;
 		});
 	}
@@ -264,7 +281,7 @@ public class RoomService implements RoomLifecycle {
 				return null;
 			}
 			closeRoom(room);
-			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.abandoned());
+			notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.abandoned(), registry);
 			return null;
 		});
 	}
@@ -307,13 +324,14 @@ public class RoomService implements RoomLifecycle {
 						return false;
 					}
 					closeRoom(room);
-					notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.idle());
+					notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED, RoomClosedPayload.idle(), registry);
 					return true;
 				});
 				if (closedNow) {
 					closed++;
 				}
 			} catch (RuntimeException e) {
+				registry.counter("room.cleanup.failed").increment();
 				log.warn("방치된 방 정리 실패: roomId={}", room.roomId(), e);
 			}
 		}
@@ -326,7 +344,7 @@ public class RoomService implements RoomLifecycle {
 		Room room = registeredRoom(context);
 		closeRoom(room);
 		notifyRoom(roomBroadcaster, room.roomId(), RoomEvents.ROOM_CLOSED,
-				new RoomClosedPayload(RoomClosedPayload.Reason.PLAYBACK_FAILED));
+				new RoomClosedPayload(RoomClosedPayload.Reason.PLAYBACK_FAILED), registry);
 	}
 
 	/**
@@ -346,6 +364,7 @@ public class RoomService implements RoomLifecycle {
 			try {
 				listener.onRoomClosed(room);
 			} catch (RuntimeException e) {
+				registry.counter("notification.send.failed", "source", "room_close_listener").increment();
 				log.warn("방 정리 알림 처리 실패: roomId={}, listener={}", room.roomId(), listener.getClass().getName(), e);
 			}
 		}

@@ -13,6 +13,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.converter.MessageConversionException;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.domain.chat.service.ChatService;
@@ -35,7 +37,7 @@ class ChatGatewayControllerTest {
 	void setUp() {
 		chatService = mock(ChatService.class);
 		errorEventSender = mock(ErrorEventSender.class);
-		controller = new ChatGatewayController(chatService, errorEventSender);
+		controller = new ChatGatewayController(chatService, errorEventSender, new SimpleMeterRegistry());
 	}
 
 	@Test

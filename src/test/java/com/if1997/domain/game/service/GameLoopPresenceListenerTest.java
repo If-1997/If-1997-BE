@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.Seat;
@@ -71,7 +73,8 @@ class GameLoopPresenceListenerTest {
 		var solo = f.singleRoom();
 		var player = GameLoopFixture.guest("0");
 		var id = f.service.start(player, solo.roomId());
-		var presence = new com.if1997.domain.room.service.RoomPresenceListener(f.roomRegistry, f.broadcaster);
+		var presence = new com.if1997.domain.room.service.RoomPresenceListener(f.roomRegistry, f.broadcaster,
+				new SimpleMeterRegistry());
 		presence.onDisconnected(player, solo.roomId());
 		f.ready(id, 0, "late-ready", true);
 		assertThat(f.state(id).phase()).isEqualTo(Phase.TRADING);

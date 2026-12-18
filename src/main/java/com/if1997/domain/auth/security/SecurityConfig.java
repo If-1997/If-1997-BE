@@ -46,6 +46,9 @@ public class SecurityConfig {
 						.requestMatchers("/ws/**").permitAll()
 						// 처리 중 난 오류가 /error로 넘어갈 때 401로 바뀌지 않게 연다.
 						.requestMatchers("/error").permitAll()
+						// 모니터링(모듈 15). health·prometheus만 연다(application.properties의 노출 범위와 짝을 맞춤).
+						// app이 호스트에 포트를 안 열어 외부에서는 어차피 못 닿지만, 방어적으로 이중으로 막는다.
+						.requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/prometheus").permitAll()
 						.anyRequest().authenticated())
 				.exceptionHandling(handling -> handling
 						.authenticationEntryPoint((request, response, exception) ->

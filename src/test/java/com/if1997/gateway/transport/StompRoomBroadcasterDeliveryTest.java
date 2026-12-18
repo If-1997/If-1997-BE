@@ -32,6 +32,8 @@ import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.model.GameMode;
 import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
@@ -131,7 +133,7 @@ class StompRoomBroadcasterDeliveryTest {
 	}
 
 	private StompRoomBroadcaster newBroadcaster() {
-		return new StompRoomBroadcaster(template, roomRegistry, clock);
+		return new StompRoomBroadcaster(template, roomRegistry, clock, new SimpleMeterRegistry());
 	}
 
 	private static Principal newGuest(String nickname) {

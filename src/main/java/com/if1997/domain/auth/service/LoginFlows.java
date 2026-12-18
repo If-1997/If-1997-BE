@@ -11,6 +11,8 @@ import java.util.function.Predicate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.if1997.contract.auth.LoginProvider;
 import com.if1997.contract.member.AccountChangePlan;
 import com.if1997.domain.auth.config.AuthProperties;
@@ -31,9 +33,16 @@ class LoginFlows {
 	// 이미 시작한 콜백은 재사용할 수 없지만, 외부 통신 중에도 로그아웃이나 새 로그인으로 취소할 수 있다.
 	private final Map<String, Pending> processing = new HashMap<>();
 
-	LoginFlows(Clock clock, AuthProperties properties) {
+	LoginFlows(Clock clock, AuthProperties properties, MeterRegistry registry) {
 		this.clock = clock;
 		this.properties = properties;
+		// flows/processing은 synchronized 메서드로만 바뀌는 일반 HashMap이라, 샘플링 함수도 같은
+		// 모니터를 타야 임의의 스레드에서 호출돼도 안전하다(F15-2, WS 세션 게이지와 같은 트릭).
+		registry.gauge("auth.login.pending", this, self -> {
+			synchronized (self) {
+				return self.flows.size() + self.processing.size();
+			}
+		});
 	}
 
 	record Options(LoginProvider provider, boolean remember, String returnTo, AccountProof proof) {

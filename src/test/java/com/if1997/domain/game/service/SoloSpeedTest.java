@@ -11,6 +11,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.room.RoomContext;
 import com.if1997.domain.engine.ScenarioConfig;
@@ -219,7 +221,7 @@ class SoloSpeedTest extends GameLoopFixture {
 	void rejectsStartWhenMarketGenerationFails() {
 		var market = new com.if1997.domain.market.service.MarketPhaseListener((seed, count) -> {
 			throw new IllegalStateException("시장 생성 실패");
-		}, null, broadcaster, new ScenarioConfig());
+		}, null, broadcaster, new ScenarioConfig(), new SimpleMeterRegistry());
 		var loop = new GameLoopService(roomRegistry, roomService, gameRegistry, broadcaster,
 				List.of(market, new RecordingPhaseListener.Ledger(calls)), timer, clock, PROPERTIES);
 		var room = multiRoom(2);
