@@ -44,6 +44,10 @@ class JpaGameRecordWriterTest {
 	private static final Instant STARTED_AT = Instant.parse("2026-01-01T00:00:00Z");
 	private static final Instant TRADED_AT = Instant.parse("2026-01-01T00:30:00Z");
 	private static final Instant FINISHED_AT = Instant.parse("2026-01-01T01:00:00Z");
+	/** users.id는 BIGSERIAL이라, 다른 테스트가 같은 공유 DB에 만든 회원 수만큼 자동증가 값이 올라간다.
+	 * 작은 고정 값(예: 42)을 쓰면 다른 테스트가 만든 회원 수에 따라 우연히 같은 id가 나와 PK 충돌이
+	 * 날 수 있다(리뷰에서 지적됨, CI에서 실제로 1회 재현됨). 시퀀스가 절대 안 닿을 만큼 큰 값을 쓴다. */
+	private static final long MEMBER_ID = 9_000_000_000L;
 
 	@Autowired
 	private JpaGameRecordWriter writer;
@@ -57,7 +61,7 @@ class JpaGameRecordWriterTest {
 	private JdbcTemplate jdbcTemplate;
 
 	private PlayerResult memberPlayer(int seat, int rank) {
-		Principal principal = new Principal(PrincipalType.USER, "42", "회원" + seat);
+		Principal principal = new Principal(PrincipalType.USER, String.valueOf(MEMBER_ID), "회원" + seat);
 		return new PlayerResult(seat, principal, "회원" + seat, 1_000_000L, 2_000_000L, rank, Outcome.SURVIVED, true);
 	}
 
@@ -77,7 +81,7 @@ class JpaGameRecordWriterTest {
 	@Test
 	@DisplayName("정상 종료 시 games, game_players, trades를 한 트랜잭션으로 저장한다")
 	void savesFinishedGamePlayersAndTradesAtomically() {
-		givenMember(42L);
+		givenMember(MEMBER_ID);
 		String gameId = UUID.randomUUID().toString();
 		PlayerResult member = memberPlayer(0, 1);
 		PlayerResult guest = guestPlayer(1, 2);
@@ -101,7 +105,7 @@ class JpaGameRecordWriterTest {
 		List<GamePlayerEntity> players = gamePlayerRepository.findByGameId(id);
 		assertThat(players).hasSize(2);
 		GamePlayerEntity memberRow = players.stream().filter(p -> p.seat() == 0).findFirst().orElseThrow();
-		assertThat(memberRow.userId()).isEqualTo(42L);
+		assertThat(memberRow.userId()).isEqualTo(MEMBER_ID);
 		assertThat(memberRow.guestId()).isNull();
 		assertThat(memberRow.finalCash()).isEqualTo(1_000_000L);
 		assertThat(memberRow.finalAsset()).isEqualTo(2_000_000L);
