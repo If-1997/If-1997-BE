@@ -17,7 +17,6 @@ import com.if1997.domain.ledger.dto.response.OrderResponse;
  */
 class LedgerState {
 
-	private final String gameId;
 	private final Map<Integer, Portfolio> portfolios;
 	private final List<Trade> trades = new ArrayList<>();
 	/** 반영한 주문의 캐시된 응답. "자리:clientOrderId" 모양이라 다른 사람의 요청 ID와 겹치지 않는다 (F8-3). */
@@ -32,13 +31,8 @@ class LedgerState {
 	/** 공개 시점과 평가 완료 시점은 다르다. 평가 실패 시 같은 주차를 다시 처리할 수 있어야 한다. */
 	private int lastValuedWeek;
 
-	LedgerState(String gameId, Map<Integer, Portfolio> portfolios) {
-		this.gameId = gameId;
+	LedgerState(Map<Integer, Portfolio> portfolios) {
 		this.portfolios = portfolios;
-	}
-
-	String gameId() {
-		return gameId;
 	}
 
 	Portfolio portfolioOf(int seat) {

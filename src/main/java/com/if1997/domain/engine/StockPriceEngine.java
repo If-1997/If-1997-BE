@@ -20,6 +20,7 @@ import com.if1997.contract.model.BoomSector;
 import com.if1997.contract.model.Candle;
 import com.if1997.contract.model.CrisisSeverity;
 import com.if1997.contract.model.Direction;
+import com.if1997.contract.model.GameRules;
 import com.if1997.contract.model.GameScript;
 import com.if1997.contract.model.NewsEvent;
 import com.if1997.contract.model.NewsTarget;
@@ -47,8 +48,8 @@ import com.if1997.contract.model.Scenario;
 @Component
 public class StockPriceEngine implements GameScriptGenerator {
 
-	private static final int YEARS = 10;
-	private static final int WEEKS_PER_YEAR = 52;
+	private static final int YEARS = GameRules.TURNS;
+	private static final int WEEKS_PER_YEAR = GameRules.WEEKS_PER_TURN;
 	private static final int TOTAL_WEEKS = YEARS * WEEKS_PER_YEAR;
 	/** 이슈 #99에서 2→3으로 늘렸다. */
 	private static final int NEWS_PER_YEAR = 3;
@@ -78,7 +79,7 @@ public class StockPriceEngine implements GameScriptGenerator {
 	 * 부도 기준선(기준가의 10%)은 이슈 #81(뉴스·소문 강화 + 돌발 급등 추가) 밸런스 패치에서
 	 * 15%에서 다시 낮췄다 — 뉴스·소문·돌발 급등 충격이 전반적으로 커진 만큼 기준선도 같이
 	 * 재조정해야 해서, 이번 패치에 포함된 Python 시뮬레이션으로 같이 정했다. 4인 기준 5,000판
-	 * 실측 결과 한 턴 등락률 5/95퍼센타일 -36.0%/+69.4%, 10년 뒤 6개 균등분산 보유 최종 배율
+	 * 이전 6종목 구성의 실측 결과 한 턴 등락률 5/95퍼센타일 -36.0%/+69.4%, 10년 뒤 6개 균등분산 보유 최종 배율
 	 * 중앙값 1.77배, 원금 미만 15.98%, 부도 1개 이상 3.40%, 생성 실패 0건으로 시뮬레이션
 	 * 목표치와 거의 일치했다(PR 설명 참고). 주당 변동폭 상한·하한(±30%)은 이슈 #99(2차 밸런스
 	 * 패치, 회사 9개·변동성 상승·돌발 급락 추가)에서도 그대로 유지했다 — 평소엔 거의 걸리지

@@ -190,13 +190,13 @@ class ResultPersistenceListenerTest {
 	@Test
 	void 일시적_오류는_재시도_중_성공하면_그대로_저장된다() {
 		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
-		CountingWriter flaky = CountingWriter.failTransiently(ResultPersistenceListener.MAX_SAVE_ATTEMPTS - 1);
+		CountingWriter flaky = CountingWriter.failTransiently(ResultSaveRetry.MAX_SAVE_ATTEMPTS - 1);
 		listener = newListener(flaky);
 		listener.onGameStart(room, GAME_ID);
 
 		listener.onGameEnd(room, true);
 
-		assertThat(flaky.attempts()).isEqualTo(ResultPersistenceListener.MAX_SAVE_ATTEMPTS);
+		assertThat(flaky.attempts()).isEqualTo(ResultSaveRetry.MAX_SAVE_ATTEMPTS);
 		assertThat(flaky.succeeded()).isTrue();
 	}
 
@@ -209,7 +209,7 @@ class ResultPersistenceListenerTest {
 
 		listener.onGameEnd(room, true);
 
-		assertThat(alwaysFailing.attempts()).isEqualTo(ResultPersistenceListener.MAX_SAVE_ATTEMPTS);
+		assertThat(alwaysFailing.attempts()).isEqualTo(ResultSaveRetry.MAX_SAVE_ATTEMPTS);
 		assertThat(alwaysFailing.succeeded()).isFalse();
 	}
 
@@ -240,13 +240,13 @@ class ResultPersistenceListenerTest {
 	void 연결이_끊기는_장애도_제약_위반이_아니므로_재시도한다() {
 		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
 		CountingWriter connectionLost =
-				CountingWriter.failWithConnectionLost(ResultPersistenceListener.MAX_SAVE_ATTEMPTS - 1);
+				CountingWriter.failWithConnectionLost(ResultSaveRetry.MAX_SAVE_ATTEMPTS - 1);
 		listener = newListener(connectionLost);
 		listener.onGameStart(room, GAME_ID);
 
 		listener.onGameEnd(room, true);
 
-		assertThat(connectionLost.attempts()).isEqualTo(ResultPersistenceListener.MAX_SAVE_ATTEMPTS);
+		assertThat(connectionLost.attempts()).isEqualTo(ResultSaveRetry.MAX_SAVE_ATTEMPTS);
 		assertThat(connectionLost.succeeded()).isTrue();
 	}
 
@@ -277,13 +277,13 @@ class ResultPersistenceListenerTest {
 	void 커넥션을_못_얻는_오류도_재시도_대상이다() {
 		TestRoom room = TestRoom.withSeats(GameMode.MULTI, 0, 1);
 		CountingWriter cannotConnect =
-				CountingWriter.failWithCannotCreateTransaction(ResultPersistenceListener.MAX_SAVE_ATTEMPTS - 1);
+				CountingWriter.failWithCannotCreateTransaction(ResultSaveRetry.MAX_SAVE_ATTEMPTS - 1);
 		listener = newListener(cannotConnect);
 		listener.onGameStart(room, GAME_ID);
 
 		listener.onGameEnd(room, true);
 
-		assertThat(cannotConnect.attempts()).isEqualTo(ResultPersistenceListener.MAX_SAVE_ATTEMPTS);
+		assertThat(cannotConnect.attempts()).isEqualTo(ResultSaveRetry.MAX_SAVE_ATTEMPTS);
 		assertThat(cannotConnect.succeeded()).isTrue();
 	}
 

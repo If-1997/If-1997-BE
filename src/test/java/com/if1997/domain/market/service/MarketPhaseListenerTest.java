@@ -275,15 +275,15 @@ class MarketPhaseListenerTest {
 				Map.of(), Map.of(), Map.of(),
 				Map.of("TAESAN", WEEKS_PER_TURN + 1)); // 2턴 1주차에 부도
 		MarketState state = new MarketState(1L, script, List.of(0, 1));
-		MarketPhaseListener listener = listener();
+		MarketNews news = new MarketNews(contentService, new ScenarioConfig());
 		NewsEvent companyNews = new NewsEvent(NewsTarget.COMPANY, "TAESAN", Direction.UP, 2);
 
-		assertThat(listener.isAlreadyDefaulted(state, companyNews, 1)).isFalse();
-		assertThat(listener.isAlreadyDefaulted(state, companyNews, 2)).isFalse();
-		assertThat(listener.isAlreadyDefaulted(state, companyNews, 3)).isTrue();
+		assertThat(news.isAlreadyDefaulted(state, companyNews, 1)).isFalse();
+		assertThat(news.isAlreadyDefaulted(state, companyNews, 2)).isFalse();
+		assertThat(news.isAlreadyDefaulted(state, companyNews, 3)).isTrue();
 
 		NewsEvent sectorNews = new NewsEvent(NewsTarget.SECTOR, "DOMESTIC", Direction.UP, 2);
-		assertThat(listener.isAlreadyDefaulted(state, sectorNews, 3))
+		assertThat(news.isAlreadyDefaulted(state, sectorNews, 3))
 				.as("SECTOR 뉴스는 특정 회사를 콕 집지 않으니 그대로 둔다")
 				.isFalse();
 	}
@@ -291,14 +291,14 @@ class MarketPhaseListenerTest {
 	@Test
 	@DisplayName("asMarketNews는 target만 MARKET으로 바꾸고, 방향은 원래 값과 무관하게 그 해 실제 거시 성장률 부호로 새로 정한다 (이슈 #60 리뷰 반영)")
 	void asMarketNewsRecomputesDirectionFromThatYearsMarketGrowth() {
-		MarketPhaseListener listener = listener();
+		MarketNews news = new MarketNews(contentService, new ScenarioConfig());
 		// 위기 STRONG + 회복 SLOW(recoveryYear=7)는 1턴이 위기 최저점이라 그 해 실제 거시 성장률이 음수다.
 		Scenario crisisScenario = new Scenario(CrisisSeverity.STRONG, RecoverySpeed.SLOW, BoomSector.DOMESTIC);
 		GameScript script = new GameScript(crisisScenario, Map.of(), Map.of(), Map.of(), Map.of());
 
 		// 원래 COMPANY 뉴스는 "뜨는 업종과 같아서" UP으로 뽑혔다고 해도, 1턴의 실제 흐름은 음수라 DOWN으로 바뀌어야 한다.
 		NewsEvent companyNewsDuringCrisis = new NewsEvent(NewsTarget.COMPANY, "TAESAN", Direction.UP, 3);
-		NewsEvent convertedDuringCrisis = listener.asMarketNews(companyNewsDuringCrisis, script, 1);
+		NewsEvent convertedDuringCrisis = news.asMarketNews(companyNewsDuringCrisis, script, 1);
 		assertThat(convertedDuringCrisis.target()).isEqualTo(NewsTarget.MARKET);
 		assertThat(convertedDuringCrisis.targetId()).isNull();
 		assertThat(convertedDuringCrisis.direction()).isEqualTo(Direction.DOWN);
@@ -306,7 +306,7 @@ class MarketPhaseListenerTest {
 
 		// 회복(recoveryYear=7) 이후인 10턴은 거시 성장률이 항상 양수다 — 원래 DOWN이었어도 UP으로 바뀌어야 한다.
 		NewsEvent companyNewsAfterRecovery = new NewsEvent(NewsTarget.COMPANY, "TAESAN", Direction.DOWN, 1);
-		NewsEvent convertedAfterRecovery = listener.asMarketNews(companyNewsAfterRecovery, script, 10);
+		NewsEvent convertedAfterRecovery = news.asMarketNews(companyNewsAfterRecovery, script, 10);
 		assertThat(convertedAfterRecovery.direction()).isEqualTo(Direction.UP);
 		assertThat(convertedAfterRecovery.strength()).isEqualTo(1);
 	}
@@ -477,9 +477,9 @@ class MarketPhaseListenerTest {
 		List<MarketContent.News> candidates = List.of(first, second);
 		Set<String> usedIds = new HashSet<>();
 
-		MarketContent.News pickedFirst = MarketPhaseListener.pickUnused(candidates, usedIds, 1, "같은 키", "같은 키");
+		MarketContent.News pickedFirst = MarketNews.pickUnused(candidates, usedIds, 1, "같은 키", "같은 키");
 		usedIds.add(pickedFirst.id());
-		MarketContent.News pickedSecond = MarketPhaseListener.pickUnused(candidates, usedIds, 1, "같은 키", "같은 키");
+		MarketContent.News pickedSecond = MarketNews.pickUnused(candidates, usedIds, 1, "같은 키", "같은 키");
 
 		assertThat(pickedSecond.id()).isNotEqualTo(pickedFirst.id());
 	}
@@ -489,8 +489,8 @@ class MarketPhaseListenerTest {
 	void pickIsDeterministicForTheSameKey() {
 		List<String> candidates = List.of("a", "b", "c", "d", "e");
 
-		String first = MarketPhaseListener.pick(candidates, 3, "TAESAN", Direction.UP);
-		String second = MarketPhaseListener.pick(candidates, 3, "TAESAN", Direction.UP);
+		String first = MarketNews.pick(candidates, 3, "TAESAN", Direction.UP);
+		String second = MarketNews.pick(candidates, 3, "TAESAN", Direction.UP);
 
 		assertThat(first).isEqualTo(second);
 	}

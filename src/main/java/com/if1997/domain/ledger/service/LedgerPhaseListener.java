@@ -61,13 +61,11 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 
 	private static final Logger log = LoggerFactory.getLogger(LedgerPhaseListener.class);
 
-	/** 초기 자산: 현금 1,000만 원, 주식 없음 (기획 의도 "초기 자산"). */
+	/** 초기 현금은 GameRules와 공유하며 주식 없이 시작한다. */
 	static final long STARTING_CASH = com.if1997.contract.model.GameRules.STARTING_CASH;
 	/** 한 판의 긴급 매도 횟수 (PRD). */
 	static final int EMERGENCY_SELLS_PER_GAME = 3;
 	static final String SNAPSHOT_KEY = "ledger";
-	/** 수수료율 0.1% ({@link #feeFor}에서 씀). */
-	private static final long FEE_DIVISOR = 1000L;
 
 	private final MarketView marketView;
 	private final CompanyCatalog companyCatalog;
@@ -103,7 +101,7 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 		for (Seat seat : room.seats()) {
 			portfolios.put(seat.seat(), new Portfolio(STARTING_CASH, Map.of(), EMERGENCY_SELLS_PER_GAME));
 		}
-		statesByRoomId.put(room.roomId(), new LedgerState(gameId, portfolios));
+		statesByRoomId.put(room.roomId(), new LedgerState(portfolios));
 	}
 
 	@Override
@@ -238,9 +236,9 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 				throw new ApiException(ErrorCode.COMPANY_DEFAULTED);
 			}
 			long price = marketView.tradePrice(room.roomId(), companyCode, turn);
-			long fee = feeFor(price, quantity);
+			long fee = TradeSettlement.feeFor(price, quantity);
 			Portfolio before = state.portfolioOf(seat);
-			Portfolio after = execute(before, companyCode, side, quantity, price, fee);
+			Portfolio after = TradeSettlement.execute(before, companyCode, side, quantity, price, fee);
 			state.updatePortfolio(seat, after);
 			Instant now = Instant.now(clock);
 			state.addTrade(new Trade(seat, turn, null, companyCode, side, Math.toIntExact(quantity), price, fee,
@@ -286,8 +284,8 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 				throw new ApiException(ErrorCode.NO_EMERGENCY_SELL_LEFT);
 			}
 			long price = marketView.revealedClose(room.roomId(), companyCode, turn, week);
-			long fee = feeFor(price, owned);
-			Portfolio sold = execute(before, companyCode, Side.SELL, owned, price, fee);
+			long fee = TradeSettlement.feeFor(price, owned);
+			Portfolio sold = TradeSettlement.execute(before, companyCode, Side.SELL, owned, price, fee);
 			Portfolio after = new Portfolio(sold.cash(), sold.holdings(), sold.emergencySellsLeft() - 1);
 			state.updatePortfolio(seat, after);
 			Instant now = Instant.now(clock);
@@ -339,39 +337,6 @@ public class LedgerPhaseListener implements PhaseListener, LedgerView, SnapshotP
 			total = Math.addExact(total, value);
 		}
 		return total;
-	}
-
-	/** quantity는 항상 int 범위로 안전하게 좁혀진다 — placeOrder가 부르면 OrderController.validate가 이미
-	 * 1~Integer.MAX_VALUE로 확인한 클라이언트 입력이고, emergencySell이 부르면 서버가 들고 있는 보유 수량
-	 * (owned, 이미 int이고 0보다 큼을 emergencySell에서 먼저 확인)이라 둘 다 따로 검증이 필요 없다. */
-	private Portfolio execute(Portfolio before, String companyCode, Side side, long quantity, long price, long fee) {
-		Map<String, Integer> holdings = new HashMap<>(before.holdings());
-		int intQuantity = Math.toIntExact(quantity);
-		if (side == Side.BUY) {
-			long cost = Math.addExact(Math.multiplyExact(price, quantity), fee);
-			if (cost > before.cash()) {
-				throw new ApiException(ErrorCode.INSUFFICIENT_CASH);
-			}
-			holdings.merge(companyCode, intQuantity, Integer::sum);
-			return new Portfolio(Math.subtractExact(before.cash(), cost), holdings, before.emergencySellsLeft());
-		}
-		int owned = holdings.getOrDefault(companyCode, 0);
-		if (intQuantity > owned) {
-			throw new ApiException(ErrorCode.INSUFFICIENT_SHARES);
-		}
-		long proceeds = Math.subtractExact(Math.multiplyExact(price, quantity), fee);
-		if (owned == intQuantity) {
-			holdings.remove(companyCode);
-		} else {
-			holdings.put(companyCode, owned - intQuantity);
-		}
-		return new Portfolio(Math.addExact(before.cash(), proceeds), holdings, before.emergencySellsLeft());
-	}
-
-	/** 수수료율 0.1%를 부동소수점 없이 올림 나눗셈으로 계산한다 (AGENTS.md 절대 규칙 1). placeOrder와
-	 * emergencySell이 같은 규칙을 쓰므로 한곳에 모아 둔다. */
-	private long feeFor(long price, long quantity) {
-		return Math.ceilDiv(Math.multiplyExact(price, quantity), FEE_DIVISOR);
 	}
 
 	private void requireKnownCompany(String companyCode) {

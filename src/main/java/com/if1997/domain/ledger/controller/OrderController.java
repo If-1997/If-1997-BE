@@ -67,26 +67,23 @@ public class OrderController {
 		return ledgerPhaseListener.viewPortfolio(currentPrincipalProvider.current(), gameId);
 	}
 
-	private void validate(EmergencySellRequest request) {
-		if (request.clientOrderId() == null || request.clientOrderId().isBlank()
-				|| request.clientOrderId().length() > MAX_CLIENT_ORDER_ID_LENGTH) {
+	private void validateOrderKeys(String clientOrderId, String companyCode) {
+		if (clientOrderId == null || clientOrderId.isBlank()
+				|| clientOrderId.length() > MAX_CLIENT_ORDER_ID_LENGTH) {
 			throw new ApiException(ErrorCode.INVALID_REQUEST,
 					"clientOrderId는 1~" + MAX_CLIENT_ORDER_ID_LENGTH + "자여야 합니다.");
 		}
-		if (request.companyCode() == null || request.companyCode().isBlank()) {
+		if (companyCode == null || companyCode.isBlank()) {
 			throw new ApiException(ErrorCode.INVALID_REQUEST, "companyCode가 필요합니다.");
 		}
 	}
 
+	private void validate(EmergencySellRequest request) {
+		validateOrderKeys(request.clientOrderId(), request.companyCode());
+	}
+
 	private void validate(PlaceOrderRequest request) {
-		if (request.clientOrderId() == null || request.clientOrderId().isBlank()
-				|| request.clientOrderId().length() > MAX_CLIENT_ORDER_ID_LENGTH) {
-			throw new ApiException(ErrorCode.INVALID_REQUEST,
-					"clientOrderId는 1~" + MAX_CLIENT_ORDER_ID_LENGTH + "자여야 합니다.");
-		}
-		if (request.companyCode() == null || request.companyCode().isBlank()) {
-			throw new ApiException(ErrorCode.INVALID_REQUEST, "companyCode가 필요합니다.");
-		}
+		validateOrderKeys(request.clientOrderId(), request.companyCode());
 		if (request.side() == null) {
 			throw new ApiException(ErrorCode.INVALID_REQUEST, "side가 필요합니다.");
 		}
