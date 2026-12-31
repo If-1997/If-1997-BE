@@ -52,6 +52,7 @@ public class RoomService implements RoomLifecycle {
 	 * 나갔다가 돌아와 이어서 할 수 있게 길게 둔다. 인증 쿠키도 같은 기준(마지막 게임 활동 뒤 24시간)으로 남는다.
 	 */
 	public static final Duration SINGLE_IDLE_TIMEOUT = Duration.ofHours(24);
+	public static final Duration FINISHED_RETENTION = Duration.ofHours(24);
 	static final String ABANDON_SINGLE_ONLY_MESSAGE = "혼자 하기 방만 포기할 수 있습니다.";
 
 	private final RoomRegistry roomRegistry;
@@ -131,7 +132,7 @@ public class RoomService implements RoomLifecycle {
 	 * 초대 코드로 방에 들어가 자리를 받는다 (F3-2). 코드는 대소문자를 바꾸지 않고 그대로 비교한다.
 	 * 이미 이 방에 있으면 그 자리를 그대로 돌려주고 PLAYER_JOINED는 다시 보내지 않는다.
 	 *
-	 * 정원 제한과 "한 사람은 방 하나" 확인을 모두 방 락 안에서 한다. 그래서 같은 사람이 같은 방에
+	 * 정원 제한과 "한 사람은 모드마다 방 하나" 확인을 모두 방 락 안에서 한다. 그래서 같은 사람이 같은 방에
 	 * 동시에 들어와도 먼저 락을 잡은 요청이 자리를 만든 뒤에 나머지가 그 자리를 찾는다.
 	 * PLAYER_JOINED도 락 안에서 보내, 이벤트 순서가 자리가 바뀐 순서와 같게 한다.
 	 */
@@ -296,32 +297,47 @@ public class RoomService implements RoomLifecycle {
 	/**
 	 * 게임이 끝난 방으로 표시하고 참가자 모두의 방 배정을 푼다 (F4-2). withLock 안에서 부른다.
 	 * 게임 중에는 나가기가 자리를 비우지 않으므로, 여기서 풀지 않으면 끝난 뒤에도 새 방을 만들거나 들어갈 수 없다.
-	 * 자리는 그대로 두어 끝난 방에서도 누가 몇 번 자리였는지 알 수 있게 한다. 끝난 방의 나가기는 아무것도 바꾸지 않는다.
+	 * 멀티는 결산에 참가자 정보가 있으므로 방을 바로 닫는다. 싱글은 기존 보관 기한을 유지한다.
 	 */
 	@Override
-	public void finishGame(RoomContext context) {
+	public void finishGame(RoomContext context, Runnable settle) {
 		Room room = registeredRoom(context);
-		room.markFinished();
+		room.markFinished(clock.instant());
 		roomRegistry.deactivate(room);
+		releaseSeats(room);
+		try {
+			settle.run();
+		} finally {
+			if (room.mode() == GameMode.MULTI) {
+				closeRoom(room);
+			}
+		}
+	}
+
+	private void releaseSeats(Room room) {
 		for (Seat seat : room.seats()) {
 			roomRegistry.releaseMember(seat.principal().identityKey(), room.mode(), room.roomId());
 		}
 	}
 
-	/**
-	 * 마지막 입력 뒤 24시간이 지난 혼자 하기 방을 정리하고, 정리한 방 수를 돌려준다 (F3-4).
-	 * 방마다 락 안에서 조건을 다시 확인하므로, 훑는 사이에 들어온 입력이 있으면 그 방은 남긴다.
-	 * 화면을 켜 둔 플레이어가 알 수 있도록, 정리한 뒤 ROOM_CLOSED(reason=IDLE)를 보낸다.
-	 * 정리된 판은 기록을 남기지 않는다 (games에 저장하지 않음).
-	 * 한 방을 정리하다 실패해도 다른 방은 계속 정리한다.
-	 */
-	public int closeIdleSingleRooms() {
+	/** 싱글 방치는 마지막 입력, 종료된 싱글은 종료 시각부터 센다. 만료 판정과 정리는 같은 락에서 한다. */
+	public int closeExpiredRooms() {
 		Instant now = clock.instant();
 		int closed = 0;
 		for (Room room : roomRegistry.findAll()) {
 			try {
 				boolean closedNow = room.withLock(() -> {
-					if (room.isClosed() || !room.isIdleSingle(now, SINGLE_IDLE_TIMEOUT)) {
+					if (room.isClosed()) {
+						return false;
+					}
+					if (room.isFinished()) {
+						if (!room.hasExpiredResult(now, FINISHED_RETENTION)) {
+							return false;
+						}
+						closeRoom(room);
+						return true;
+					}
+					if (!room.isIdleSingle(now, SINGLE_IDLE_TIMEOUT)) {
 						return false;
 					}
 					closeRoom(room);
@@ -333,7 +349,7 @@ public class RoomService implements RoomLifecycle {
 				}
 			} catch (RuntimeException e) {
 				registry.counter("room.cleanup.failed").increment();
-				log.warn("방치된 방 정리 실패: roomId={}", room.roomId(), e);
+				log.warn("만료된 방 정리 실패: roomId={}", room.roomId(), e);
 			}
 		}
 		return closed;
@@ -351,14 +367,14 @@ public class RoomService implements RoomLifecycle {
 	/**
 	 * 방을 닫고, 아직 앉아 있는 사람의 방 배정을 풀고, 레지스트리에서 지운다.
 	 * 닫기를 먼저 해서, 락을 기다리던 요청이 지워진 방을 바꾸지 못하게 한다.
-	 * 지금 이 경로를 타는 것은 대기실의 마지막 퇴장과 혼자 하기 방치 정리·포기뿐이고, 모두 games를 저장하지 않는다.
+	 * 정상 종료된 멀티는 즉시, 싱글은 보관 기한이 지난 뒤 닫는다. 저장된 경기 기록은 유지한다.
 	 * 마지막으로 RoomCloseListener(게임 루프)에 알려, 게임 중인 방이면 타이머를 멈추고 게임을 끝내게 한다.
 	 * 받는 쪽이 실패해도 방은 이미 정리됐으므로 로그만 남긴다.
 	 */
 	private void closeRoom(Room room) {
 		room.close();
-		for (Seat seat : room.seats()) {
-			roomRegistry.releaseMember(seat.principal().identityKey(), room.mode(), room.roomId());
+		if (!room.isFinished()) {
+			releaseSeats(room);
 		}
 		roomRegistry.remove(room);
 		for (RoomCloseListener listener : closeListeners.get()) {

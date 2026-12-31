@@ -70,7 +70,7 @@ public class RoomRegistry implements RoomAccess {
 		deactivate(room);
 	}
 
-	/** 정상 종료와 방 삭제 양쪽에서 호출한다. 종료된 방의 결과 조회는 roomId로 유지한다. */
+	/** 정상 종료와 방 삭제 양쪽에서 호출한다. 멀티 결산 조회에는 방 배정과 초대 코드가 필요 없다. */
 	void deactivate(Room room) {
 		activeRoomIds.remove(room.roomId());
 		if (room.inviteCode() != null) {

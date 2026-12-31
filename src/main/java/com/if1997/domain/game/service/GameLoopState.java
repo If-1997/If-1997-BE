@@ -7,7 +7,6 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import com.if1997.contract.model.Phase;
-import com.if1997.domain.game.timer.GameTimer;
 import com.if1997.global.exception.ApiException;
 import com.if1997.global.exception.ErrorCode;
 
@@ -28,7 +27,7 @@ class GameLoopState {
 	private final TreeSet<Integer> readySeats = new TreeSet<>();
 	/** 반영한 준비 완료 요청. "자리:requestId" 모양이라 다른 사람의 요청 ID와 겹치지 않는다. */
 	private final Set<String> processedReadyRequestIds = new HashSet<>();
-	private GameTimer.Scheduled scheduledTask;
+	final PhaseSchedule.Pending pending = new PhaseSchedule.Pending();
 	private boolean finished;
 	private int speed = 1;
 	private int lastWeek;
@@ -44,7 +43,7 @@ class GameLoopState {
 
 	/** 새 단계에 들어간다. 걸려 있던 예약을 취소하고 준비 완료를 비운다. 올린 phaseVersion을 돌려준다. */
 	long enter(int turn, Phase phase, Instant startedAt, Instant endsAt) {
-		cancelScheduled();
+		pending.cancel();
 		this.turn = turn;
 		this.phase = phase;
 		this.phaseStartedAt = startedAt;
@@ -57,20 +56,8 @@ class GameLoopState {
 		return ++phaseVersion;
 	}
 
-	void schedule(GameTimer.Scheduled task) {
-		cancelScheduled();
-		this.scheduledTask = task;
-	}
-
-	void cancelScheduled() {
-		if (scheduledTask != null) {
-			scheduledTask.cancel();
-			scheduledTask = null;
-		}
-	}
-
 	void finish() {
-		cancelScheduled();
+		pending.cancel();
 		finished = true;
 	}
 
@@ -177,7 +164,7 @@ class GameLoopState {
 
 	/** 단계는 유지하고 예약만 교체한다. 이미 실행 대기 중인 콜백은 이전 버전으로 거른다. */
 	long rescale(int multiplier, Instant start, Instant end) {
-		cancelScheduled();
+		pending.cancel();
 		speed = multiplier;
 		phaseStartedAt = start;
 		phaseEndsAt = end;

@@ -69,9 +69,8 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	private final GameRegistry gameRegistry;
 	private final RoomBroadcaster roomBroadcaster;
 	private final List<PhaseListener> listeners;
-	private final GameTimer timer;
+	private final PhaseSchedule schedule;
 	private final Clock clock;
-	private final GameLoopProperties properties;
 	private final MeterRegistry registry;
 
 	@Autowired
@@ -98,9 +97,8 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		this.gameRegistry = gameRegistry;
 		this.roomBroadcaster = roomBroadcaster;
 		this.listeners = PhaseListenerSorter.sorted(listeners);
-		this.timer = timer;
+		this.schedule = new PhaseSchedule(timer, properties);
 		this.clock = clock;
-		this.properties = properties;
 		this.registry = registry;
 		// 0으로 미리 등록해 둔다 — 안 그러면 첫 발생이 Prometheus increase()에 안 잡힌다(AI 리뷰 지적).
 		registry.counter("game.playback.tick.retry", "outcome", "retried");
@@ -274,7 +272,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 			room.recordActivity(now);
 			Instant start = state.phaseStartedAt();
 			Instant end = null;
-			Duration base = durationOf(state.phase(), room.mode());
+			Duration base = schedule.durationOf(state.phase(), room.mode());
 			if (base != null) {
 				// 만료 직후 타이머가 방 락을 기다리는 경우에도 끝난 시간을 되돌리지 않는다.
 				Instant cursor = now.isAfter(state.phaseEndsAt()) ? state.phaseEndsAt() : now;
@@ -286,7 +284,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 			if (state.phase() == Phase.PLAYBACK) {
 				scheduleTick(game, version, state.nextWeek());
 			} else if (end != null) {
-				state.schedule(timer.schedule(end, () -> onPhaseTimer(game, version)));
+				schedule.at(state, end, () -> onPhaseTimer(game, version));
 			}
 			notifyRoom(roomBroadcaster, room.roomId(), GameEvents.SPEED_CHANGED,
 					new SpeedChangedPayload(speed, end == null ? null : end.toEpochMilli()), registry);
@@ -317,7 +315,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		RoomAccess.View room = game.room();
 		GameLoopState state = game.state();
 		Instant now = clock.instant();
-		Duration duration = durationOf(phase, room.mode());
+		Duration duration = schedule.durationOf(phase, room.mode());
 		Instant endsAt = duration == null ? null : now.plus(duration.dividedBy(state.speed()));
 		long version = state.enter(turn, phase, now, endsAt);
 
@@ -328,17 +326,8 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		if (phase == Phase.PLAYBACK) {
 			scheduleTick(game, version, 1);
 		} else if (endsAt != null) {
-			state.schedule(timer.schedule(endsAt, () -> onPhaseTimer(game, version)));
+			schedule.at(state, endsAt, () -> onPhaseTimer(game, version));
 		}
-	}
-
-	/** 혼자 하기의 뉴스와 매매에는 타이머가 없다. */
-	private Duration durationOf(Phase phase, GameMode mode) {
-		return switch (phase) {
-			case NEWS -> mode == GameMode.SINGLE ? null : properties.newsDuration();
-			case TRADING -> mode == GameMode.SINGLE ? null : properties.tradingDuration();
-			case PLAYBACK -> properties.playbackDuration();
-		};
 	}
 
 	/**
@@ -362,10 +351,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	 */
 	private void scheduleTick(ActiveGame game, long version, int week) {
 		GameLoopState state = game.state();
-		Instant at = state.phaseStartedAt()
-				.plus(properties.playbackDuration().dividedBy(state.speed())
-						.multipliedBy(week).dividedBy(GameRules.WEEKS_PER_TURN));
-		state.schedule(timer.schedule(state.nextTickAt(at), () -> onPlaybackTick(game, version, week)));
+		schedule.tick(state, week, () -> onPlaybackTick(game, version, week));
 	}
 
 	/**
@@ -425,7 +411,7 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 	}
 
 	/**
-	 * 게임 중인 방이 정리됐다 (지금은 혼자 하기 24시간 방치 정리와 포기뿐). RoomLifecycle가 방 락 안에서 부른다.
+	 * 게임 중인 방이 정리됐다 (방치, 포기, 재생 실패, 멀티 정상 종료 또는 싱글 보관 만료). RoomLifecycle가 방 락 안에서 부른다.
 	 * 걸린 타이머를 취소하고 게임을 지운 뒤 onGameEnd(room, true)를 6 → 8 → 9 → 10a 순서로 부른다.
 	 * 리스너가 방별 상태를 정리할 수 있게 하려는 것이고, 방치 정리되거나 포기한 혼자 하기 판은 10a가 저장하지 않는다 (PRD).
 	 * 이미 끝난 게임이거나 게임이 없는 방(대기실)이면 게임만 지우고 onGameEnd는 부르지 않는다.
@@ -443,12 +429,12 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 		});
 	}
 
-	/** 10턴째 지켜보기가 끝났다. 방을 FINISHED로 바꾸고 참가자의 방 배정을 푼 뒤 onGameEnd를 부른다. */
+	/** 10턴째 지켜보기가 끝났다. 방을 닫기 전에 결산 알림을 보내고 DB 저장에 필요한 값을 확보한다. */
 	private void finish(ActiveGame game) {
 		RoomAccess.View room = game.room();
 		game.state().finish();
-		roomService.finishGame(room);
-		callListeners("onGameEnd", room.roomId(), game.gameId(), listener -> listener.onGameEnd(room, false));
+		roomService.finishGame(room, () -> callListeners("onGameEnd", room.roomId(), game.gameId(),
+				listener -> listener.onGameEnd(room, false)));
 	}
 
 	/**
@@ -527,10 +513,5 @@ public class GameLoopService implements RoomCloseListener, SnapshotPart {
 							endsAt == null ? null : endsAt.toEpochMilli(), state.readySeats(), state.speed());
 				})
 				.orElse(null);
-	}
-
-	/** 테스트용. 돌려받은 상태는 방 락 안에서 읽는다. */
-	GameLoopState stateOf(String gameId) {
-		return gameRegistry.findById(gameId).map(ActiveGame::state).orElse(null);
 	}
 }

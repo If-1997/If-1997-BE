@@ -33,6 +33,7 @@ import com.if1997.domain.ledger.service.LedgerPhaseListener;
 import com.if1997.domain.market.dto.response.MarketSnapshot;
 import com.if1997.domain.market.service.CompanyService;
 import com.if1997.domain.market.service.MarketPhaseListener;
+import com.if1997.domain.ranking.controller.ResultController;
 import com.if1997.domain.ranking.service.GameResultStore;
 import com.if1997.domain.ranking.service.RankingService;
 import com.if1997.domain.room.invite.RandomInviteCodeGenerator;
@@ -75,7 +76,7 @@ class SnapshotStateIntegrationTest {
 	private final LedgerPhaseListener ledgerPhaseListener =
 			new LedgerPhaseListener(marketPhaseListener, new CompanyService(new ObjectMapper()), gameRegistry, clock,
 					broadcaster, new SimpleMeterRegistry());
-	private final GameResultStore results = new GameResultStore();
+	private final GameResultStore results = new GameResultStore(clock);
 	private final RankingService rankingService =
 			new RankingService(marketPhaseListener, ledgerPhaseListener, broadcaster, results, new SimpleMeterRegistry());
 	private final ChatService chatService = new ChatService(roomRegistry, broadcaster, clock, new SimpleMeterRegistry());
@@ -92,10 +93,84 @@ class SnapshotStateIntegrationTest {
 	{
 		closeListeners.add(gameLoopService);
 		closeListeners.add(chatService);
+		closeListeners.add(results);
 	}
 
 	private static Principal guest(String id) {
 		return new Principal(PrincipalType.GUEST, id, "손님" + id);
+	}
+
+	@Test
+	@DisplayName("멀티는 종료 즉시 방과 채팅을 비우고 참가자 결산만 정확히 30분간 제공한다")
+	void closesMultiplayerImmediatelyAndExpiresResultsAfterThirtyMinutes() {
+		var host = GameLoopFixture.host();
+		var player = guest("1");
+		var mine = new ResultController(results, () -> host);
+		var theirs = new ResultController(results, () -> player);
+		var stranger = new ResultController(results, () -> guest("other"));
+		for (int i = 0; i < 3; i++) {
+			Room room = roomService.createRoom(host, GameMode.MULTI, 2);
+			roomService.joinByInviteCode(player, room.inviteCode());
+			GameLoopFixture.readyAll(room);
+			String id = gameLoopService.start(host, room.roomId());
+			chatService.send(host, room.roomId(), "안녕");
+			timer.advance(Duration.ofMinutes(15).minusMillis(1));
+			assertThat(roomRegistry.findById(room.roomId())).contains(room);
+			assertThat(results.result(id)).isEmpty();
+
+			timer.advance(Duration.ofMillis(1));
+			assertThat(roomRegistry.findById(room.roomId())).isEmpty();
+			assertThat(roomRegistry.findByInviteCode(room.inviteCode())).isEmpty();
+			assertThat(gameRegistry.findById(id)).isEmpty();
+			assertThat(gameRegistry.gameIdOfRoom(room.roomId())).isEmpty();
+			assertThat(chatService.snapshotFor(room.roomId(), 0)).isEqualTo(List.of());
+			assertThatThrownBy(() -> gameStateService.stateOf(host, id))
+					.extracting(e -> ((ApiException) e).errorCode()).isEqualTo(ErrorCode.GAME_NOT_FOUND);
+			assertThat(mine.result(id).rankings()).hasSize(2);
+			assertThat(mine.result(id).rumors()).isNotEmpty().allMatch(r -> r.seat() == 0);
+			assertThat(theirs.result(id).rumors()).isNotEmpty().allMatch(r -> r.seat() == 1);
+			assertThatThrownBy(() -> stranger.result(id))
+					.extracting(e -> ((ApiException) e).errorCode()).isEqualTo(ErrorCode.NOT_IN_GAME);
+
+			clock.advance(Duration.ofMinutes(30).minusSeconds(1));
+			results.evictExpiredResults();
+			assertThat(mine.result(id).gameId()).isEqualTo(id);
+			clock.advance(Duration.ofSeconds(1));
+			assertThatThrownBy(() -> mine.result(id))
+					.extracting(e -> ((ApiException) e).errorCode()).isEqualTo(ErrorCode.GAME_NOT_FOUND);
+			assertThat(roomService.closeExpiredRooms()).isZero();
+		}
+	}
+
+	@Test
+	@DisplayName("조회하지 않은 멀티 결산의 만료는 다음 판과 싱글의 24시간 보관에 영향을 주지 않는다")
+	void evictsOnlyExpiredMultiplayerResults() {
+		var host = GameLoopFixture.host();
+		Room solo = roomService.createRoom(host, GameMode.SINGLE);
+		String singleId = gameLoopService.start(host, solo.roomId());
+		for (int turn = 1; turn <= GameRules.TURNS; turn++) {
+			gameLoopService.ready(host, singleId, "ready-" + turn, turn, true);
+			timer.advance(PROPERTIES.playbackDuration());
+		}
+		assertThat(results.result(singleId)).isPresent();
+		var ids = new ArrayList<String>();
+		for (int i = 0; i < 2; i++) {
+			Room room = roomService.createRoom(host, GameMode.MULTI, 2);
+			roomService.joinByInviteCode(guest("1"), room.inviteCode());
+			GameLoopFixture.readyAll(room);
+			ids.add(gameLoopService.start(host, room.roomId()));
+			timer.advance(Duration.ofMinutes(15));
+		}
+		Room next = roomService.createRoom(host, GameMode.MULTI, 2);
+		clock.advance(Duration.ofMinutes(15));
+		results.evictExpiredResults();
+		assertThat(results.result(ids.getFirst())).isEmpty();
+		assertThat(results.result(ids.getLast())).isPresent();
+		assertThat(results.result(singleId)).isPresent();
+		clock.advance(Duration.ofHours(24).minusMinutes(45));
+		assertThat(roomService.closeExpiredRooms()).isOne();
+		assertThat(results.result(singleId)).isEmpty();
+		assertThat(roomRegistry.roomIdOfMember(host.identityKey(), GameMode.MULTI)).contains(next.roomId());
 	}
 
 	@Test
@@ -182,7 +257,8 @@ class SnapshotStateIntegrationTest {
 	}
 
 	@Test
-	void 함께_하기_한_판을_마쳐도_혼자_하기_3턴의_주식과_현금_거래내역이_그대로다() {
+	@DisplayName("멀티 종료와 결산 만료 후에도 진행 중인 싱글의 주식과 현금, 거래 내역을 유지한다")
+	void preservesSingleStateAfterMultiplayerResultExpires() {
 		var player = GameLoopFixture.host();
 		var single = roomService.createRoom(player, GameMode.SINGLE);
 		var soloId = gameLoopService.start(player, single.roomId());
@@ -202,8 +278,10 @@ class SnapshotStateIntegrationTest {
 		timer.advance(PROPERTIES.newsDuration());
 		ledgerPhaseListener.placeOrder(player, multiId, "trade", "NEULBOM", com.if1997.contract.model.Side.BUY, 2);
 		assertThat(ledgerPhaseListener.portfolio(multi.roomId(), 0).holdings()).containsEntry("NEULBOM", 2);
-		timer.advance(Duration.ofHours(1));
+		timer.advance(Duration.ofMinutes(15).minus(PROPERTIES.newsDuration()));
 		assertThat(results.result(multiId)).isPresent();
+		timer.advance(Duration.ofMinutes(30));
+		assertThat(results.result(multiId)).isEmpty();
 		assertThat(roomRegistry.roomIdOfMember(player.identityKey(), GameMode.MULTI)).isEmpty();
 		assertThat(roomRegistry.roomIdOfMember(player.identityKey(), GameMode.SINGLE)).contains(single.roomId());
 		var after = gameStateService.stateOf(player, soloId);

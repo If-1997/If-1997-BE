@@ -59,6 +59,10 @@ public class GameStateService {
 		RoomContext room = gameRoomLookup.roomOf(gameId)
 				.orElseThrow(() -> new ApiException(ErrorCode.GAME_NOT_FOUND));
 		return room.withLock(() -> {
+			// 방 조회 후 락을 기다리는 동안 종료된 멀티의 빈 스냅샷을 반환하지 않는다.
+			if (gameRoomLookup.roomOf(gameId).isEmpty()) {
+				throw new ApiException(ErrorCode.GAME_NOT_FOUND);
+			}
 			int seat = seatOf(room, requester);
 			String roomId = room.roomId();
 			return new GameStateResponse(
