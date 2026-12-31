@@ -1,6 +1,6 @@
 # 협업 규칙 (CONVENTIONS)
 
-> 공통 문서 · 최종 수정 2026-12-11
+> 공통 문서 · 두 저장소에서 같은 내용으로 관리
 > FE·BE 레포에 **똑같은 내용**으로 둡니다. 수정은 두 레포에 짝 PR로 올립니다. (위키 사용법 참고)
 > 레포마다 다른 부분은 [8. 레포별 CI](#8-레포별-ci) 뿐입니다.
 
@@ -335,13 +335,13 @@ PR 생성 / 갱신
 
 ### BE (Spring Boot, Gradle)
 - 로컬 확인: `./gradlew build`
-- PR CI: Gradle 빌드 + 테스트 (필수 체크)
+- PR CI: Java 21과 Gradle Wrapper로 빌드·테스트 후 Docker Compose에서 PostgreSQL과 앱 기동 확인
 - 스타일 검사: (합의 후 추가)
 
 ### FE (React, TypeScript, Vite)
-- 로컬 확인: `npm install && npm run build` (패키지 매니저는 FE에서 쓰는 것으로)
-- PR CI: lint + 타입 검사(`tsc`) + 테스트 + `vite build` (필수 체크)
-- lint·테스트 도구: (합의 후 추가)
+- 로컬 확인: Node 26에서 `npm ci` → `npm run lint` → `npm test` → `npm run build`
+- PR CI: 위 명령과 Docker 이미지의 Nginx HTTP 응답 및 HTTPS 설정 검사
+- 검사 도구는 ESLint와 Node 내장 테스트 러너입니다. 빌드 시 `tsc -b` 다음에 `vite build`를 실행합니다.
 
 ---
 
@@ -349,6 +349,6 @@ PR 생성 / 갱신
 - `main`에 합치면 GitHub Actions가 이미지를 GHCR에 올리고, AWS Systems Manager로 서버의 해당 컨테이너를 교체합니다. 문서만 바뀌면 배포하지 않습니다.
 - BE를 배포하면 진행 중인 게임과 로그인이 사라집니다. 플레이하는 사람이 없을 때 합칩니다.
 - API가 함께 바뀌었으면 BE를 먼저 배포합니다.
-- 새 버전이 정상으로 뜨지 않으면 자동으로 이전 버전으로 되돌리고 Actions에 실패로 표시합니다.
+- 모니터링 설정 변경 시 Prometheus와 Grafana를 재생성해 교체한 파일을 읽습니다. 새 버전 기동에 실패하면 이전 이미지 태그와 Compose·모니터링 설정 복구를 시도하고 실패로 표시합니다. DB 백업 복원은 별도로 판단합니다. BE의 `bash deploy/test-deploy.sh`로 복구 절차를 모의 검증합니다.
 - 직접 되돌릴 때는 되돌릴 버전의 `Release` 실행 기록에서 **Re-run all jobs**를 누릅니다.
 - 버전 태그(`v1.2.0`)는 출시 기록용이며 배포에 영향을 주지 않습니다.

@@ -1,6 +1,8 @@
 ## 개요
 
-2일차까지 두 명이 10턴짜리 한 판을 끝까지 하는 것이 첫 목표입니다. 이를 위해 가격, 잔고, 시간은 모두 서버가 계산하고(서버 권위), 진행 중인 방은 서버 메모리에 둡니다. PostgreSQL에는 회원과 끝난 게임의 결과만 저장합니다.
+혼자 또는 2~10명이 10턴을 진행합니다. 서버가 가격·잔고·시간을 계산하고 진행 중인 방은 서버 메모리에 둡니다. PostgreSQL에는 회원, 종료한 게임, 참가자 기록과 거래를 저장합니다.
+
+아래 우선순위는 초기 개발 순서를 나타냅니다. [게임 규칙](./PROJECT_INTENT.md)과 [FE 화면 명세](https://github.com/If-1997/If-1997-FE/blob/develop/docs/PRD.md)를 함께 확인합니다.
 
 | 우선순위 | 범위 | 기획서 근거 |
 | --- | --- | --- |
@@ -13,8 +15,8 @@
 
 - 서버는 1대만 띄웁니다. 방 상태가 메모리에 있으므로, 서버를 재시작하면 진행 중인 게임은 사라집니다.
 - P2 기능도 데이터 구조는 처음부터 넣습니다. 긴급 매도 남은 횟수, 좌석 기준 식별, 주봉 스트리밍이 그 예입니다. 나중에 붙일 때 프로토콜을 바꾸지 않기 위해서입니다.
-- 턴 시간, 수수료, 소문 적중률 같은 숫자는 모두 설정값(`application.yml`)으로 빼고, 플레이 테스트하면서 바꿉니다.
-- P0 개발 동안에는 모두 손님으로 들어오고 방도 만들 수 있게 열어 둡니다. 권한 제한은 P1에서 켭니다.
+- 기본 단계 시간은 `application.properties`, 초기 자산과 턴·주차는 `GameRules`, 수수료는 `TradeSettlement`, 결과 기준은 `RankingCalculator`에서 관리합니다.
+- 함께 하기 방은 회원이 만들고 회원·손님이 초대 코드로 입장합니다. 혼자 하기는 손님도 시작할 수 있습니다.
 
 ## 모듈과 기능 명세
 
@@ -100,7 +102,7 @@
 | WS 받기 | GAME\_STARTED | 방 전체 | gameId, seats\[{seat, nickname}\] | 4 |
 | WS 받기 | PHASE\_CHANGED | 방 전체 | turn, phase, endsAt (혼자 하기의 TRADING은 시간 제한이 없어 null) | 4 |
 | WS 받기 | READY\_UPDATED | 방 전체 | readySeats | 4 |
-| WS 보내기 | /app/rooms/{roomId}/chat | 방 참가자 | body: text. 같이 하기의 대기실과 게임 중에만 보낼 수 있고, 혼자 하기나 끝난 방이면 INVALID\_REQUEST | 11 |
+| WS 보내기 | /app/rooms/{roomId}/chat | 방 참가자 | body: text. 같이 하기의 대기실과 게임 중에만 보낼 수 있고, 혼자 하기는 INVALID\_REQUEST, 이미 정리된 멀티 방은 ROOM\_NOT\_FOUND | 11 |
 | WS 받기 | CHAT | 방 전체 | seat, nickname, text, sentAt | 11 |
 | WS 받기 | PLAYER\_CONNECTION | 방 전체 | seat, connected | 12 |
 
@@ -159,7 +161,7 @@
 | REST | GET /games/{gameId}/portfolio | 참가자 | 내 현금, 보유 주식, 평가 금액, 총자산, 긴급 매도 남은 횟수 | 8 |
 | WS 받기 | PORTFOLIO_UPDATED | 본인 자리 | 매 주봉 공개 직후 turn, week, valuation, totalAsset. GET portfolio와 state.ledger도 마지막으로 공개된 주의 종가 기준 | 8 |
 | REST | POST /games/{gameId}/emergency-sell | 참가자 | body: clientOrderId, companyCode | 8 |
-| REST | GET /games/{gameId}/result | 참가자 | 최종 순위, outcome, 시나리오, 소문 진위. 응답: gameId, rankings\[{seat, nickname, asset, rank, outcome}\], scenario{crisis, recovery, boomSector}, rumors\[{turn, seat, companyCode, direction, genuine}\](요청한 사람이 받은 소문만. 다른 사람의 소문은 끝난 뒤에도 공개하지 않음). 10턴을 끝까지 마친 게임만 결과가 있고, 없거나 진행 중이거나 중단됐으면 GAME\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_GAME | 9 |
+| REST | GET /games/{gameId}/result | 참가자 | 최종 순위, outcome, 시나리오, 소문 진위. 응답: gameId, rankings\[{seat, nickname, asset, rank, outcome}\], scenario{crisis, recovery, boomSector}, rumors\[{turn, seat, companyCode, direction, genuine}\](요청한 사람이 받은 소문만. 다른 사람의 소문은 끝난 뒤에도 공개하지 않음). 10턴을 끝까지 마친 게임만 결과가 있고, 없거나 진행 중이거나 중단됐거나 보관 기한이 만료됐으면 GAME\_NOT\_FOUND, 참가자가 아니면 NOT\_IN\_GAME | 9 |
 | WS 받기 | RANKING\_UPDATED | 방 전체 | turn, rankings\[{seat, nickname, asset, rank}\]. 매 턴 지켜보기의 52번째 주에서 그 해 종가로 계산 | 9 |
 | WS 받기 | GAME\_FINISHED | 방 전체 | gameId (자세한 결과는 /result로) | 9 |
 | REST | GET /me/stats?mode=&page=0&size=5 | 회원 | mode, page, size, totalPages, plays, bestAsset, averageReturn, wins, winRate, records | 10b |
@@ -196,6 +198,16 @@ LIMIT :limit;
 ```
 
 통합된 원래 회원 한 명당 후보가 최대 한 줄 빠진다. 같은 조회 시점에 candidateLimit을 limit + 통합된 원래 회원 수로 잡고, 원래 회원별 최고 기록을 인덱스 순서로 먼저 추린 뒤 대표 회원별로 한 줄만 남긴다. 금액과 종료 시각이 같을 때 정렬 기준은 경기 당시 회원 번호다. 회원 행이 없는 과거 기록은 그 판에서 쓴 이름을 표시한다.
+
+### 함께 하기 정원과 대기실 준비 (F3-2, F4-1)
+
+- `POST /api/rooms`에서 MULTI 회원은 `{mode:"MULTI", maxPlayers:5}`처럼 방장 포함 2~10명 중 정수 정원을 반드시 선택합니다. 기본값은 없습니다. SINGLE은 기존대로 mode만 보내며 정원은 1명입니다.
+- `POST /api/rooms/{roomId}/capacity`에 `{maxPlayers:6}`을 보냅니다. 함께 하기 대기실의 방장만 현재 인원 이상으로 변경할 수 있습니다. 정원을 줄여도 좌석 번호(0~9)는 유지됩니다. 만석이면 신규 입장만 ROOM_FULL로 거절합니다.
+- `POST /api/rooms/{roomId}/ready`에 `{requestId, ready}`를 보냅니다. 함께 하기 대기실에서 본인의 준비 완료(true) 또는 취소(false)를 지정합니다. requestId는 방 조회에서 내 좌석에 발급한 readyRequestId(1~64자)입니다. 처리와 연결 해제 시 새 ID를 발급하고, 이전 ID는 재전송해도 상태를 바꾸지 않습니다. 새 참가자는 WebSocket 연결 후에만 준비할 수 있고 연결이 끊기면 준비를 해제합니다. 게임 중 거래 종료와 별개입니다.
+- 중복 닉네임 표시용 `game_players.nickname`은 원래 12자와 `#10`을 모두 저장하도록 varchar(15)로 넓힙니다. 회원 닉네임 제한은 그대로입니다.
+- 두 변경은 성공 시 204입니다. 잘못된 값·혼자 하기는 INVALID_REQUEST(400), 비방장의 정원 변경은 NOT_HOST(403), 게임 시작 후 변경은 GAME_ALREADY_STARTED(409)입니다. 변경 시 방에 LOBBY_CHANGED를 보내고 참가자는 방 정보를 다시 조회합니다.
+- 방 조회와 게임 상태의 room에 maxPlayers, 각 참가자에 ready와 readyRequestId를 추가합니다. 초대 미리보기에도 방별 maxPlayers를 반환합니다.
+- `POST /api/rooms/{roomId}/start`는 방장 전용입니다. 함께 하기는 2명 이상이며 방장 포함 현재 참가자 전원이 연결되고 준비된 경우에만 시작합니다. 미준비 시 PLAYERS_NOT_READY(409)로 거절합니다. 빈자리는 무관하며 전원이 준비해도 자동으로 시작하지 않습니다.
 
 ### 혼자 하기 명예의 전당 (F10b-2)
 
@@ -339,7 +351,15 @@ public interface SnapshotPart {
 - **NEWS (혼자 하기 즉시, 함께 하기 15초)**: 올해 뉴스 3개를 모두에게, 비밀 소문 1개를 사람마다 따로 보냅니다.
 - **TRADING (최대 50초)**: 주문을 받습니다. 접속 중인 사람이 모두 준비 완료를 누르면 바로 끝납니다. 혼자 하기에서는 시간 제한이 없습니다.
 - **PLAYBACK (25초)**: 주봉 52개를 약 0.48초 간격으로 하나씩 보냅니다. 끝나면 자산과 순위를 다시 계산합니다. 9 순위·결과는 `onPlaybackTick(turn, 52)`에서 그 해 순위를 계산하고, 게임 루프는 52번째 틱을 부른 뒤에 다음 단계로 넘기거나(10턴째는) `onGameEnd`를 부릅니다.
-- 10턴째 PLAYBACK이 끝나면 결과를 계산해 DB에 저장하고 방을 FINISHED로 바꿉니다. 이때 참가자 모두의 방 배정을 풀어, 끝난 뒤 바로 새 방을 만들거나 들어갈 수 있게 합니다. 자리는 그대로 둡니다.
+- 10턴째 PLAYBACK이 끝나면 결과를 계산해 DB에 저장하고 방을 FINISHED로 바꿉니다. 이때 참가자 모두의 방 배정을 풀어, 끝난 뒤 바로 새 방을 만들거나 들어갈 수 있게 합니다. 멀티는 최종 순위에 참가자별 자리를 기록한 뒤 방을 닫습니다.
+
+### 종료된 판의 결산과 보관
+
+1. 정상 종료 시 방 배정과 초대 코드를 무효화합니다. 방별·개인별 이벤트 순번은 따로 관리합니다. `GAME_FINISHED` 수신 후 해당 게임의 참가자는 `GET /api/games/{gameId}/result`를 조회할 수 있습니다.
+2. 결산에는 참가자 본인에게 허용된 소문만 포함합니다. DB 저장 작업은 재시도에 필요한 데이터를 미리 확보합니다.
+3. 멀티는 정상 종료 처리 중 결산을 확정하고 `GAME_FINISHED`를 보낸 뒤 DB 저장에 필요한 값을 확보하고 즉시 방과 게임 인덱스, 채팅을 해제합니다. 그 뒤 방 조회는 `ROOM_NOT_FOUND`, 게임 상태 조회와 준비 요청은 `GAME_NOT_FOUND`입니다.
+4. 멀티 결산은 확정 시각부터 30분 미만에만 참가자가 조회할 수 있습니다. 재조회해도 기간은 늘어나지 않습니다. 정확히 30분부터 `GAME_NOT_FOUND`를 반환합니다. 만료된 메모리 항목은 조회 시 또는 1분 주기의 정리 작업에서 해제합니다.
+5. 싱글은 정상 종료 24시간 후 다음 1분 주기 점검에서 방과 결산을 정리합니다. 두 모드 모두 기존 DB 기록과 새 방은 유지합니다. 서버를 재시작하면 메모리의 결산은 더 일찍 사라질 수 있습니다.
 
 ## 엔티티
 
@@ -402,7 +422,7 @@ V5와 같은 경로의 SQL 마이그레이션 `src/main/resources/db/migration/V
 | --- | --- | --- |
 | id | bigint PK |  |
 | game\_id | uuid FK |  |
-| seat | smallint | 방 안의 자리 번호 (0\~3) |
+| seat | smallint | 방 안의 자리 번호 (0\~9) |
 | user\_id | bigint, null 가능 | users.id를 가리키지만 DB에 FK 제약은 걸지 않음(아래 참고). 손님이면 null |
 | guest\_id | uuid, null 가능 | 손님 식별자 |
 | nickname | varchar(15) | 그 판에서 쓴 이름(방 안에서 겹쳐 "#2"~"#10"가 붙은 표시용 이름까지 담느라 원래 닉네임 제한(12자)보다 넓음) |
@@ -457,7 +477,7 @@ V5와 같은 경로의 SQL 마이그레이션 `src/main/resources/db/migration/V
 | Ranking | 9 순위·결과 | turn, \[seat, asset, rank\] | 턴마다 갱신 |
 | ChatBuffer | 11 채팅 | 최근 50개, 자리별 전송 시각 | 전송 속도 제한에도 씀 |
 
-방장 이어받기는 `Seat.joinedAt`이 가장 이른 사람으로 정하고, 같으면 자리 번호가 작은 사람으로 정합니다. 새로 들어온 사람은 비어 있는 가장 작은 자리 번호(0\~3)에 앉습니다. 방에 아무도 없으면 Room을 지우고, 게임 중이었다면 games.status를 ABORTED로 바꿉니다. 혼자 하기를 24시간 방치로 정리하거나 플레이어가 포기(`POST /rooms/{roomId}/abandon`)해 정리할 때는 ROOM\_CLOSED를 보내고, 그 판은 games에 기록하지 않습니다. 게임 중이었다면 방을 정리하면서 게임 루프가 타이머를 멈추고 `onGameEnd(aborted=true)`를 부릅니다. 리스너가 방별 상태를 정리하라는 뜻이고, 10a는 혼자 하기의 aborted 판을 저장하지 않습니다.
+방장 이어받기는 `Seat.joinedAt`이 가장 이른 사람으로 정하고, 같으면 자리 번호가 작은 사람으로 정합니다. 새로 들어온 사람은 비어 있는 가장 작은 자리 번호(0\~9)에 앉습니다. 대기실에서 모두 퇴장하면 방을 닫습니다. 진행 중인 멀티 판은 연결이 끊겨도 유지합니다. 혼자 하기를 24시간 방치로 정리하거나 플레이어가 포기(`POST /rooms/{roomId}/abandon`)해 정리할 때는 ROOM\_CLOSED를 보내고, 그 판은 games에 기록하지 않습니다. 게임 중이었다면 방을 정리하면서 게임 루프가 타이머를 멈추고 `onGameEnd(aborted=true)`를 부릅니다. 리스너가 방별 상태를 정리하라는 뜻이고, 10a는 혼자 하기의 aborted 판을 저장하지 않습니다.
 
 ## 주가 엔진
 
@@ -612,7 +632,7 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 
 직접 접속에서는 전달 헤더를 사용하지 않습니다. 단일 Nginx 뒤에 배포할 때는 서버의 기존 활성 프로필에 `proxy`를 추가하고 `TRUSTED_PROXY_CIDR`에 BE가 실제로 연결을 받는 프록시 주소 범위만 지정합니다. 단일 IPv4 주소는 /32, IPv6 주소는 /128을 사용합니다. Nginx에서 `proxy_set_header X-Forwarded-For $remote_addr`와 `proxy_set_header X-Forwarded-Proto $scheme`으로 클라이언트가 보낸 값을 덮어쓰고 BE 포트 접근을 해당 프록시로 제한합니다. Tomcat이 접속 주소를 해석하며 손님과 소셜 로그인 모두 이 주소로 요청 한도를 구분합니다.
 
-로그아웃하면 같은 로그인에서 발급한 모든 토큰과 WebSocket을 종료합니다. 다른 기기에서 별도로 로그인한 세션은 유지합니다. 방 보관 시간은 마지막 게임 활동 후 24시간입니다. 재인증한 회원은 GET /me와 /state로 복귀합니다. 손님은 쿠키를 잃으면 복귀할 수 없음을 입장 시 안내합니다. 단일 서버 기준으로 로그인 세션과 게임은 메모리에 두므로 재시작하면 모두 만료됩니다.
+로그아웃하면 같은 로그인에서 발급한 모든 토큰과 WebSocket을 종료합니다. 회원이 다른 기기나 브라우저에서 새로 로그인하면 새 세션만 남고 같은 회원의 기존 세션과 연결된 WebSocket은 종료됩니다. 혼자 하기 방치 기준은 마지막 게임 활동 후 24시간입니다. 재인증한 회원은 GET /me와 /state로 복귀합니다. 손님은 쿠키를 잃으면 복귀할 수 없음을 입장 시 안내합니다. 단일 서버 기준으로 로그인 세션과 게임은 메모리에 두므로 재시작하면 모두 만료됩니다.
 
 ### 회원 기록 조회
 
@@ -734,7 +754,9 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 - [ ]  채팅을 DB에 남길지 (남기지 않는 것을 제안)
 - [ ]  차트 라이브러리
 
-## 구현 순서와 역할 분담
+## 초기 구현 순서와 역할 분담
+
+> 아래 일정과 체크리스트는 개발 초기의 계획입니다. 현재 실행 방법은 [README](./README.md), 구조와 적용 후 검증은 [아키텍처](./ARCHITECTURE.md)를 따릅니다.
 
 4일 동안 다섯 단계로 구현하고, 세 명이 16개 모듈을 나눠 맡습니다. 순서는 모듈이 다른 모듈에 기대는 정도(의존성)로 정했고, 분담은 세 명이 백엔드 역량의 축마다 하나 이상씩 경험하도록 정했습니다.
 
@@ -804,13 +826,3 @@ WebSocket은 서버가 같은 방 사람들에게 변화를 알리는 데 씁니
 - [ ]  뉴스·소문 템플릿 형식 (5 엔진의 사건 형식과 맞춤)
 - [ ]  각자 맡은 인터페이스의 가짜 구현 커밋
 - [ ]  브랜치 규칙과 매일 합치는 시각
-
-### 함께 하기 정원과 대기실 준비 (F3-2, F4-1)
-
-- `POST /api/rooms`에서 MULTI 회원은 `{mode:"MULTI", maxPlayers:5}`처럼 방장 포함 2~10명 중 정수 정원을 반드시 선택합니다. 기본값은 없습니다. SINGLE은 기존대로 mode만 보내며 정원은 1명입니다.
-- `POST /api/rooms/{roomId}/capacity`에 `{maxPlayers:6}`을 보냅니다. 함께 하기 대기실의 방장만 현재 인원 이상으로 변경할 수 있습니다. 정원을 줄여도 좌석 번호(0~9)는 유지됩니다. 만석이면 신규 입장만 ROOM_FULL로 거절합니다.
-- `POST /api/rooms/{roomId}/ready`에 `{requestId, ready}`를 보냅니다. 함께 하기 대기실에서 본인의 준비 완료(true) 또는 취소(false)를 지정합니다. requestId는 방 조회에서 내 좌석에 발급한 readyRequestId(1~64자)입니다. 처리와 연결 해제 시 새 ID를 발급하고, 이전 ID는 재전송해도 상태를 바꾸지 않습니다. 새 참가자는 WebSocket 연결 후에만 준비할 수 있고 연결이 끊기면 준비를 해제합니다. 게임 중 거래 종료와 별개입니다.
-- 중복 닉네임 표시용 `game_players.nickname`은 원래 12자와 `#10`을 모두 저장하도록 varchar(15)로 넓힙니다. 회원 닉네임 제한은 그대로입니다.
-- 두 변경은 성공 시 204입니다. 잘못된 값·혼자 하기는 INVALID_REQUEST(400), 비방장의 정원 변경은 NOT_HOST(403), 게임 시작 후 변경은 GAME_ALREADY_STARTED(409)입니다. 변경 시 방에 LOBBY_CHANGED를 보내고 참가자는 방 정보를 다시 조회합니다.
-- 방 조회와 게임 상태의 room에 maxPlayers, 각 참가자에 ready와 readyRequestId를 추가합니다. 초대 미리보기에도 방별 maxPlayers를 반환합니다.
-- `POST /api/rooms/{roomId}/start`는 방장 전용입니다. 함께 하기는 2명 이상이며 방장 포함 현재 참가자 전원이 연결되고 준비된 경우에만 시작합니다. 미준비 시 PLAYERS_NOT_READY(409)로 거절합니다. 빈자리는 무관하며 전원이 준비해도 자동으로 시작하지 않습니다.
