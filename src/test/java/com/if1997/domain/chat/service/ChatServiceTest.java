@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -89,15 +90,16 @@ class ChatServiceTest {
 	}
 
 	@Test
-	void 끝난_게임에서는_INVALID_REQUEST로_거절한다() {
+	@DisplayName("멀티가 끝나면 사라진 방의 채팅을 ROOM_NOT_FOUND로 거절한다")
+	void rejectsChatAfterMultiplayerRoomCloses() {
 		Room room = multiRoom(2);
 		room.withLock(() -> {
 			roomService.markPlaying(room);
-			roomService.finishGame(room);
+			roomService.finishGame(room, () -> {});
 			return null;
 		});
 
-		assertRejected(() -> chatService.send(HOST, room.roomId(), "수고했어요"), ErrorCode.INVALID_REQUEST);
+		assertRejected(() -> chatService.send(HOST, room.roomId(), "수고했어요"), ErrorCode.ROOM_NOT_FOUND);
 		assertThat(chats()).isEmpty();
 	}
 

@@ -342,7 +342,7 @@ class AuthSecurityTest {
 		Room room = roomRegistry.findById(createSingleRoom(cookie)).orElseThrow();
 		room.withLock(() -> {
 			roomService.markPlaying(room);
-			roomService.finishGame(room);
+			roomService.finishGame(room, () -> {});
 			return null;
 		});
 

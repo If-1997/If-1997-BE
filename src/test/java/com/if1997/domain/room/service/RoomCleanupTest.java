@@ -21,6 +21,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -200,7 +201,7 @@ class RoomCleanupTest {
 		Room room = service.createRoom(guest("a"), GameMode.SINGLE);
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT.minus(ONE_SECOND));
 
-		int closed = service.closeIdleSingleRooms();
+		int closed = service.closeExpiredRooms();
 
 		assertThat(closed).isZero();
 		assertThat(registry.findById(room.roomId())).containsSame(room);
@@ -212,7 +213,7 @@ class RoomCleanupTest {
 		Room room = service.createRoom(player, GameMode.SINGLE);
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
 
-		int closed = service.closeIdleSingleRooms();
+		int closed = service.closeExpiredRooms();
 
 		assertThat(closed).isEqualTo(1);
 		assertThat(room.isClosed()).isTrue();
@@ -227,7 +228,7 @@ class RoomCleanupTest {
 		markPlaying(room);
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
 
-		service.closeIdleSingleRooms();
+		service.closeExpiredRooms();
 
 		assertThat(registry.findById(room.roomId())).isEmpty();
 		assertThat(service.createRoom(player, GameMode.SINGLE)).isNotNull();
@@ -244,13 +245,13 @@ class RoomCleanupTest {
 		});
 		clock.advance(Duration.ofHours(16));
 
-		service.closeIdleSingleRooms();
+		service.closeExpiredRooms();
 
 		assertThat(room.lastActivityAt()).isEqualTo(NOW.plus(Duration.ofHours(16)));
 		assertThat(registry.findById(room.roomId())).containsSame(room);
 
 		clock.advance(Duration.ofHours(8));
-		service.closeIdleSingleRooms();
+		service.closeExpiredRooms();
 
 		assertThat(registry.findById(room.roomId())).isEmpty();
 	}
@@ -263,7 +264,7 @@ class RoomCleanupTest {
 		markPlaying(playing);
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT.multipliedBy(3));
 
-		int closed = service.closeIdleSingleRooms();
+		int closed = service.closeExpiredRooms();
 
 		assertThat(closed).isZero();
 		assertThat(registry.findAll()).containsExactlyInAnyOrder(lobby, playing);
@@ -277,7 +278,7 @@ class RoomCleanupTest {
 		Room multi = service.createRoom(member("c"), GameMode.MULTI, 4);
 		clock.advance(Duration.ofHours(12));
 
-		int closed = service.closeIdleSingleRooms();
+		int closed = service.closeExpiredRooms();
 
 		assertThat(closed).isEqualTo(1);
 		assertThat(registry.findAll()).containsExactlyInAnyOrder(fresh, multi);
@@ -290,7 +291,7 @@ class RoomCleanupTest {
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
 		broadcaster.clear();
 
-		service.closeIdleSingleRooms();
+		service.closeExpiredRooms();
 
 		assertThat(broadcaster.sent()).containsExactly(
 				new Sent(room.roomId(), null, RoomEvents.ROOM_CLOSED, new RoomClosedPayload(RoomClosedPayload.Reason.IDLE)));
@@ -302,7 +303,7 @@ class RoomCleanupTest {
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT.minus(ONE_SECOND));
 		broadcaster.clear();
 
-		service.closeIdleSingleRooms();
+		service.closeExpiredRooms();
 
 		assertThat(broadcaster.sent()).isEmpty();
 	}
@@ -336,7 +337,7 @@ class RoomCleanupTest {
 		Room second = failingService.createRoom(guest("b"), GameMode.SINGLE);
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
 
-		int closed = failingService.closeIdleSingleRooms();
+		int closed = failingService.closeExpiredRooms();
 
 		assertThat(closed).isEqualTo(2);
 		assertThat(first.isClosed()).isTrue();
@@ -349,7 +350,7 @@ class RoomCleanupTest {
 		Room room = service.createRoom(guest("a"), GameMode.SINGLE);
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
 
-		new RoomCleaner(service).closeIdleSingleRooms();
+		new RoomCleaner(service).closeExpiredRooms();
 
 		assertThat(registry.findById(room.roomId())).isEmpty();
 	}
@@ -396,7 +397,7 @@ class RoomCleanupTest {
 
 		notifying.leave(member("a"), lobby.roomId());
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
-		notifying.closeIdleSingleRooms();
+		notifying.closeExpiredRooms();
 
 		assertThat(closed).containsExactly(lobby.roomId() + ":true:true", idle.roomId() + ":true:true");
 	}
@@ -410,7 +411,7 @@ class RoomCleanupTest {
 		Room room = notifying.createRoom(guest("a"), GameMode.SINGLE);
 		clock.advance(RoomService.SINGLE_IDLE_TIMEOUT);
 
-		assertThat(notifying.closeIdleSingleRooms()).isEqualTo(1);
+		assertThat(notifying.closeExpiredRooms()).isEqualTo(1);
 
 		assertThat(room.isClosed()).isTrue();
 		assertThat(registry.findById(room.roomId())).isEmpty();
@@ -420,7 +421,8 @@ class RoomCleanupTest {
 	// ---- 혼자 하기 포기 ----
 
 	@Test
-	void finishExpiresInviteButKeepsResultSeats() {
+	@DisplayName("멀티 종료 즉시 초대 코드와 좌석을 해제하고 새 방에 입장할 수 있다")
+	void releasesInviteAndSeatsImmediatelyAfterMultiplayer() {
 		var host = member("host");
 		var player = guest("player");
 		var room = service.createRoom(host, GameMode.MULTI, 4);
@@ -440,13 +442,61 @@ class RoomCleanupTest {
 					.extracting(RoomCleanupTest::errorCodeOf).isEqualTo(ErrorCode.ROOM_NOT_FOUND);
 			assertThat(registry.canSubscribe(room.roomId(), principal)).isFalse();
 		}
-		int resultSeat = service.withMemberLock(player, room.roomId(), seat -> seat);
-		assertThat(resultSeat).isEqualTo(joined.seat());
+		assertThat(registry.findById(room.roomId())).isEmpty();
+		assertThat(room.isClosed()).isTrue();
+		assertThatThrownBy(() -> service.withMemberLock(player, room.roomId(), seat -> seat))
+				.extracting(RoomCleanupTest::errorCodeOf).isEqualTo(ErrorCode.ROOM_NOT_FOUND);
 		var next = service.createRoom(host, GameMode.MULTI, 4);
 		assertThat(service.joinByInviteCode(player, next.inviteCode()).roomId()).isEqualTo(next.roomId());
 	}
 
 	@Test
+	@DisplayName("멀티 종료 알림 중 생성한 새 방과 좌석을 이전 방 정리 후에도 유지한다")
+	void preservesNewRoomCreatedDuringSettlement() {
+		var host = member("host");
+		var player = guest("player");
+		Room room = service.createRoom(host, GameMode.MULTI, 2);
+		service.joinByInviteCode(player, room.inviteCode());
+		markPlaying(room);
+		room.withLock(() -> {
+			service.finishGame(room, () -> {
+				var next = service.createRoom(host, GameMode.MULTI, 2);
+				service.joinByInviteCode(player, next.inviteCode());
+			});
+			return null;
+		});
+
+		assertThat(registry.findById(room.roomId())).isEmpty();
+		var nextId = registry.roomIdOfMember(host.identityKey(), GameMode.MULTI).orElseThrow();
+		assertThat(nextId).isNotEqualTo(room.roomId());
+		assertThat(registry.findById(nextId)).isPresent();
+		assertThat(registry.roomIdOfMember(player.identityKey(), GameMode.MULTI)).contains(nextId);
+	}
+
+	@Test
+	@DisplayName("종료된 싱글 방은 24시간 뒤 한 번만 정리하고 같은 회원의 새 방은 유지한다")
+	void expiresFinishedSingleWithoutReleasingNewAssignment() {
+		var host = member("host");
+		Room room = service.createRoom(host, GameMode.SINGLE);
+		markPlaying(room);
+		clock.advance(Duration.ofHours(1));
+		room.withLock(() -> {
+			service.finishGame(room, () -> {});
+			return null;
+		});
+		clock.advance(Duration.ofHours(24).minus(ONE_SECOND));
+		Room next = service.createRoom(host, GameMode.SINGLE);
+		assertThat(service.closeExpiredRooms()).isZero();
+		assertThat(registry.findById(room.roomId())).contains(room);
+		clock.advance(ONE_SECOND);
+		assertThat(service.closeExpiredRooms()).isOne();
+		assertThat(service.closeExpiredRooms()).isZero();
+		assertThat(registry.findById(room.roomId())).isEmpty();
+		assertThat(registry.roomIdOfMember(host.identityKey(), GameMode.SINGLE)).contains(next.roomId());
+	}
+
+	@Test
+	@DisplayName("초대 코드 조회와 방 잠금 사이에 끝난 방은 입장을 거부한다")
 	void finishBetweenInviteLookupAndLockRejectsStaleRoom() {
 		// 조회가 끝난 직후 다른 요청이 방 락을 먼저 획득해 게임을 끝낸 경우를 재현한다.
 		for (boolean preview : List.of(true, false)) {
@@ -455,7 +505,7 @@ class RoomCleanupTest {
 				public Optional<Room> findByInviteCode(String code) {
 					Room found = super.findByInviteCode(code).orElseThrow();
 					found.withLock(() -> {
-						found.markFinished();
+						found.markFinished(clock.instant());
 						return null;
 					});
 					return Optional.of(found);
@@ -488,7 +538,7 @@ class RoomCleanupTest {
 
 	private void finish(Room room) {
 		room.withLock(() -> {
-			service.finishGame(room);
+			service.finishGame(room, () -> {});
 			return null;
 		});
 	}
@@ -624,7 +674,7 @@ class RoomCleanupTest {
 		assertThat(registry.roomIdOfMember(user.identityKey(), GameMode.SINGLE)).contains(single.roomId());
 		var joined = service.joinByInviteCode(user, multi.inviteCode());
 		clock.advance(Duration.ofHours(1));
-		assertThat(service.closeIdleSingleRooms()).isOne();
+		assertThat(service.closeExpiredRooms()).isOne();
 		assertThat(registry.roomIdOfMember(user.identityKey(), GameMode.SINGLE)).isEmpty();
 		assertThat(registry.roomIdOfMember(user.identityKey(), GameMode.MULTI)).contains(multi.roomId());
 		assertThat(service.joinByInviteCode(user, multi.inviteCode())).isEqualTo(joined);

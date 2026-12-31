@@ -19,6 +19,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 
 import com.if1997.contract.event.RoomBroadcaster;
 import com.if1997.contract.event.RoomSequence;
+import com.if1997.contract.model.GameMode;
 import com.if1997.contract.room.RoomAccess;
 import com.if1997.contract.room.RoomCloseListener;
 import com.if1997.contract.room.RoomContext;
@@ -108,6 +109,11 @@ public class StompRoomBroadcaster implements RoomBroadcaster, RoomSequence, Room
 	/** 정리된 방의 번호에 표시만 해 두고, 이미 오래전에 정리된 방의 번호를 지운다. */
 	@Override
 	public void onRoomClosed(RoomContext room) {
+		// 정상 종료된 멀티는 GAME_FINISHED가 마지막 알림이다. 중단·퇴장은 닫은 뒤에도 알림이 남는다.
+		if (room.mode() == GameMode.MULTI && room instanceof RoomAccess.View view && view.isFinished()) {
+			states.remove(room.roomId());
+			return;
+		}
 		Instant now = clock.instant();
 		SequenceState state = states.get(room.roomId());
 		if (state != null) {

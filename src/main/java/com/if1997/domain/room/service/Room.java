@@ -41,6 +41,7 @@ public class Room implements RoomAccess.View {
 	private int hostSeat;
 	private RoomStatus status;
 	private Instant lastActivityAt;
+	private Instant finishedAt;
 	private boolean closed;
 
 	private Room(String roomId, String inviteCode, GameMode mode, Instant createdAt) {
@@ -138,10 +139,11 @@ public class Room implements RoomAccess.View {
 		status = RoomStatus.PLAYING;
 	}
 
-	/** 게임이 끝난 방으로 표시한다 (F4-2). 자리는 결과를 볼 수 있게 그대로 둔다. */
-	void markFinished() {
+	/** 게임이 끝난 방으로 표시한다 (F4-2). 멀티는 이 표시 직후 방을 닫는다. */
+	void markFinished(Instant now) {
 		requireLocked();
 		status = RoomStatus.FINISHED;
+		finishedAt = now;
 	}
 
 	/** 플레이어가 입력한 시각을 남긴다. 혼자 하기 방치 정리(F3-4)의 기준이다. withLock 밖에서 부르면 실패한다. */
@@ -159,6 +161,11 @@ public class Room implements RoomAccess.View {
 	void close() {
 		requireLocked();
 		closed = true;
+	}
+
+	boolean hasExpiredResult(Instant now, Duration retention) {
+		requireLocked();
+		return finishedAt != null && !finishedAt.plus(retention).isAfter(now);
 	}
 
 	/** 혼자 하기이고 마지막 입력 뒤로 idleTimeout 이상 지났는지. 락 안에서 불러야 판단과 정리가 어긋나지 않는다. */

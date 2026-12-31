@@ -7,7 +7,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -29,11 +28,8 @@ import com.if1997.contract.game.SnapshotPart;
 import com.if1997.contract.market.MarketContent;
 import com.if1997.contract.market.MarketView;
 import com.if1997.contract.model.Candle;
-import com.if1997.contract.model.Direction;
 import com.if1997.contract.model.GameRules;
 import com.if1997.contract.model.GameScript;
-import com.if1997.contract.model.NewsEvent;
-import com.if1997.contract.model.NewsTarget;
 import com.if1997.contract.model.Phase;
 import com.if1997.contract.model.Reveal;
 import com.if1997.contract.model.RevealedRumor;
@@ -53,7 +49,7 @@ import com.if1997.domain.market.dto.response.MarketSnapshot;
  *
  * <p>onGameStart에서 이 판의 seed를 하나 뽑는다 — 이게 유일한 난수 지점이고, 이후 모든 값은 이
  * seed에서 결정론적으로 파생된 GameScript를 그대로 읽기만 한다 (AGENTS.md 절대 규칙 5). NEWS
- * 단계마다 뉴스 2개와 자리별 소문 1개를 배포하고(F6-2, F6-3), 지켜보기 틱마다 주봉을 하나씩
+ * 단계마다 뉴스 3개와 자리별 소문 1개를 배포하고(F6-2, F6-3), 지켜보기 틱마다 주봉을 하나씩
  * 공개하고(F6-4) 그 틱에 회사가 막 부도났으면 COMPANY_DEFAULTED도 같이 보낸다(F6-5, 지연 없이
  * 즉시). 공개된 주차는 {@link MarketState}에 기록해 MarketView로 조회할 때 아직 안 지난 주차가
  * 새어나가지 않게 막는다 (S2, S3).
@@ -93,14 +89,13 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 	private final MarketContent contentService;
 	private final RoomBroadcaster roomBroadcaster;
 	private final ConcurrentMap<String, MarketState> statesByRoomId = new ConcurrentHashMap<>();
-	/** 부도난 회사의 뉴스를 시장 전체로 바꿀 때 그 해 실제 거시 성장률을 다시 구하는 데만 쓴다 (asMarketNews 참고). */
-	private final ScenarioProvider scenarioConfig;
+	private final MarketNews news;
 	private final MeterRegistry registry;
 
 	public MarketPhaseListener(
 			GameScriptGenerator gameScriptGenerator, MarketContent contentService, RoomBroadcaster roomBroadcaster,
 			ScenarioProvider scenarioConfig, MeterRegistry registry) {
-		this.scenarioConfig = scenarioConfig;
+		this.news = new MarketNews(contentService, scenarioConfig);
 		this.gameScriptGenerator = gameScriptGenerator;
 		this.contentService = contentService;
 		this.roomBroadcaster = roomBroadcaster;
@@ -224,7 +219,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 		List<NewsPublishedPayload> history = new ArrayList<>(state.currentTurn());
 		for (int turn = 1; turn <= state.currentTurn(); turn++) {
 			Map<String, Long> startPrices = turnStartPrices(state, turn);
-			List<NewsItem> items = newsItemsOf(state, turn);
+			List<NewsItem> items = news.newsItemsOf(state, turn);
 			history.add(new NewsPublishedPayload(turn, items, startPrices));
 		}
 		return history;
@@ -247,7 +242,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 			RumorEvent rumor = rumors.get(index);
 			String companyCode = effectiveRumorCompany(script, turn, index, rumor.companyCode());
 			List<MarketContent.Rumor> templates = contentService.findRumorTemplates(companyCode, rumor.direction());
-			MarketContent.Rumor template = pick(templates, turn, index, companyCode, rumor.direction().name());
+			MarketContent.Rumor template = MarketNews.pick(templates, turn, index, companyCode, rumor.direction().name());
 			mine.add(new RumorReceivedPayload(turn, template.text()));
 		}
 		return mine;
@@ -275,86 +270,12 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 		}
 	}
 
-	/**
-	 * 같은 턴의 뉴스 2개가 대상·방향·세기까지 똑같이 뽑히면(엔진 기준 턴당 약 1/18) pick() 키가
-	 * 같아져 같은 문구가 두 번 나갈 수 있었다(리뷰에서 지적됨) — 이미 고른 문구 id는 그 턴 안에서
-	 * 제외하고 고른다. MarketContent가 조합마다 문구를 최소 3개 보장하므로(뉴스는 한 턴에 2개뿐),
-	 * 하나를 제외해도 항상 고를 후보가 남는다.
-	 */
+	/** 턴마다 뉴스 세 건을 공개한다. 같은 턴 안에서는 이미 선택한 문구를 제외한다. */
 	private void publishNews(String roomId, MarketState state, int turn) {
 		Map<String, Long> startPrices = turnStartPrices(state, turn); // 미공개 주차 가드 포함 — tradePrice와 같은 값
-		List<NewsItem> items = newsItemsOf(state, turn);
+		List<NewsItem> items = news.newsItemsOf(state, turn);
 		notifyRoom(roomBroadcaster, roomId, MarketEvents.NEWS_PUBLISHED,
 				new NewsPublishedPayload(turn, items, startPrices), registry);
-	}
-
-	/**
-	 * 그 턴의 뉴스 항목(대상·방향·세기 선택 + 이미 부도난 회사 치환 + 문구 고르기)을 만든다.
-	 * publishNews(실제 방송)와 pastNewsOf(스냅샷 재구성)가 이 메서드 하나를 같이 써서, 나중에 선택
-	 * 규칙이 바뀌어도(예: #60처럼 치환 규칙 추가) 두 경로가 따로 고쳐지다 어긋나는 일이 없다
-	 * (리뷰에서 지적됨 — 전에는 반복문 전체가 두 곳에 복붙돼 있었다).
-	 */
-	private List<NewsItem> newsItemsOf(MarketState state, int turn) {
-		GameScript script = state.script();
-		List<NewsEvent> events = script.news().get(turn);
-		List<NewsItem> items = new ArrayList<>(events.size());
-		Set<String> usedTemplateIds = new HashSet<>();
-		for (NewsEvent event : events) {
-			NewsEvent effective = isAlreadyDefaulted(state, event, turn) ? asMarketNews(event, script, turn) : event;
-			List<MarketContent.News> templates = contentService.findNewsTemplates(
-					effective.target(), effective.targetId(), effective.direction(), effective.strength());
-			MarketContent.News template = pickUnused(templates, usedTemplateIds,
-					turn, effective.target().name(), effective.targetId(), effective.direction().name(), effective.strength());
-			usedTemplateIds.add(template.id());
-			items.add(new NewsItem(
-					effective.target(), effective.targetId(), effective.direction(), effective.strength(),
-					template.headline(), template.body()));
-		}
-		return items;
-	}
-
-	/**
-	 * 이미 부도난 회사를 가리키는 뉴스는 이상하다("OOO 수출 호조"인데 OOO는 이미 상장폐지) — 로컬
-	 * 시뮬레이션으로 직접 플레이해보다가 발견함(이슈 #60). 그렇다고 그냥 빼면 F6-2("뉴스 2개가
-	 * 모두에게 감")가 깨지므로, 같은 방향·세기의 시장 전체 뉴스로 바꿔서 보여준다. 엔진이 만든
-	 * {@link GameScript}의 NewsEvent·가격 충격은 그대로 두고(새 seed로 재생성하지 않음, S4 보존),
-	 * 방송용 표시만 바꾼다. SECTOR 뉴스는 특정 회사 이름을 콕 집지 않으니 그대로 둔다. 패키지 전용 —
-	 * 테스트에서 이 판정 자체를 직접 확인한다.
-	 */
-	boolean isAlreadyDefaulted(MarketState state, NewsEvent event, int turn) {
-		if (event.target() != NewsTarget.COMPANY) {
-			return false;
-		}
-		Integer defaultWeek = state.script().defaults().get(event.targetId());
-		if (defaultWeek == null) {
-			return false;
-		}
-		int globalWeekAtTurnStart = (turn - 1) * GameRules.WEEKS_PER_TURN;
-		return globalWeekAtTurnStart >= defaultWeek;
-	}
-
-	/**
-	 * COMPANY 뉴스의 방향은 그 회사 하나의 거시 요인(수출비중·빚 민감도·업종 보너스까지 섞인
-	 * {@code StockPriceEngine.macroDrift})을 기준으로 정해진 것이라, 시장 전체의 거시 성장률
-	 * m_y와는 같지 않을 수 있다 — 그대로 MARKET 뉴스에 재사용하면 그 해 실제 흐름과 반대
-	 * 방향을 보여줄 수 있다(PRD F6-2 위반, 리뷰에서 지적됨). 그래서 시장 전체로 바꿀 때는
-	 * {@link ScenarioProvider}로 그 해 거시 성장률을 다시 구해 방향을 새로 정한다 — {@link
-	 * StockPriceEngine#directionFor}와 같은 부호 규칙이지만, 0 판정은 엄밀한 {@code ==0.0}
-	 * 비교를 쓰고(directionFor의 1e-12 허용오차와는 다른 기준이다) 동전 던지기 대신 결정론적
-	 * 해시 선택({@link #pick})을 쓴다. 세기는 원래 값을 그대로 쓴다.
-	 * 패키지 전용 — 테스트에서 변환 결과를 직접 확인한다.
-	 */
-	NewsEvent asMarketNews(NewsEvent event, GameScript script, int turn) {
-		double marketGrowth = scenarioConfig.marketGrowth(script.scenario(), turn);
-		Direction direction;
-		if (marketGrowth > 0) {
-			direction = Direction.UP;
-		} else if (marketGrowth < 0) {
-			direction = Direction.DOWN;
-		} else {
-			direction = pick(List.of(Direction.UP, Direction.DOWN), turn, "market-substitute-coinflip");
-		}
-		return new NewsEvent(NewsTarget.MARKET, null, direction, event.strength());
 	}
 
 	/** 좌석 번호는 onGameStart 때 찍어 둔 스냅샷(state.seatNumbers())을 쓴다 — reveal()과 같은 소스로 통일해서
@@ -367,7 +288,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 			RumorEvent rumor = rumors.get(i);
 			String companyCode = effectiveRumorCompany(state.script(), turn, i, rumor.companyCode());
 			List<MarketContent.Rumor> templates = contentService.findRumorTemplates(companyCode, rumor.direction());
-			MarketContent.Rumor template = pick(templates, turn, i, companyCode, rumor.direction().name());
+			MarketContent.Rumor template = MarketNews.pick(templates, turn, i, companyCode, rumor.direction().name());
 			notifySeat(room.roomId(), seatNumbers.get(i), MarketEvents.RUMOR_RECEIVED,
 					new RumorReceivedPayload(turn, template.text()));
 		}
@@ -390,7 +311,7 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 				.filter(code -> !code.equals(originalCompanyCode))
 				.sorted()
 				.toList();
-		return pick(candidates, turn, seat, originalCompanyCode, "rumor-substitute");
+		return MarketNews.pick(candidates, turn, seat, originalCompanyCode, "rumor-substitute");
 	}
 
 	/**
@@ -417,26 +338,6 @@ public class MarketPhaseListener implements PhaseListener, MarketView, SnapshotP
 			companies.put(entry.getKey(), new CandleDto(candle.open(), candle.high(), candle.low(), candle.close()));
 		}
 		return new CandlePayload(turn, week, companies);
-	}
-
-	/**
-	 * keyParts가 전부 이미 결정론적인 값들이라, 같은 GameScript에 대해서는 항상 같은 인덱스가 나온다.
-	 * 패키지 전용 — 테스트에서 이 결정론적 선택 자체를 직접 확인한다.
-	 */
-	static <T> T pick(List<T> candidates, Object... keyParts) {
-		int index = Math.floorMod(Objects.hash(keyParts), candidates.size());
-		return candidates.get(index);
-	}
-
-	/**
-	 * usedIds에 없는 것들 중에서 고른다 — 전부 이미 썼으면(이론상으로만 가능) 원래 후보 전체에서 고른다.
-	 * 패키지 전용 — 테스트에서 "같은 턴 안 중복 방지" 자체를 직접 확인한다.
-	 */
-	static MarketContent.News pickUnused(List<MarketContent.News> candidates, Set<String> usedIds,
-			Object... keyParts) {
-		List<MarketContent.News> unused = candidates.stream().filter(t -> !usedIds.contains(t.id())).toList();
-		List<MarketContent.News> pool = unused.isEmpty() ? candidates : unused;
-		return pick(pool, keyParts);
 	}
 
 	// ----- MarketView -----

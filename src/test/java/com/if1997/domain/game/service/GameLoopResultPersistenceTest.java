@@ -116,6 +116,8 @@ class GameLoopResultPersistenceTest {
 		timer.advance(Duration.ofHours(1));
 
 		assertThat(room.status()).isEqualTo(RoomStatus.FINISHED);
+		assertThat(roomRegistry.findById(room.roomId())).isEmpty();
+		assertThat(gameRegistry.findById(gameId)).isEmpty();
 		UUID id = UUID.fromString(gameId);
 		// 10a의 실제 DB 쓰기는 전용 스레드풀로 넘어가 비동기로 끝난다 — 행이 보일 때까지 짧게 기다린다.
 		Map<String, Object> game = awaitResult(() -> jdbcTemplate.queryForMap("SELECT * FROM games WHERE id = ?", id));

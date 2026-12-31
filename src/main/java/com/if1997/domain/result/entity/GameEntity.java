@@ -74,10 +74,6 @@ public class GameEntity implements Persistable<UUID> {
 		this.finishedAt = finishedAt;
 	}
 
-	public UUID id() {
-		return id;
-	}
-
 	@Override
 	public UUID getId() {
 		return id;

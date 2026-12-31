@@ -1,7 +1,6 @@
 package com.if1997.domain.result.persistence;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -15,7 +14,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.annotation.Order;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import io.micrometer.core.instrument.MeterRegistry;
@@ -56,7 +54,7 @@ import com.if1997.contract.room.RoomContext;
  * Spring이 어떤 예외 타입으로 번역하는지가 다르고, 심지어 {@code DataAccessResourceFailureException}처럼
  * 이름은 "자원 실패"인데 Spring 분류상 {@code NonTransientDataAccessException}(일시적이지 않음)인
  * 경우도 있다 — 허용 목록 방식은 이런 걸 놓치기 쉽다(리뷰에서 지적됨). 그래서 거꾸로, 우리가 실제로
- * "다시 해도 절대 안 될 것"이라고 아는 {@link DataIntegrityViolationException}(제약 위반)만 재시도
+ * "다시 해도 절대 안 될 것"이라고 아는 {@code DataIntegrityViolationException}(제약 위반)만 재시도
  * 대상에서 뺀다 — 나머지는 전부 재시도한다. 모르는 예외까지 재시도하는 비용(최대 수백ms, 전용 스레드)이
  * 진짜 일시적 장애를 놓치고 기록을 영구히 잃는 비용보다 훨씬 싸다.
  *
@@ -99,8 +97,7 @@ public class ResultPersistenceListener implements PhaseListener, PendingGameResu
 
 	private static final Logger log = LoggerFactory.getLogger(ResultPersistenceListener.class);
 	/** 일시적 DB 문제(커넥션 풀 고갈, 타임아웃 등)가 넘어갈 때까지 짧게 재시도하는 최대 횟수. */
-	static final int MAX_SAVE_ATTEMPTS = 3;
-	private static final Duration RETRY_BACKOFF = Duration.ofMillis(50);
+	private final ResultSaveRetry retry;
 
 	private final GameResultView gameResultView;
 	private final MarketView marketView;
@@ -120,6 +117,7 @@ public class ResultPersistenceListener implements PhaseListener, PendingGameResu
 		this.marketView = marketView;
 		this.ledgerView = ledgerView;
 		this.writer = writer;
+		this.retry = new ResultSaveRetry(writer, registry);
 		this.clock = clock;
 		this.saveExecutor = saveExecutor;
 		this.registry = registry;
@@ -195,7 +193,7 @@ public class ResultPersistenceListener implements PhaseListener, PendingGameResu
 			}
 			saveExecutor.execute(() -> {
 				try {
-					saveWithRetry(save, roomId, tracker, aborted);
+					retry.saveWithRetry(save, roomId, tracker.gameId(), aborted);
 				} finally {
 					release(tracker);
 				}
@@ -248,60 +246,6 @@ public class ResultPersistenceListener implements PhaseListener, PendingGameResu
 	private void releaseMarketAndLedgerState(String roomId) {
 		marketView.release(roomId);
 		ledgerView.release(roomId);
-	}
-
-	private void saveWithRetry(Runnable save, String roomId, GameTracker tracker, boolean aborted) {
-		for (int attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
-			try {
-				save.run();
-				return;
-			} catch (RuntimeException e) {
-				boolean retryable = isRetryable(e);
-				if (!retryable || attempt == MAX_SAVE_ATTEMPTS) {
-					if (isActuallyAlreadySaved(tracker.gameId())) {
-						log.warn("게임 결과 저장 실패로 보였지만 실제로는 이미 저장돼 있었다(거짓 경보): "
-								+ "roomId={}, gameId={}, aborted={}", roomId, tracker.gameId(), aborted, e);
-						return;
-					}
-					registry.counter("game.result.save.failed",
-							"reason", retryable ? "retry_exhausted" : "non_retryable").increment();
-					log.error("게임 결과 저장 실패({}) — 이 판의 기록은 남지 않는다: roomId={}, gameId={}, aborted={}",
-							retryable ? attempt + "번 재시도 모두 실패" : "재시도 대상이 아닌 오류", roomId,
-							tracker.gameId(), aborted, e);
-					return;
-				}
-				log.warn("게임 결과 저장 실패, {}번째 재시도 예정: roomId={}, gameId={}, aborted={}", attempt + 1,
-						roomId, tracker.gameId(), aborted, e);
-				sleep(RETRY_BACKOFF);
-			}
-		}
-	}
-
-	private boolean isRetryable(RuntimeException e) {
-		return !(e instanceof DataIntegrityViolationException);
-	}
-
-	/**
-	 * 실패로 단정하기 전에 확인하는 호출(alreadySaved)도 같은 DB 장애로 똑같이 실패할 수 있다 — 여기서
-	 * 예외가 새어나가면 saveWithRetry를 부른 saveExecutor 작업 전체가 조용히 끝나 버려서, 원래 남겨야 할
-	 * "이 판의 기록은 남지 않는다" ERROR 로그조차 사라진다(리뷰에서 지적됨). 그래서 확인 자체가 실패하면
-	 * "저장 안 된 것으로 간주"하고 원래 ERROR 로그로 넘어가게, 예외를 여기서 끊는다.
-	 */
-	private boolean isActuallyAlreadySaved(String gameId) {
-		try {
-			return writer.alreadySaved(gameId);
-		} catch (RuntimeException e) {
-			log.warn("저장 성공 여부 확인(alreadySaved)도 실패했다 — 저장 안 된 것으로 간주한다: gameId={}", gameId, e);
-			return false;
-		}
-	}
-
-	private void sleep(Duration duration) {
-		try {
-			Thread.sleep(duration.toMillis());
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-		}
 	}
 
 	private record GameTracker(String gameId, Instant startedAt, List<String> members) {

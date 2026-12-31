@@ -38,7 +38,7 @@ import com.if1997.domain.stats.repository.StatsQueryRepository;
 
 /**
  * 실제 보안 설정과 DB를 모두 올려서, 누가 무엇을 볼 수 있는지와 요청 값 검사를 요청 단위로 확인한다.
- * 카카오 로그인이 아직 없어서, 회원 요청은 회원 토큰을 직접 만들어 쿠키에 싣는다.
+ * 외부 소셜 로그인 없이 회원 요청을 검증하기 위해 테스트에서 회원 토큰을 만들어 쿠키에 싣는다.
  */
 @SpringBootTest
 @ActiveProfiles("test")

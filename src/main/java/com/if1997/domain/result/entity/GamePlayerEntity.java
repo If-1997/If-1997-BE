@@ -74,14 +74,6 @@ public class GamePlayerEntity {
 		this.finishedConnected = finishedConnected;
 	}
 
-	public Long id() {
-		return id;
-	}
-
-	public UUID gameId() {
-		return gameId;
-	}
-
 	public int seat() {
 		return seat;
 	}
@@ -96,10 +88,6 @@ public class GamePlayerEntity {
 
 	public String nickname() {
 		return nickname;
-	}
-
-	public GameMode mode() {
-		return mode;
 	}
 
 	public long finalCash() {

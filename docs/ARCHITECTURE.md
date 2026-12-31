@@ -1,7 +1,7 @@
 # IF: 1997 백엔드 아키텍처 명세서 v2
 
 > 2026-12-16 · 백엔드 #85 · 변경 전 기준은 develop `3d2fb3c` (#84)이다.
-> `If-1997-BE/src`의 적용 구조와 테스트를 다룬다. 부록에서 `+`는 새로 추가하거나 기존 코드에서 분리한 파일을 의미한다.
+> 2절과 6~8절의 이동 계획은 개편 당시의 기록이다. 현재 파일 위치는 부록에서 확인한다.
 
 **개편 목표는 한 기능의 내부 구현을 바꿀 때 다른 기능까지 고쳐야 하는 경우를 줄이는 것이다.** 로그인 방식이 바뀌어도 회원 통합 조건은 그대로 검증할 수 있어야 한다. 방 저장 방식을 바꿔도 웹소켓 코드는 구독 허용 여부와 수신자만 알면 된다.
 
@@ -176,7 +176,7 @@ HTTP 요청 → 담당 기능의 controller → 해당 기능의 업무 처리 �
 | 실행 경로 | 반드시 같은 잠금 안에 두는 작업 | 확인할 실패 사례 |
 | --- | --- | --- |
 | 인증된 `POST /api/rooms`와 `POST /api/rooms/by-code/{code}/join` | 기존 필터와 같이 해당 요청의 후속 필터·컨트롤러 실행을 감싼다. 잠금 취득 후 세션 활성 여부와 현재 사용자를 다시 읽는다. | 이름 변경 또는 통합 직후 예전 세션이나 닉네임으로 배정되는 경우 |
-| 소셜 로그인 완료 | 공급자 소유자를 다시 조회해 동일 회원인지 확인한 뒤 새 세션을 발급한다. | 인증 중 통합되어 주인이 바뀐 소셜 계정으로 옛 회원 세션이 생성되는 경우 |
+| 소셜 로그인 완료 | 공급자 소유자를 다시 조회해 동일 회원인지 확인한 뒤 회원별 잠금 안에서 새 세션을 발급하고 다른 세션을 종료한다. | 인증 중 통합되어 주인이 바뀐 소셜 계정으로 옛 회원 세션이 생성되는 경우 |
 | 닉네임 변경 | 현재 세션과 미배정 여부 재확인, 변경·이력 저장, 성공 후 세션 표시명 반영 | 방 입장과 닉네임 변경이 동시에 성공해 서로 다른 이름이 노출되는 경우 |
 | 연결·해제·통합 최종 확인 | 대상이 둘이면 두 회원을 함께 잠근다. 세션·배정·결과 대기 재검사, 확인값 검증 및 소모, DB 처리, 성공 후 세션 정리까지 보호한다. | 확인 후 상태가 바뀌었거나 결과 저장 중인 계정이 통합되는 경우 |
 
@@ -225,7 +225,7 @@ HTTP 요청 → 담당 기능의 controller → 해당 기능의 업무 처리 �
 
 - 새로운 명령은 REST로 받고 결과 알림은 웹소켓으로 전송한다. 채팅 입력은 기존 웹소켓 경로를 유지한다.
 - 방별 상태 확인과 변경은 같은 방 잠금 안에서 수행한다. 새 서비스가 별도 잠금을 만들거나 기존 확인과 변경 사이에 잠금을 풀지 않는다.
-- 방 종료 시 `RoomCloseListener`가 받는 `Room`은 `RoomContext`로 좁힌다. 채팅과 방송은 방 ID만 사용하지만 게임 루프는 중단된 판을 정리할 때 `onGameEnd`에 방 정보를 전달한다. 방 ID만 남기면 이 처리가 빠질 수 있다.
+- 방 종료 시 `RoomCloseListener`가 받는 `Room`은 `RoomContext`로 좁힌다. 채팅은 방 ID를 사용하고 방송은 모드와 정상 종료 여부로 순번 해제 시점을 정한다. 게임 루프는 중단된 판을 정리할 때 `onGameEnd`에 방 정보를 전달한다. 방 ID만 남기면 이 처리가 빠질 수 있다.
 - 주문, 긴급 매도, 준비, 배속의 중복 요청 처리와 활동 시간 갱신 조건을 유지한다. 금액·수량은 정수로 계산하고 원장은 추가 전용으로 유지한다.
 - 혼자 하기는 뉴스 공개 후 즉시 거래 가능해야 한다. 배속 변경은 이미 공개한 주차와 진행 비율을 유지하며 남은 일정을 조정한다. 함께 하기의 시간과 준비 조건은 그대로 둔다.
 
@@ -244,6 +244,13 @@ HTTP 요청 → 담당 기능의 controller → 해당 기능의 업무 처리 �
 
 
 <a id="visibility"></a>
+
+### 종료·저장·보관
+
+- `PhaseSchedule`은 단계 시간과 주봉 예약 시각을 계산한다. `GameLoopService`에서 단계 버전을 확인하고 `PhaseSchedule.Pending`이 각 판의 이전 타이머를 취소한다.
+- `MarketNews`의 문구 선택과 부도 종목 대체 규칙은 실시간 공개와 재접속 응답이 함께 쓴다. `TradeSettlement`는 거래 수수료와 체결 후 보유량·현금을 계산한다.
+- `ResultPersistenceListener`는 방 잠금 안에서 최종 결과·시드·거래를 확보한다. `ResultSaveRetry`는 확보한 데이터로만 저장을 재시도한다.
+- 정상 종료 알림을 보내기 전에 초대 코드와 참가자 배정을 해제한다. 멀티는 결산을 확정하고 알림을 보낸 뒤 DB 저장용 값을 확보하고 즉시 방·게임 인덱스·채팅·이벤트 순번을 해제한다. `GameResultStore`가 방과 독립적으로 참가자 결산을 30분간 제공한다. 만료 시각부터 조회를 거절하며 조회하지 않은 항목도 매분 정리한다. 싱글은 종료 24시간 후 `RoomCleaner`가 방과 결산을 함께 정리한다. 진행 중인 방과 DB 기록은 유지한다.
 
 ## 6. 패키지 이동과 접근 제한
 
@@ -375,347 +382,350 @@ API와 웹소켓 필드 변경, 게임 밸런스 조정, 다중 서버 전환, �
 
 <a id="tree"></a>
 
-## 부록. 전체 패키지 트리
+## 부록. 현재 패키지 트리
 
-기준 작업본에서 Git이 추적하는 `src` 파일 314개를 각각 한 번씩 대응시켰다. `+` 표시는 신규 작성 또는 기존 코드에서 분리한 파일이다. 내부 클래스는 소속 파일에 포함하며, 프로젝트 루트의 빌드·협업 문서는 집계하지 않는다.
-
-| 구분 | 기존 | 신규·분리 | V6 분류 이동 | 목표 |
-| --- | ---: | ---: | ---: | ---: |
-| 운영 Java | 190 | 35 | −1 | 224 |
-| 운영 리소스 | 11 | 1 | +1 | 13 |
-| 테스트 Java와 보조 클래스 | 97 | 11 | 0 | 108 |
-| 테스트 리소스 | 16 | 0 | 0 | 16 |
-| **합계** | **314** | **47** | **0** | **361** |
-
-V6와 V7은 운영 SQL 리소스에 포함한다. 총 361개는 `src` 아래 파일만 센 수치다.
+`src`의 메인·테스트 소스와 리소스 374개를 표시한다. 루트의 배포 설정과 Gradle 빌드 결과는 제외한다.
 
 ```text
 If-1997-BE/
 └── src/
     ├── main/
     │   ├── java/
-    │   │   └── com/
-    │   │       └── if1997/
-    │   │           ├── If1997BeApplication.java
-    │   │           ├── contract/
-    │   │           │   ├── auth/
-    │   │           │   │   ├── CurrentPrincipalProvider.java
-    │   │           │   │   ├── LoginProvider.java
-    │   │           │   │   ├── + MemberSessionManager.java
-    │   │           │   │   ├── + SessionAccess.java
-    │   │           │   │   └── + SocialIdentityClient.java
-    │   │           │   ├── engine/
-    │   │           │   │   └── + ScenarioProvider.java
-    │   │           │   ├── event/
-    │   │           │   │   ├── RoomBroadcaster.java
-    │   │           │   │   ├── RoomSequence.java
-    │   │           │   │   ├── SessionPresenceListener.java
-    │   │           │   │   └── SessionPresenceOrder.java
-    │   │           │   ├── game/
-    │   │           │   │   ├── GameRoomLookup.java
-    │   │           │   │   ├── GameScriptGenerator.java
-    │   │           │   │   ├── PhaseListener.java
-    │   │           │   │   ├── PhaseListenerOrder.java
-    │   │           │   │   ├── + PlayerActivityView.java
-    │   │           │   │   └── SnapshotPart.java
-    │   │           │   ├── ledger/
-    │   │           │   │   └── LedgerView.java
-    │   │           │   ├── market/
-    │   │           │   │   ├── CompanyCatalog.java
-    │   │           │   │   ├── + MarketContent.java
-    │   │           │   │   └── MarketView.java
-    │   │           │   ├── member/
-    │   │           │   │   ├── + AccountChangePlan.java
-    │   │           │   │   ├── + MemberAccountReader.java
-    │   │           │   │   ├── + MemberAccountWriter.java
-    │   │           │   │   ├── + MemberOperationGuard.java
-    │   │           │   │   └── + VerifiedAccountChange.java
-    │   │           │   ├── model/
-    │   │           │   │   ├── BoomSector.java
-    │   │           │   │   ├── Candle.java
-    │   │           │   │   ├── CrisisSeverity.java
-    │   │           │   │   ├── Direction.java
-    │   │           │   │   ├── GameMode.java
-    │   │           │   │   ├── GameResult.java
-    │   │           │   │   ├── GameRules.java
-    │   │           │   │   ├── GameScript.java
-    │   │           │   │   ├── NewsEvent.java
-    │   │           │   │   ├── NewsTarget.java
-    │   │           │   │   ├── Outcome.java
-    │   │           │   │   ├── Phase.java
-    │   │           │   │   ├── PlayerResult.java
-    │   │           │   │   ├── Portfolio.java
-    │   │           │   │   ├── Principal.java
-    │   │           │   │   ├── PrincipalType.java
-    │   │           │   │   ├── RecoverySpeed.java
-    │   │           │   │   ├── Reveal.java
-    │   │           │   │   ├── RevealedRumor.java
-    │   │           │   │   ├── RumorEvent.java
-    │   │           │   │   ├── Scenario.java
-    │   │           │   │   ├── Seat.java
-    │   │           │   │   ├── Side.java
-    │   │           │   │   └── Trade.java
-    │   │           │   ├── result/
-    │   │           │   │   ├── GameResultView.java
-    │   │           │   │   └── PendingGameResults.java
-    │   │           │   └── room/
-    │   │           │       ├── + RoomAccess.java
-    │   │           │       ├── RoomCloseListener.java
-    │   │           │       ├── RoomContext.java
-    │   │           │       └── + RoomLifecycle.java
-    │   │           ├── domain/
-    │   │           │   ├── auth/
-    │   │           │   │   ├── config/
-    │   │           │   │   │   └── AuthProperties.java
-    │   │           │   │   ├── controller/
-    │   │           │   │   │   ├── AccountController.java
-    │   │           │   │   │   ├── + AccountVerificationController.java
-    │   │           │   │   │   ├── AuthController.java
-    │   │           │   │   │   └── SocialLoginController.java
-    │   │           │   │   ├── dto/
-    │   │           │   │   │   ├── request/
-    │   │           │   │   │   │   ├── + AccountConfirmRequest.java
-    │   │           │   │   │   │   ├── GuestLoginRequest.java
-    │   │           │   │   │   │   └── + NicknameChangeRequest.java
-    │   │           │   │   │   └── response/
-    │   │           │   │   │       ├── + AccountAuthorizationResponse.java
-    │   │           │   │   │       ├── + MemberResponse.java
-    │   │           │   │   │       ├── MeResponse.java
-    │   │           │   │   │       └── + NicknameAvailabilityResponse.java
-    │   │           │   │   ├── security/
-    │   │           │   │   │   ├── AuthCookie.java
-    │   │           │   │   │   ├── AuthCookieRenewalFilter.java
-    │   │           │   │   │   ├── JwtAuthenticationFilter.java
-    │   │           │   │   │   ├── JwtConfig.java
-    │   │           │   │   │   ├── JwtService.java
-    │   │           │   │   │   ├── LoginSession.java
-    │   │           │   │   │   ├── SecurityConfig.java
-    │   │           │   │   │   └── SecurityContextPrincipalProvider.java
-    │   │           │   │   └── service/
-    │   │           │   │       ├── + AccountProof.java
-    │   │           │   │       ├── + AccountVerificationService.java
-    │   │           │   │       ├── + AuthService.java
-    │   │           │   │       ├── LoginFlows.java
-    │   │           │   │       ├── LoginRateLimiter.java
-    │   │           │   │       └── + SocialLoginService.java
-    │   │           │   ├── chat/
-    │   │           │   │   ├── dto/
-    │   │           │   │   │   └── event/
-    │   │           │   │   │       └── ChatPayload.java
-    │   │           │   │   ├── event/
-    │   │           │   │   │   └── ChatEvents.java
-    │   │           │   │   └── service/
-    │   │           │   │       ├── ChatBuffer.java
-    │   │           │   │       └── ChatService.java
-    │   │           │   ├── content/
-    │   │           │   │   ├── ContentService.java
-    │   │           │   │   ├── NewsTemplate.java
-    │   │           │   │   └── RumorTemplate.java
-    │   │           │   ├── engine/
-    │   │           │   │   ├── Company.java
-    │   │           │   │   ├── ScenarioConfig.java
-    │   │           │   │   ├── ScenarioValidator.java
-    │   │           │   │   └── StockPriceEngine.java
-    │   │           │   ├── game/
-    │   │           │   │   ├── config/
-    │   │           │   │   │   ├── GameLoopConfig.java
-    │   │           │   │   │   └── GameLoopProperties.java
-    │   │           │   │   ├── controller/
-    │   │           │   │   │   └── GameController.java
-    │   │           │   │   ├── dto/
-    │   │           │   │   │   ├── event/
-    │   │           │   │   │   │   ├── GameStartedPayload.java
-    │   │           │   │   │   │   ├── PhaseChangedPayload.java
-    │   │           │   │   │   │   ├── ReadyUpdatedPayload.java
-    │   │           │   │   │   │   └── SpeedChangedPayload.java
-    │   │           │   │   │   ├── request/
-    │   │           │   │   │   │   ├── ReadyRequest.java
-    │   │           │   │   │   │   └── SpeedRequest.java
-    │   │           │   │   │   └── response/
-    │   │           │   │   │       ├── GameLoopSnapshot.java
-    │   │           │   │   │       └── StartGameResponse.java
-    │   │           │   │   ├── service/
-    │   │           │   │   │   ├── GameEvents.java
-    │   │           │   │   │   ├── GameLoopPresenceListener.java
-    │   │           │   │   │   ├── GameLoopService.java
-    │   │           │   │   │   ├── GameLoopState.java
-    │   │           │   │   │   ├── GameRegistry.java
-    │   │           │   │   │   ├── + PhaseListenerSorter.java
-    │   │           │   │   │   └── + PlayerActivityQuery.java
-    │   │           │   │   └── timer/
-    │   │           │   │       ├── ExecutorGameTimer.java
-    │   │           │   │       └── GameTimer.java
-    │   │           │   ├── ledger/
-    │   │           │   │   ├── controller/
-    │   │           │   │   │   └── OrderController.java
-    │   │           │   │   ├── dto/
-    │   │           │   │   │   ├── event/
-    │   │           │   │   │   │   └── WeeklyPortfolioPayload.java
-    │   │           │   │   │   ├── request/
-    │   │           │   │   │   │   ├── EmergencySellRequest.java
-    │   │           │   │   │   │   └── PlaceOrderRequest.java
-    │   │           │   │   │   └── response/
-    │   │           │   │   │       ├── OrderResponse.java
-    │   │           │   │   │       └── PortfolioResponse.java
-    │   │           │   │   └── service/
-    │   │           │   │       ├── LedgerPhaseListener.java
-    │   │           │   │       └── LedgerState.java
-    │   │           │   ├── market/
-    │   │           │   │   ├── controller/
-    │   │           │   │   │   └── CompanyController.java
-    │   │           │   │   ├── dto/
-    │   │           │   │   │   ├── event/
-    │   │           │   │   │   │   ├── CandlePayload.java
-    │   │           │   │   │   │   ├── CompanyDefaultedPayload.java
-    │   │           │   │   │   │   ├── NewsPublishedPayload.java
-    │   │           │   │   │   │   └── RumorReceivedPayload.java
-    │   │           │   │   │   └── response/
-    │   │           │   │   │       ├── CompanyResponse.java
-    │   │           │   │   │       └── MarketSnapshot.java
-    │   │           │   │   ├── model/
-    │   │           │   │   │   ├── Company.java
-    │   │           │   │   │   ├── DebtLevel.java
-    │   │           │   │   │   ├── ExportLevel.java
-    │   │           │   │   │   └── Sector.java
-    │   │           │   │   └── service/
-    │   │           │   │       ├── CompanyService.java
-    │   │           │   │       ├── MarketEvents.java
-    │   │           │   │       ├── MarketPhaseListener.java
-    │   │           │   │       └── MarketState.java
-    │   │           │   ├── member/
-    │   │           │   │   ├── lock/
-    │   │           │   │   │   └── MemberLocks.java
-    │   │           │   │   ├── policy/
-    │   │           │   │   │   └── + NicknamePolicy.java
-    │   │           │   │   ├── repository/
-    │   │           │   │   │   ├── MemberRepository.java
-    │   │           │   │   │   ├── + NicknameHistoryRepository.java
-    │   │           │   │   │   └── + OAuthAccountRepository.java
-    │   │           │   │   └── service/
-    │   │           │   │       ├── AccountChange.java
-    │   │           │   │       ├── + AccountLinkService.java
-    │   │           │   │       ├── + AccountMergeService.java
-    │   │           │   │       ├── + MemberService.java
-    │   │           │   │       └── + NicknameService.java
-    │   │           │   ├── ranking/
-    │   │           │   │   ├── controller/
-    │   │           │   │   │   └── ResultController.java
-    │   │           │   │   ├── dto/
-    │   │           │   │   │   ├── event/
-    │   │           │   │   │   │   ├── GameFinishedPayload.java
-    │   │           │   │   │   │   └── RankingUpdatedPayload.java
-    │   │           │   │   │   └── response/
-    │   │           │   │   │       ├── GameResultResponse.java
-    │   │           │   │   │       └── RankingEntry.java
-    │   │           │   │   └── service/
-    │   │           │   │       ├── AssetCalculator.java
-    │   │           │   │       ├── GameResultStore.java
-    │   │           │   │       ├── RankedSeat.java
-    │   │           │   │       ├── Ranking.java
-    │   │           │   │       ├── RankingCalculator.java
-    │   │           │   │       ├── RankingEvents.java
-    │   │           │   │       ├── RankingService.java
-    │   │           │   │       └── SeatAsset.java
-    │   │           │   ├── result/
-    │   │           │   │   ├── entity/
-    │   │           │   │   │   ├── GameEntity.java
-    │   │           │   │   │   ├── GamePlayerEntity.java
-    │   │           │   │   │   ├── GameStatus.java
-    │   │           │   │   │   └── TradeEntity.java
-    │   │           │   │   └── persistence/
-    │   │           │   │       ├── GamePlayerRepository.java
-    │   │           │   │       ├── GameRecordWriter.java
-    │   │           │   │       ├── GameRepository.java
-    │   │           │   │       ├── JpaGameRecordWriter.java
-    │   │           │   │       ├── ResultPersistenceExecutorConfig.java
-    │   │           │   │       ├── ResultPersistenceListener.java
-    │   │           │   │       └── TradeRepository.java
-    │   │           │   ├── room/
-    │   │           │   │   ├── controller/
-    │   │           │   │   │   └── RoomController.java
-    │   │           │   │   ├── dto/
-    │   │           │   │   │   ├── event/
-    │   │           │   │   │   │   ├── HostChangedPayload.java
-    │   │           │   │   │   │   ├── PlayerConnectionPayload.java
-    │   │           │   │   │   │   ├── PlayerEventPayload.java
-    │   │           │   │   │   │   └── RoomClosedPayload.java
-    │   │           │   │   │   ├── request/
-    │   │           │   │   │   │   └── CreateRoomRequest.java
-    │   │           │   │   │   └── response/
-    │   │           │   │   │       ├── CreateRoomResponse.java
-    │   │           │   │   │       ├── JoinRoomResponse.java
-    │   │           │   │   │       ├── RoomPreviewResponse.java
-    │   │           │   │   │       └── RoomSnapshot.java
-    │   │           │   │   ├── invite/
-    │   │           │   │   │   ├── InviteCodeGenerator.java
-    │   │           │   │   │   └── RandomInviteCodeGenerator.java
-    │   │           │   │   └── service/
-    │   │           │   │       ├── JoinResult.java
-    │   │           │   │       ├── Room.java
-    │   │           │   │       ├── RoomCleaner.java
-    │   │           │   │       ├── RoomEvents.java
-    │   │           │   │       ├── RoomPresenceListener.java
-    │   │           │   │       ├── RoomRegistry.java
-    │   │           │   │       ├── RoomService.java
-    │   │           │   │       ├── RoomSnapshotPart.java
-    │   │           │   │       └── RoomStatus.java
-    │   │           │   ├── snapshot/
-    │   │           │   │   ├── controller/
-    │   │           │   │   │   └── GameStateController.java
-    │   │           │   │   ├── dto/
-    │   │           │   │   │   └── response/
-    │   │           │   │   │       └── GameStateResponse.java
-    │   │           │   │   └── service/
-    │   │           │   │       └── GameStateService.java
-    │   │           │   └── stats/
-    │   │           │       ├── controller/
-    │   │           │       │   └── StatsController.java
-    │   │           │       ├── dto/
-    │   │           │       │   └── response/
-    │   │           │       │       ├── LeaderboardEntry.java
-    │   │           │       │       ├── MyStatsResponse.java
-    │   │           │       │       └── RecentGameEntry.java
-    │   │           │       ├── repository/
-    │   │           │       │   └── StatsQueryRepository.java
-    │   │           │       └── service/
-    │   │           │           └── StatsService.java
-    │   │           ├── gateway/
-    │   │           │   ├── dto/
-    │   │           │   │   ├── event/
-    │   │           │   │   │   └── EventEnvelope.java
-    │   │           │   │   └── request/
-    │   │           │   │       └── ChatMessageRequest.java
-    │   │           │   ├── handler/
-    │   │           │   │   └── ChatGatewayController.java
-    │   │           │   └── transport/
-    │   │           │       ├── AuthenticatedSocketHandler.java
-    │   │           │       ├── CookieJwtHandshakeInterceptor.java
-    │   │           │       ├── ErrorEventSender.java
-    │   │           │       ├── GatewayDestinations.java
-    │   │           │       ├── GatewayUser.java
-    │   │           │       ├── PrincipalHandshakeHandler.java
-    │   │           │       ├── SessionPresenceTracker.java
-    │   │           │       ├── StompRoomBroadcaster.java
-    │   │           │       ├── SubscriptionAuthorizationInterceptor.java
-    │   │           │       └── WebSocketConfig.java
-    │   │           ├── global/
-    │   │           │   ├── config/
-    │   │           │   │   ├── ClockConfig.java
-    │   │           │   │   └── SchedulingConfig.java
-    │   │           │   ├── exception/
-    │   │           │   │   ├── ApiException.java
-    │   │           │   │   ├── ErrorCode.java
-    │   │           │   │   ├── ErrorResponse.java
-    │   │           │   │   └── GlobalExceptionHandler.java
-    │   │           │   ├── notification/
-    │   │           │   │   └── RoomNotifications.java
-    │   │           │   └── web/
-    │   │           │       └── + GameActivityRequest.java
-    │   │           └── infrastructure/
-    │   │               └── oauth/
-    │   │                   ├── + GoogleOAuthClient.java
-    │   │                   ├── + NaverOAuthClient.java
-    │   │                   └── SocialLoginClient.java
+    │   │   ├── com/
+    │   │   │   └── if1997/
+    │   │   │       ├── contract/
+    │   │   │       │   ├── auth/
+    │   │   │       │   │   ├── CurrentPrincipalProvider.java
+    │   │   │       │   │   ├── LoginProvider.java
+    │   │   │       │   │   ├── MemberSessionManager.java
+    │   │   │       │   │   ├── SessionAccess.java
+    │   │   │       │   │   └── SocialIdentityClient.java
+    │   │   │       │   ├── engine/
+    │   │   │       │   │   └── ScenarioProvider.java
+    │   │   │       │   ├── event/
+    │   │   │       │   │   ├── RoomBroadcaster.java
+    │   │   │       │   │   ├── RoomSequence.java
+    │   │   │       │   │   ├── SessionPresenceListener.java
+    │   │   │       │   │   └── SessionPresenceOrder.java
+    │   │   │       │   ├── game/
+    │   │   │       │   │   ├── GameRoomLookup.java
+    │   │   │       │   │   ├── GameScriptGenerator.java
+    │   │   │       │   │   ├── PhaseListener.java
+    │   │   │       │   │   ├── PhaseListenerOrder.java
+    │   │   │       │   │   ├── PlayerActivityView.java
+    │   │   │       │   │   └── SnapshotPart.java
+    │   │   │       │   ├── ledger/
+    │   │   │       │   │   └── LedgerView.java
+    │   │   │       │   ├── market/
+    │   │   │       │   │   ├── CompanyCatalog.java
+    │   │   │       │   │   ├── MarketContent.java
+    │   │   │       │   │   └── MarketView.java
+    │   │   │       │   ├── member/
+    │   │   │       │   │   ├── AccountChangePlan.java
+    │   │   │       │   │   ├── MemberAccountReader.java
+    │   │   │       │   │   ├── MemberAccountWriter.java
+    │   │   │       │   │   ├── MemberOperationGuard.java
+    │   │   │       │   │   └── VerifiedAccountChange.java
+    │   │   │       │   ├── model/
+    │   │   │       │   │   ├── BoomSector.java
+    │   │   │       │   │   ├── Candle.java
+    │   │   │       │   │   ├── CrisisSeverity.java
+    │   │   │       │   │   ├── Direction.java
+    │   │   │       │   │   ├── GameMode.java
+    │   │   │       │   │   ├── GameResult.java
+    │   │   │       │   │   ├── GameRules.java
+    │   │   │       │   │   ├── GameScript.java
+    │   │   │       │   │   ├── NewsEvent.java
+    │   │   │       │   │   ├── NewsTarget.java
+    │   │   │       │   │   ├── Outcome.java
+    │   │   │       │   │   ├── Phase.java
+    │   │   │       │   │   ├── PlayerResult.java
+    │   │   │       │   │   ├── Portfolio.java
+    │   │   │       │   │   ├── Principal.java
+    │   │   │       │   │   ├── PrincipalType.java
+    │   │   │       │   │   ├── RecoverySpeed.java
+    │   │   │       │   │   ├── Reveal.java
+    │   │   │       │   │   ├── RevealedRumor.java
+    │   │   │       │   │   ├── RumorEvent.java
+    │   │   │       │   │   ├── Scenario.java
+    │   │   │       │   │   ├── Seat.java
+    │   │   │       │   │   ├── Side.java
+    │   │   │       │   │   └── Trade.java
+    │   │   │       │   ├── result/
+    │   │   │       │   │   ├── GameResultView.java
+    │   │   │       │   │   └── PendingGameResults.java
+    │   │   │       │   └── room/
+    │   │   │       │       ├── RoomAccess.java
+    │   │   │       │       ├── RoomCloseListener.java
+    │   │   │       │       ├── RoomContext.java
+    │   │   │       │       └── RoomLifecycle.java
+    │   │   │       ├── domain/
+    │   │   │       │   ├── auth/
+    │   │   │       │   │   ├── config/
+    │   │   │       │   │   │   └── AuthProperties.java
+    │   │   │       │   │   ├── controller/
+    │   │   │       │   │   │   ├── AccountController.java
+    │   │   │       │   │   │   ├── AccountVerificationController.java
+    │   │   │       │   │   │   ├── AuthController.java
+    │   │   │       │   │   │   └── SocialLoginController.java
+    │   │   │       │   │   ├── dto/
+    │   │   │       │   │   │   ├── request/
+    │   │   │       │   │   │   │   ├── AccountConfirmRequest.java
+    │   │   │       │   │   │   │   ├── GuestLoginRequest.java
+    │   │   │       │   │   │   │   └── NicknameChangeRequest.java
+    │   │   │       │   │   │   └── response/
+    │   │   │       │   │   │       ├── AccountAuthorizationResponse.java
+    │   │   │       │   │   │       ├── MemberResponse.java
+    │   │   │       │   │   │       ├── MeResponse.java
+    │   │   │       │   │   │       └── NicknameAvailabilityResponse.java
+    │   │   │       │   │   ├── security/
+    │   │   │       │   │   │   ├── AuthCookie.java
+    │   │   │       │   │   │   ├── AuthCookieRenewalFilter.java
+    │   │   │       │   │   │   ├── JwtAuthenticationFilter.java
+    │   │   │       │   │   │   ├── JwtConfig.java
+    │   │   │       │   │   │   ├── JwtService.java
+    │   │   │       │   │   │   ├── LoginSession.java
+    │   │   │       │   │   │   ├── SecurityConfig.java
+    │   │   │       │   │   │   └── SecurityContextPrincipalProvider.java
+    │   │   │       │   │   └── service/
+    │   │   │       │   │       ├── AccountProof.java
+    │   │   │       │   │       ├── AccountVerificationService.java
+    │   │   │       │   │       ├── AuthService.java
+    │   │   │       │   │       ├── LoginFlows.java
+    │   │   │       │   │       ├── LoginRateLimiter.java
+    │   │   │       │   │       └── SocialLoginService.java
+    │   │   │       │   ├── chat/
+    │   │   │       │   │   ├── dto/
+    │   │   │       │   │   │   └── event/
+    │   │   │       │   │   │       └── ChatPayload.java
+    │   │   │       │   │   ├── event/
+    │   │   │       │   │   │   └── ChatEvents.java
+    │   │   │       │   │   └── service/
+    │   │   │       │   │       ├── ChatBuffer.java
+    │   │   │       │   │       └── ChatService.java
+    │   │   │       │   ├── content/
+    │   │   │       │   │   ├── ContentService.java
+    │   │   │       │   │   ├── NewsTemplate.java
+    │   │   │       │   │   └── RumorTemplate.java
+    │   │   │       │   ├── engine/
+    │   │   │       │   │   ├── Company.java
+    │   │   │       │   │   ├── ScenarioConfig.java
+    │   │   │       │   │   ├── ScenarioValidator.java
+    │   │   │       │   │   └── StockPriceEngine.java
+    │   │   │       │   ├── game/
+    │   │   │       │   │   ├── config/
+    │   │   │       │   │   │   ├── GameLoopConfig.java
+    │   │   │       │   │   │   └── GameLoopProperties.java
+    │   │   │       │   │   ├── controller/
+    │   │   │       │   │   │   └── GameController.java
+    │   │   │       │   │   ├── dto/
+    │   │   │       │   │   │   ├── event/
+    │   │   │       │   │   │   │   ├── GameStartedPayload.java
+    │   │   │       │   │   │   │   ├── PhaseChangedPayload.java
+    │   │   │       │   │   │   │   ├── ReadyUpdatedPayload.java
+    │   │   │       │   │   │   │   └── SpeedChangedPayload.java
+    │   │   │       │   │   │   ├── request/
+    │   │   │       │   │   │   │   ├── ReadyRequest.java
+    │   │   │       │   │   │   │   └── SpeedRequest.java
+    │   │   │       │   │   │   └── response/
+    │   │   │       │   │   │       ├── GameLoopSnapshot.java
+    │   │   │       │   │   │       └── StartGameResponse.java
+    │   │   │       │   │   ├── service/
+    │   │   │       │   │   │   ├── GameEvents.java
+    │   │   │       │   │   │   ├── GameLoopPresenceListener.java
+    │   │   │       │   │   │   ├── GameLoopService.java
+    │   │   │       │   │   │   ├── GameLoopState.java
+    │   │   │       │   │   │   ├── GameRegistry.java
+    │   │   │       │   │   │   ├── PhaseListenerSorter.java
+    │   │   │       │   │   │   ├── PhaseSchedule.java
+    │   │   │       │   │   │   └── PlayerActivityQuery.java
+    │   │   │       │   │   └── timer/
+    │   │   │       │   │       ├── ExecutorGameTimer.java
+    │   │   │       │   │       └── GameTimer.java
+    │   │   │       │   ├── ledger/
+    │   │   │       │   │   ├── controller/
+    │   │   │       │   │   │   └── OrderController.java
+    │   │   │       │   │   ├── dto/
+    │   │   │       │   │   │   ├── event/
+    │   │   │       │   │   │   │   └── WeeklyPortfolioPayload.java
+    │   │   │       │   │   │   ├── request/
+    │   │   │       │   │   │   │   ├── EmergencySellRequest.java
+    │   │   │       │   │   │   │   └── PlaceOrderRequest.java
+    │   │   │       │   │   │   └── response/
+    │   │   │       │   │   │       ├── OrderResponse.java
+    │   │   │       │   │   │       └── PortfolioResponse.java
+    │   │   │       │   │   └── service/
+    │   │   │       │   │       ├── LedgerPhaseListener.java
+    │   │   │       │   │       ├── LedgerState.java
+    │   │   │       │   │       └── TradeSettlement.java
+    │   │   │       │   ├── market/
+    │   │   │       │   │   ├── controller/
+    │   │   │       │   │   │   └── CompanyController.java
+    │   │   │       │   │   ├── dto/
+    │   │   │       │   │   │   ├── event/
+    │   │   │       │   │   │   │   ├── CandlePayload.java
+    │   │   │       │   │   │   │   ├── CompanyDefaultedPayload.java
+    │   │   │       │   │   │   │   ├── NewsPublishedPayload.java
+    │   │   │       │   │   │   │   └── RumorReceivedPayload.java
+    │   │   │       │   │   │   └── response/
+    │   │   │       │   │   │       ├── CompanyResponse.java
+    │   │   │       │   │   │       └── MarketSnapshot.java
+    │   │   │       │   │   ├── model/
+    │   │   │       │   │   │   ├── Company.java
+    │   │   │       │   │   │   ├── DebtLevel.java
+    │   │   │       │   │   │   ├── ExportLevel.java
+    │   │   │       │   │   │   └── Sector.java
+    │   │   │       │   │   └── service/
+    │   │   │       │   │       ├── CompanyService.java
+    │   │   │       │   │       ├── MarketEvents.java
+    │   │   │       │   │       ├── MarketNews.java
+    │   │   │       │   │       ├── MarketPhaseListener.java
+    │   │   │       │   │       └── MarketState.java
+    │   │   │       │   ├── member/
+    │   │   │       │   │   ├── lock/
+    │   │   │       │   │   │   └── MemberLocks.java
+    │   │   │       │   │   ├── policy/
+    │   │   │       │   │   │   └── NicknamePolicy.java
+    │   │   │       │   │   ├── repository/
+    │   │   │       │   │   │   ├── MemberRepository.java
+    │   │   │       │   │   │   ├── NicknameHistoryRepository.java
+    │   │   │       │   │   │   └── OAuthAccountRepository.java
+    │   │   │       │   │   └── service/
+    │   │   │       │   │       ├── AccountChange.java
+    │   │   │       │   │       ├── AccountLinkService.java
+    │   │   │       │   │       ├── AccountMergeService.java
+    │   │   │       │   │       ├── MemberService.java
+    │   │   │       │   │       └── NicknameService.java
+    │   │   │       │   ├── ranking/
+    │   │   │       │   │   ├── controller/
+    │   │   │       │   │   │   └── ResultController.java
+    │   │   │       │   │   ├── dto/
+    │   │   │       │   │   │   ├── event/
+    │   │   │       │   │   │   │   ├── GameFinishedPayload.java
+    │   │   │       │   │   │   │   └── RankingUpdatedPayload.java
+    │   │   │       │   │   │   └── response/
+    │   │   │       │   │   │       ├── GameResultResponse.java
+    │   │   │       │   │   │       └── RankingEntry.java
+    │   │   │       │   │   └── service/
+    │   │   │       │   │       ├── AssetCalculator.java
+    │   │   │       │   │       ├── GameResultStore.java
+    │   │   │       │   │       ├── RankedSeat.java
+    │   │   │       │   │       ├── Ranking.java
+    │   │   │       │   │       ├── RankingCalculator.java
+    │   │   │       │   │       ├── RankingEvents.java
+    │   │   │       │   │       ├── RankingService.java
+    │   │   │       │   │       └── SeatAsset.java
+    │   │   │       │   ├── result/
+    │   │   │       │   │   ├── entity/
+    │   │   │       │   │   │   ├── GameEntity.java
+    │   │   │       │   │   │   ├── GamePlayerEntity.java
+    │   │   │       │   │   │   ├── GameStatus.java
+    │   │   │       │   │   │   └── TradeEntity.java
+    │   │   │       │   │   └── persistence/
+    │   │   │       │   │       ├── GamePlayerRepository.java
+    │   │   │       │   │       ├── GameRecordWriter.java
+    │   │   │       │   │       ├── GameRepository.java
+    │   │   │       │   │       ├── JpaGameRecordWriter.java
+    │   │   │       │   │       ├── ResultPersistenceExecutorConfig.java
+    │   │   │       │   │       ├── ResultPersistenceListener.java
+    │   │   │       │   │       ├── ResultSaveRetry.java
+    │   │   │       │   │       └── TradeRepository.java
+    │   │   │       │   ├── room/
+    │   │   │       │   │   ├── controller/
+    │   │   │       │   │   │   └── RoomController.java
+    │   │   │       │   │   ├── dto/
+    │   │   │       │   │   │   ├── event/
+    │   │   │       │   │   │   │   ├── HostChangedPayload.java
+    │   │   │       │   │   │   │   ├── PlayerConnectionPayload.java
+    │   │   │       │   │   │   │   ├── PlayerEventPayload.java
+    │   │   │       │   │   │   │   └── RoomClosedPayload.java
+    │   │   │       │   │   │   ├── request/
+    │   │   │       │   │   │   │   └── CreateRoomRequest.java
+    │   │   │       │   │   │   └── response/
+    │   │   │       │   │   │       ├── CreateRoomResponse.java
+    │   │   │       │   │   │       ├── JoinRoomResponse.java
+    │   │   │       │   │   │       ├── RoomPreviewResponse.java
+    │   │   │       │   │   │       └── RoomSnapshot.java
+    │   │   │       │   │   ├── invite/
+    │   │   │       │   │   │   ├── InviteCodeGenerator.java
+    │   │   │       │   │   │   └── RandomInviteCodeGenerator.java
+    │   │   │       │   │   └── service/
+    │   │   │       │   │       ├── JoinResult.java
+    │   │   │       │   │       ├── Room.java
+    │   │   │       │   │       ├── RoomCleaner.java
+    │   │   │       │   │       ├── RoomEvents.java
+    │   │   │       │   │       ├── RoomPresenceListener.java
+    │   │   │       │   │       ├── RoomRegistry.java
+    │   │   │       │   │       ├── RoomService.java
+    │   │   │       │   │       ├── RoomSnapshotPart.java
+    │   │   │       │   │       └── RoomStatus.java
+    │   │   │       │   ├── snapshot/
+    │   │   │       │   │   ├── controller/
+    │   │   │       │   │   │   └── GameStateController.java
+    │   │   │       │   │   ├── dto/
+    │   │   │       │   │   │   └── response/
+    │   │   │       │   │   │       └── GameStateResponse.java
+    │   │   │       │   │   └── service/
+    │   │   │       │   │       └── GameStateService.java
+    │   │   │       │   └── stats/
+    │   │   │       │       ├── controller/
+    │   │   │       │       │   └── StatsController.java
+    │   │   │       │       ├── dto/
+    │   │   │       │       │   └── response/
+    │   │   │       │       │       ├── HallResponse.java
+    │   │   │       │       │       ├── LeaderboardEntry.java
+    │   │   │       │       │       ├── MyStatsResponse.java
+    │   │   │       │       │       ├── RecentGameEntry.java
+    │   │   │       │       │       └── SoloRanks.java
+    │   │   │       │       ├── repository/
+    │   │   │       │       │   └── StatsQueryRepository.java
+    │   │   │       │       └── service/
+    │   │   │       │           ├── SoloRankingService.java
+    │   │   │       │           └── StatsService.java
+    │   │   │       ├── gateway/
+    │   │   │       │   ├── dto/
+    │   │   │       │   │   ├── event/
+    │   │   │       │   │   │   └── EventEnvelope.java
+    │   │   │       │   │   └── request/
+    │   │   │       │   │       └── ChatMessageRequest.java
+    │   │   │       │   ├── handler/
+    │   │   │       │   │   └── ChatGatewayController.java
+    │   │   │       │   └── transport/
+    │   │   │       │       ├── AuthenticatedSocketHandler.java
+    │   │   │       │       ├── CookieJwtHandshakeInterceptor.java
+    │   │   │       │       ├── ErrorEventSender.java
+    │   │   │       │       ├── GatewayDestinations.java
+    │   │   │       │       ├── GatewayUser.java
+    │   │   │       │       ├── PrincipalHandshakeHandler.java
+    │   │   │       │       ├── SessionPresenceTracker.java
+    │   │   │       │       ├── StompRoomBroadcaster.java
+    │   │   │       │       ├── SubscriptionAuthorizationInterceptor.java
+    │   │   │       │       └── WebSocketConfig.java
+    │   │   │       ├── global/
+    │   │   │       │   ├── config/
+    │   │   │       │   │   ├── ClockConfig.java
+    │   │   │       │   │   └── SchedulingConfig.java
+    │   │   │       │   ├── exception/
+    │   │   │       │   │   ├── ApiException.java
+    │   │   │       │   │   ├── ErrorCode.java
+    │   │   │       │   │   ├── ErrorResponse.java
+    │   │   │       │   │   └── GlobalExceptionHandler.java
+    │   │   │       │   ├── logging/
+    │   │   │       │   │   ├── LoggingFilterConfig.java
+    │   │   │       │   │   └── RequestMdcFilter.java
+    │   │   │       │   ├── notification/
+    │   │   │       │   │   └── RoomNotifications.java
+    │   │   │       │   └── web/
+    │   │   │       │       └── GameActivityRequest.java
+    │   │   │       ├── infrastructure/
+    │   │   │       │   └── oauth/
+    │   │   │       │       ├── GoogleOAuthClient.java
+    │   │   │       │       ├── NaverOAuthClient.java
+    │   │   │       │       └── SocialLoginClient.java
+    │   │   │       └── If1997BeApplication.java
+    │   │   └── db/
+    │   │       └── migration/
+    │   │           └── V8__current_balance_games.java
     │   └── resources/
     │       ├── data/
     │       │   ├── companies.json
@@ -729,17 +739,19 @@ If-1997-BE/
     │       │       ├── V4__create_trades.sql
     │       │       ├── V5__widen_users_oauth_id.sql
     │       │       ├── V6__member_accounts.sql
-    │       │       └── + V7__align_nickname_keys.sql
+    │       │       ├── V7__align_nickname_keys.sql
+    │       │       └── V9__widen_game_player_nickname.sql
     │       ├── application-local.properties
     │       ├── application-proxy.properties
-    │       └── application.properties
+    │       ├── application.properties
+    │       └── logback-spring.xml
     └── test/
         ├── java/
         │   └── com/
         │       └── if1997/
         │           ├── architecture/
-        │           │   ├── + DomainDependencyTest.java
-        │           │   └── + LayerDependencyTest.java
+        │           │   ├── DomainDependencyTest.java
+        │           │   └── LayerDependencyTest.java
         │           ├── contract/
         │           │   ├── fake/
         │           │   │   ├── EmptyLedgerView.java
@@ -759,10 +771,10 @@ If-1997-BE/
         │           │   │   ├── security/
         │           │   │   │   ├── AuthCookieRenewalFilterTest.java
         │           │   │   │   ├── JwtServiceTest.java
-        │           │   │   │   └── + MemberOperationGuardIntegrationTest.java
+        │           │   │   │   └── MemberOperationGuardIntegrationTest.java
         │           │   │   ├── service/
-        │           │   │   │   ├── + LoginFlowsTest.java
-        │           │   │   │   ├── + LoginRateLimiterTest.java
+        │           │   │   │   ├── LoginFlowsTest.java
+        │           │   │   │   ├── LoginRateLimiterTest.java
         │           │   │   │   └── SocialLoginTest.java
         │           │   │   ├── AuthSecurityTest.java
         │           │   │   └── ProxyLoginRateLimitTest.java
@@ -792,7 +804,7 @@ If-1997-BE/
         │           │   │   │   ├── GameLoopServiceTest.java
         │           │   │   │   ├── ManualGameTimer.java
         │           │   │   │   ├── MutableClock.java
-        │           │   │   │   ├── + PlayerActivityQueryTest.java
+        │           │   │   │   ├── PlayerActivityQueryTest.java
         │           │   │   │   ├── QueuedResultGame.java
         │           │   │   │   ├── RecordingPhaseListener.java
         │           │   │   │   ├── SnapshotStateIntegrationTest.java
@@ -815,11 +827,11 @@ If-1997-BE/
         │           │   │       └── MarketPhaseListenerTest.java
         │           │   ├── member/
         │           │   │   ├── lock/
-        │           │   │   │   └── + MemberLocksTest.java
+        │           │   │   │   └── MemberLocksTest.java
         │           │   │   ├── policy/
-        │           │   │   │   └── + NicknamePolicyTest.java
+        │           │   │   │   └── NicknamePolicyTest.java
         │           │   │   ├── service/
-        │           │   │   │   └── + AccountChangeTest.java
+        │           │   │   │   └── AccountChangeTest.java
         │           │   │   ├── AccountManagementTest.java
         │           │   │   └── MemberMigrationTest.java
         │           │   ├── ranking/
@@ -865,6 +877,7 @@ If-1997-BE/
         │           │       └── service/
         │           │           ├── SavedGames.java
         │           │           ├── StatsApiTest.java
+        │           │           ├── StatsMigrationTest.java
         │           │           └── StatsServiceTest.java
         │           ├── gateway/
         │           │   ├── handler/
@@ -889,8 +902,8 @@ If-1997-BE/
         │           │       └── RoomNotificationsTest.java
         │           ├── infrastructure/
         │           │   └── oauth/
-        │           │       ├── + GoogleOAuthClientTest.java
-        │           │       └── + NaverOAuthClientTest.java
+        │           │       ├── GoogleOAuthClientTest.java
+        │           │       └── NaverOAuthClientTest.java
         │           ├── DefaultWiringTest.java
         │           └── If1997BeApplicationTests.java
         └── resources/

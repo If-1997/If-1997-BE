@@ -32,6 +32,8 @@ import com.if1997.contract.model.Principal;
 import com.if1997.contract.model.PrincipalType;
 import com.if1997.domain.room.service.Room;
 import com.if1997.domain.room.service.RoomRegistry;
+import com.if1997.domain.room.service.RoomService;
+import com.if1997.domain.room.invite.RandomInviteCodeGenerator;
 import com.if1997.gateway.dto.event.EventEnvelope;
 
 class StompRoomBroadcasterTest {
@@ -75,6 +77,26 @@ class StompRoomBroadcasterTest {
 		broadcaster.toRoom(ROOM_ID, "PLAYER_JOINED", "a");
 
 		assertThat(capturedRoomEvents(1).get(0).serverTime()).isEqualTo(START.plusSeconds(5).toEpochMilli());
+	}
+
+	@Test
+	@DisplayName("멀티 정상 종료 알림은 이전 순번을 이어 보내고 방 정리 직후 순번을 해제한다")
+	void clearsSequenceAfterFinalMultiplayerEvent() {
+		var rooms = new RoomService(roomRegistry, new RandomInviteCodeGenerator(), broadcaster, clock,
+				() -> List.of(broadcaster));
+		Room room = rooms.createRoom(new Principal(PrincipalType.USER, "1", "방장"), GameMode.MULTI, 2);
+		room.withLock(() -> {
+			rooms.markPlaying(room);
+			broadcaster.toRoom(room.roomId(), "RANKING_UPDATED", "ranking");
+			broadcaster.toRoom(room.roomId(), "GAME_FINISHED", "result");
+			rooms.finishGame(room, () -> {});
+			return null;
+		});
+		assertThat(broadcaster.lastSeq(room.roomId())).isZero();
+		var events = ArgumentCaptor.forClass(EventEnvelope.class);
+		verify(template, org.mockito.Mockito.times(2)).convertAndSend(
+				eq("/topic/rooms/" + room.roomId()), (Object) events.capture());
+		assertThat(events.getAllValues()).extracting(EventEnvelope::seq).containsExactly(1L, 2L);
 	}
 
 	@Test

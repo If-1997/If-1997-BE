@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,6 +78,20 @@ class GameStateServiceTest {
 
 		assertThat(response.seq()).isEqualTo(0L);
 		assertThat(response.serverTime()).isEqualTo(NOW.toEpochMilli());
+	}
+
+	@Test
+	@DisplayName("방 조회와 잠금 사이에 게임이 정리되면 빈 상태 대신 GAME_NOT_FOUND를 반환한다")
+	void rejectsSnapshotWhenGameDisappearsBeforeLock() {
+		var firstLookup = new AtomicBoolean(true);
+		GameRoomLookup lookup = id -> firstLookup.getAndSet(false)
+				? Optional.of(FixedRoomContext.twoPlayers()) : Optional.empty();
+		var snapshots = new GameStateService(lookup, new ZeroRoomSequence(), clock,
+				List.of(new EchoSnapshotPart("room"), new EchoSnapshotPart("loop"), new EchoSnapshotPart("market"),
+						new EchoSnapshotPart("ledger"), new EchoSnapshotPart("ranking"), new EchoSnapshotPart("chat")));
+		assertThatThrownBy(() -> snapshots.stateOf(seat0(), "game-1"))
+				.isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).errorCode()).isEqualTo(ErrorCode.GAME_NOT_FOUND);
 	}
 
 	@Test

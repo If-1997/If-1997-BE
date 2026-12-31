@@ -67,14 +67,6 @@ public class TradeEntity {
 		this.createdAt = createdAt;
 	}
 
-	public Long id() {
-		return id;
-	}
-
-	public UUID gameId() {
-		return gameId;
-	}
-
 	public int seat() {
 		return seat;
 	}
@@ -105,10 +97,6 @@ public class TradeEntity {
 
 	public long fee() {
 		return fee;
-	}
-
-	public boolean emergency() {
-		return emergency;
 	}
 
 	public Instant createdAt() {

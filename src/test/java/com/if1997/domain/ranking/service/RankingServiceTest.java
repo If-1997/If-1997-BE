@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -61,7 +62,7 @@ class RankingServiceTest {
 		market = new StubMarketView();
 		ledger = new StubLedgerView();
 		broadcaster = new RecordingRoomBroadcaster();
-		store = new GameResultStore();
+		store = new GameResultStore(Clock.systemUTC());
 		service = new RankingService(market, ledger, broadcaster, store, new SimpleMeterRegistry());
 	}
 
@@ -172,6 +173,21 @@ class RankingServiceTest {
 		assertThat(sentOfType("RANKING_UPDATED")).hasSize(10);
 		assertThat(broadcaster.sent().getLast().type()).isEqualTo("GAME_FINISHED");
 		assertThat(broadcaster.sent().getLast().payload()).isEqualTo(new GameFinishedPayload(GAME_ID));
+	}
+
+	@Test
+	@DisplayName("멀티 방 정리 알림을 두 번 받아도 결산은 유지한다")
+	void preservesMultiplayerResultAfterRepeatedRoomClosure() {
+		TestRoom room = TestRoom.withSeats(0);
+		ledger.put(0, new Portfolio(30_000_000L, Map.of(), 3));
+		service.onGameStart(room, GAME_ID);
+		playTurn(room, 10);
+		service.onGameEnd(room, false);
+		var saved = store.result(GAME_ID).orElseThrow();
+		store.onRoomClosed(room);
+		store.onRoomClosed(room);
+		assertThat(store.result(GAME_ID)).containsSame(saved);
+		assertThat(saved.players().getFirst().finalAsset()).isEqualTo(30_000_000L);
 	}
 
 	@Test
