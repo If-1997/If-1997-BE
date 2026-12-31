@@ -32,46 +32,29 @@ if [ -z "$old" ]; then
     exit 1
 fi
 
-# 실행 중인 서비스를 건드리기 전에 새 파일과 이미지를 모두 준비한다.
-cp "$file" "$file.old"
-cp "$file" "$file.new"
-monitoring_files=()
-# 위의 umask 077 때문에 monitoring/ 아래는 ubuntu만 읽을 수 있게 만들어진다. prometheus(nobody)와
-# grafana(uid 472) 컨테이너는 다른 사용자로 돌아서, 그대로 두면 바인드 마운트한 설정을 못 읽는다
-# (prometheus는 permission denied로 재시작만 반복하고, grafana는 프로비저닝이 비어 있게 된다).
-# 이 폴더에는 비밀값이 없으므로 읽기 권한만 연다. .env와 백업은 그대로 077이다.
-open_monitoring() {
-    if [ -d monitoring ]; then
-        chmod -R a+rX monitoring
-    fi
-}
+# 이미지와 DB 백업까지 준비하기 전에는 기존 Compose·모니터링 파일을 교체하지 않는다.
+files=("$file")
 if [ "$service" = be ]; then
-    curl -fsSL --retry 3 "https://raw.githubusercontent.com/If-1997/If-1997-BE/$tag/$file" -o "$file.new"
-    docker compose -f "$file.new" config -q
-
-    # docker-compose.prod.yml이 참조하는 monitoring/ 설정도 같은 커밋 기준으로 받는다. 안 받으면
-    # 바인드 마운트 원본 파일이 없어 Docker가 빈 디렉터리로 대신 만들고, prometheus/grafana가
-    # 그 디렉터리를 설정 파일로 읽으려다 기동에 실패해 start()가 실패 → 롤백된다(모듈 15, 이슈 #106).
-    # compose 파일과 똑같이 .old로 백업해 뒀다가 롤백할 때 같이 되돌린다 — 안 그러면 롤백 뒤에도
-    # compose 파일과 바인드 마운트 대상의 커밋 기준이 서로 어긋난다(리뷰에서 지적됨). 서버에 아직
-    # 없던 파일(첫 배포)은 되돌릴 "이전 버전"이 없으므로 그냥 지운다.
-    monitoring_files=(
+    files+=(
         monitoring/prometheus/prometheus.yml
         monitoring/grafana/provisioning/datasources/datasource.yml
         monitoring/grafana/provisioning/dashboards/dashboard.yml
         monitoring/grafana/dashboards/if1997.json
     )
-    for f in "${monitoring_files[@]}"; do
+    for f in "${files[@]}"; do
         mkdir -p "$(dirname "$f")"
-        if [ -f "$f" ]; then
-            cp "$f" "$f.old"
-        else
-            rm -f "$f.old"
-        fi
         curl -fsSL --retry 3 "https://raw.githubusercontent.com/If-1997/If-1997-BE/$tag/$f" -o "$f.new"
-        mv "$f.new" "$f"
+        test -s "$f.new"
+        if [ "$f" != "$file" ]; then
+            # 컨테이너 안의 비루트 계정이 공개 설정 파일을 읽을 수 있어야 한다.
+            chmod 644 "$f.new"
+            chmod 755 "$(dirname "$f")"
+        fi
     done
-    open_monitoring
+    chmod 755 monitoring monitoring/grafana monitoring/grafana/provisioning
+    docker compose -f "$file.new" config -q
+else
+    cp -p "$file" "$file.new"
 fi
 docker image inspect "$image:$tag" > /dev/null 2>&1 || docker pull -q "$image:$tag"
 
@@ -85,32 +68,67 @@ if [ "$service" = be ]; then
 fi
 
 start() {
-    sed -i "s/^$key=.*/$key=$1/" .env \
-        && compose up -d --wait --wait-timeout 240
+    sed -i "s/^$key=.*/$key=$1/" .env || return 1
+    # 파일 단위 마운트는 mv 뒤에도 이전 파일을 읽으므로 배포와 복구 모두 다시 연결한다.
+    if [ "$monitoring_changed" = 1 ] && [ -f monitoring/prometheus/prometheus.yml ]; then
+        compose up -d --no-deps --force-recreate --wait --wait-timeout 240 prometheus grafana || return 1
+    fi
+    compose up -d --wait --wait-timeout 240
 }
 
-mv "$file.new" "$file"
-echo "deploy: $container 를 $old 에서 $tag 로 바꿉니다."
-if ! start "$tag"; then
-    echo "deploy: 새 버전이 정상으로 뜨지 않아 $old 로 되돌립니다."
-    mv "$file.old" "$file"
-    for f in "${monitoring_files[@]}"; do
+# 첫 교체 이후 오류와 중단 신호도 처리한다. 첫 배포에 없던 파일은 복구 시에만 제거한다.
+installed=0
+starting=0
+rollback() {
+    trap - EXIT INT TERM
+    set +e
+    failed=0
+    while [ "$installed" -gt 0 ]; do
+        installed=$((installed - 1))
+        f="${files[$installed]}"
         if [ -f "$f.old" ]; then
-            mv "$f.old" "$f"
+            mv "$f.old" "$f" || failed=1
         else
-            rm -f "$f"
+            rm -f "$f" || failed=1
         fi
     done
-    open_monitoring
-    if start "$old"; then
-        echo "deploy: 되돌렸습니다. 원인은 서버에서 새 버전의 이미지를 실행해 확인하세요."
+    if [ "$starting" = 1 ]; then
+        start "$old" || failed=1
+    fi
+    if [ "$failed" = 0 ]; then
+        echo "deploy: 교체에 실패해 이전 설정으로 되돌렸습니다."
     else
-        echo "deploy: 되돌리지 못했습니다. 서버에 접속해 확인하세요."
+        echo "deploy: 복구에 실패했습니다. 서버에서 설정과 이미지 태그를 확인하세요." >&2
     fi
     exit 1
-fi
-rm -f "$file.old"
-for f in "${monitoring_files[@]}"; do
+}
+
+monitoring_changed=0
+for f in "${files[@]}"; do
+    if [ "$f" != "$file" ] && ! cmp -s "$f" "$f.new"; then
+        monitoring_changed=1
+    fi
+    if [ -f "$f" ]; then
+        cp -p "$f" "$f.old"
+        if [ "$f" != "$file" ]; then chmod 644 "$f.old"; fi
+    elif [ -e "$f" ]; then
+        echo "deploy: 설정 경로가 파일이 아닙니다: $f" >&2
+        exit 1
+    else
+        rm -f "$f.old"
+    fi
+done
+trap rollback EXIT
+trap 'exit 1' INT TERM
+for f in "${files[@]}"; do
+    installed=$((installed + 1))
+    mv "$f.new" "$f"
+done
+echo "deploy: $container 를 $old 에서 $tag 로 바꿉니다."
+starting=1
+start "$tag"
+trap - EXIT INT TERM
+for f in "${files[@]}"; do
     rm -f "$f.old"
 done
 
