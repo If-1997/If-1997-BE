@@ -230,7 +230,7 @@ public class RoomService implements RoomLifecycle {
 	 * 자리 비우기, 방 배정 풀기, 방장 이어받기를 모두 끝낸 뒤에 PLAYER_LEFT와 HOST_CHANGED를 보낸다.
 	 * 알림 전송이 실패해도 나가기는 성공으로 끝난다 (RoomNotifications 참고).
 	 * 대기실에서만 자리를 비운다. 게임 중에는 자리를 지우면 자리 번호로 묶인 장부와 순위가 깨지므로
-	 * 지금은 자리를 그대로 둔다. 게임 중 나가기를 어떻게 보여줄지는 F4·F12 담당과 정한다.
+	 * 자리를 유지한다. 연결 상태는 별도로 갱신하고 재접속 시 같은 자리로 복귀한다.
 	 */
 	public void leave(Principal principal, String roomId) {
 		Room room = roomRegistry.findById(roomId)
